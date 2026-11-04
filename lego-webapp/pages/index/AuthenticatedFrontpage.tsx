@@ -5,15 +5,16 @@ import moment from 'moment-timezone';
 import { useMemo, useState } from 'react';
 import { Helmet } from 'react-helmet-async';
 import Banner from '~/components/Banner';
+import CalendarDisplay from '~/pages/christmas-calendar/_components/CalendarDisplay';
 import HsSectionContent from '~/components/HsSection/HsSection';
 import Poll from '~/components/Poll';
 import RandomQuote from '~/components/RandomQuote';
-import CompactEvents from '~/pages/index/_components/CompactEvents';
+// import CompactEvents from '~/pages/index/_components/CompactEvents'; 
 import FrontpageSpotlight from '~/pages/index/_components/FrontpageSpotlight';
 import ArticleItem from '~/pages/index/_components/authenticated/ArticleItem';
 import FrontpageEventItem from '~/pages/index/_components/authenticated/FrontpageEventItem';
 import LatestReadme from '~/pages/index/_components/authenticated/LatestReadme';
-import UpcomingRegistrations from '~/pages/index/_components/authenticated/UpcomingRegistrations';
+// import UpcomingRegistrations from '~/pages/index/_components/authenticated/UpcomingRegistrations';
 import { fetchCurrentPrivateBanner } from '~/redux/actions/BannerActions';
 import { fetchData, fetchReadmes } from '~/redux/actions/FrontpageActions';
 import { fetchRandomQuote } from '~/redux/actions/QuoteActions';
@@ -105,8 +106,9 @@ const AuthenticatedFrontpage = () => {
         />
       )}
       <section className={styles.wrapper}>
-        <CompactEvents className={styles.compactEvents} />
-        <UpcomingRegistrationsSection />
+        <CalendarDisplay className={styles.calendarDisplay} />
+        {/* <CompactEvents className={styles.compactEvents} /> */}
+        {/* <UpcomingRegistrationsSection /> */}
         <Events pinnedId={featuredId} numberToShow={eventsToShow} />
         <FrontpageSpotlight style={{ gridArea: 'pinned' }} />
         <PollItem />
@@ -228,15 +230,15 @@ const Articles = ({
   );
 };
 
-const UpcomingRegistrationsSection = () => (
-  <Flex column className={styles.registrations}>
-    <a href="/events">
-      <h3 className={utilStyles.frontPageHeader}>Påmeldinger</h3>
-    </a>
+// const UpcomingRegistrationsSection = () => (
+//   <Flex column className={styles.registrations}>
+//     <a href="/events">
+//       <h3 className={utilStyles.frontPageHeader}>Påmeldinger</h3>
+//     </a>
 
-    <UpcomingRegistrations />
-  </Flex>
-);
+//     <UpcomingRegistrations />
+//   </Flex>
+// );
 
 const PollItem = () => {
   const poll = useAppSelector(selectPinnedPoll);
