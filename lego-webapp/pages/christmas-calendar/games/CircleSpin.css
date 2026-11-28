@@ -1,0 +1,101 @@
+.frame {
+  width: 100%;
+  height: fit-content;
+  display: grid;
+  place-items: center;
+  column-gap: 0;
+  position: relative;
+  padding-bottom: 50px;
+  box-sizing: border-box;
+  overflow-x: hidden;
+}
+
+.frame button {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
+}
+
+.wheel {
+  position: relative;
+  width: 100vw;
+  aspect-ratio: 1; 
+  max-width: 40vh;
+}
+
+.circle {
+  /* transform: rotate(20deg); */
+  aspect-ratio: 1;
+  width: 100%;
+  border-radius: 50%;
+  /*background-color: var(--lego-red-color);*/
+  /* background: conic-gradient(transparent 0deg, yellow 20deg, black, yellow 50deg, black 100%); */
+  /* display: flex;
+    justify-content: center;
+    align-items: center; */
+  position: absolute;
+  inset: 0;
+  margin: auto;
+}
+
+.circle2 {
+  aspect-ratio: 1;
+  width: 80%;
+  border-radius: 50%;
+  background-color: var(--lego-background-color);
+  position: absolute;
+  inset: 0;
+  margin: auto;
+}
+
+.pointer {
+  width: 5vw;
+  height: 5vw;
+  border-top: 5vh;
+  border-color: gray;
+  background: conic-gradient(
+    at 50% 100%,
+    gray 0deg,
+    gray 20deg,
+    transparent 20deg,
+    transparent 340deg,
+    gray 340deg,
+    gray 360deg
+  );
+  z-index: 2;
+}
+
+.button {
+  width: 15vh;
+  aspect-ratio: 3;
+  border-radius: 50px;
+  background-color: var(--button-background);
+}
+
+.stats {
+  font-size: 2vh;
+  color: var(--lego-font-color);
+}
+
+.endscreen {
+  width: 60%;
+  position: fixed;
+  top: 50%;
+  left: 20%;
+  text-align: center;
+  background-color: var(--lego-red-color);
+  padding: 2%;
+  border-radius: 10px;
+}
+
+.infoMessage {
+  position: absolute;
+  text-align: center;
+  width: 20%;
+  top: 0;
+  left: 0;
+  padding: 2%;
+  background-color: var(--lego-red-color);
+  border-radius: 10px;
+}
