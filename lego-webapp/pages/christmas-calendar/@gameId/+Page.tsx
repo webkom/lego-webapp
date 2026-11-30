@@ -3,16 +3,17 @@ import { ComponentType } from 'react';
 import { usePageContext } from 'vike-react/usePageContext';
 import SubwaySurfers from '~/pages/christmas-calendar/games/SubwaySurfers';
 
+const games: Record<string, ComponentType> = {
+  '1': SubwaySurfers,
+};
+
 const GameDisplay = () => {
   const { gameId } = usePageContext().routeParams;
-  const games: Record<string, ComponentType> = {
-    '3': SubwaySurfers,
-  };
-  const Game: ComponentType = games[gameId];
+  const Game = games[gameId];
 
   return (
-    <HeroPage title={`Slot ${gameId}`}>
-      <Game />
+    <HeroPage title={`Luke ${gameId}`}>
+      {Game ? <Game /> : <p>Det er ikke noe her ennå</p>}
     </HeroPage>
   );
 };

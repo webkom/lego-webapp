@@ -4,8 +4,6 @@ import aron from '~/pages/christmas-calendar/assets/aron.png';
 import pils from '~/pages/christmas-calendar/assets/pils.png';
 import pizzaBox from '~/pages/christmas-calendar/assets/pizza-box.png';
 
-
-
 const CANVAS_WIDTH = 800;
 const MOBILE_CANVAS_WIDTH = 400;
 const MOBILE_BREAKPOINT = 600;
@@ -45,9 +43,6 @@ const ABAKUS_RODS = [
 const ARON_SCORE = 1000;
 
 type Rect = { x: number; y: number; width: number; height: number };
-
-const avatar = new Image();
-avatar.src = abakusBall;
 
 const circleHitsRect = (
   cx: number,
@@ -125,13 +120,7 @@ const loadImage = (src: string) => {
   const image = new Image();
   image.src = src;
   return image;
-}
-
-const COLLIDER_IMAGES: Record<ColliderKind, HTMLImageElement> = {
-  ground: loadImage(pils ),
-  air: loadImage(pizzaBox),
-  aron: loadImage(aron),
-}
+};
 
 const spawnGroundCollider = (x: number): Collider => {
   return {
@@ -163,7 +152,7 @@ const spawnAronCollider = (x: number): Collider => {
     speed: COLLIDER_SPEED,
     kind: 'aron',
   };
-}
+};
 
 const SubwaySurfers = () => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -173,6 +162,13 @@ const SubwaySurfers = () => {
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
+
+    const avatar = loadImage(abakusBall);
+    const colliderImages: Record<ColliderKind, HTMLImageElement> = {
+      ground: loadImage(pils),
+      air: loadImage(pizzaBox),
+      aron: loadImage(aron),
+    };
 
     let worldWidth = CANVAS_WIDTH;
 
@@ -267,7 +263,7 @@ const SubwaySurfers = () => {
       ctx.fillRect(0, GROUND_Y, worldWidth, GROUND_THICKNESS);
 
       for (const collider of colliders) {
-        const image = COLLIDER_IMAGES[collider.kind];
+        const image = colliderImages[collider.kind];
         if (image.complete && image.naturalWidth > 0) {
           ctx.drawImage(
             image,

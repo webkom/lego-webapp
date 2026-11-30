@@ -2,7 +2,39 @@
   width: 100%;
 }
 
-img {
-  width:100%;
-  border-radius:8px;
+.calendar {
+  position: relative;
+}
+
+.image {
+  display: block;
+  width: 100%;
+  border-radius: 8px;
+}
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.overlay rect {
+  fill: transparent;
+  stroke: rgba(255, 255, 255, 0.25);
+  stroke-width: 4;
+}
+
+.overlay a rect {
+  stroke: rgba(255, 255, 255, 0.7);
+  cursor: pointer;
+  transition:
+    fill 0.15s,
+    stroke 0.15s;
+}
+
+.overlay a:hover rect,
+.overlay a:focus-visible rect {
+  fill: rgba(255, 255, 255, 0.2);
+  stroke: var(--color-absolute-white);
 }
