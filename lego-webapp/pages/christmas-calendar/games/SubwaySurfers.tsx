@@ -41,6 +41,7 @@ const ABAKUS_RODS = [
 ];
 
 const ARON_SCORE = 1000;
+const COMPLETION_SCORE = 1000;
 
 type Rect = { x: number; y: number; width: number; height: number };
 
@@ -154,8 +155,15 @@ const spawnAronCollider = (x: number): Collider => {
   };
 };
 
-const SubwaySurfers = () => {
+type Props = {
+  onComplete?: () => void;
+};
+
+const SubwaySurfers = ({ onComplete }: Props) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  // Kept in a ref so the game loop (set up once) always calls the latest one
+  const onCompleteRef = useRef(onComplete);
+  onCompleteRef.current = onComplete;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -203,6 +211,7 @@ const SubwaySurfers = () => {
     let timeSinceColliderSpawn: number = 0;
     let airWasLastSpawned = false;
     let aronSpawned = false;
+    let completionReported = false;
 
     const update = (dt: number) => {
       if (gameOver) return;
@@ -214,6 +223,10 @@ const SubwaySurfers = () => {
         player.y = STANDING_Y;
       }
       score += POINTS_PER_SECOND * dt;
+      if (!completionReported && score >= COMPLETION_SCORE) {
+        completionReported = true;
+        onCompleteRef.current?.();
+      }
 
       const secondsSurvived = score / POINTS_PER_SECOND;
       const speedFactor = Math.min(
