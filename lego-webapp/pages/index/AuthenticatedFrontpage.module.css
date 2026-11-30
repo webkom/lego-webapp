@@ -3,12 +3,13 @@
 section.wrapper {
   display: grid;
   grid-template:
-    'compact-events registrations'
+    'calendar-display articles'
+    /* 'compact-events registrations' */
     'pinned hovedstyret'
     'events poll'
     'events quote'
     'events readme'
-    'events articles'
+    /* 'events articles' */
     'events blog'
     'events .'
     / 2fr 1fr;
@@ -17,6 +18,7 @@ section.wrapper {
 
   @media (--mobile-device) {
     grid-template:
+      'calendar-display'
       'compact-events'
       'registrations'
       'pinned'
@@ -33,6 +35,10 @@ section.wrapper {
     margin-top: 0;
     margin-left: 0;
   }
+}
+
+.calendarDisplay {
+  grid-area: calendar-display
 }
 
 .compactEvents {
