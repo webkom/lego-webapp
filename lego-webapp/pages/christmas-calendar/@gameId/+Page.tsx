@@ -46,7 +46,10 @@ const GameDisplay = () => {
   }, [currentUser, dispatch, slot]);
 
   return (
-    <HeroPage title={`Luke ${gameId}`}>
+    <HeroPage
+      title={`Luke ${gameId}`}
+      back={{ href: '/', label: 'Tilbake til forsiden' }}
+    >
       <Game onComplete={completeSlot} />
     </HeroPage>
   );

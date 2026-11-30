@@ -138,3 +138,25 @@
     font-size: var(--font-size-lg);
   }
 }
+
+.back {
+  display: flex;
+  align-items: center;
+  width: fit-content;
+  margin-bottom: var(--spacing-sm);
+  outline: none;
+}
+
+.backLabel {
+  font-weight: 500;
+  margin-left: var(--spacing-xs);
+}
+
+.backIcon {
+  transition: transform var(--easing-medium);
+}
+
+.back:focus > .backIcon,
+.back:hover > .backIcon {
+  transform: translateX(calc(-1 * var(--spacing-xs)));
+}
