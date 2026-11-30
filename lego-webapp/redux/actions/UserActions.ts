@@ -546,7 +546,7 @@ export function updateChristmasSlots({
     schema: userSchema,
     meta: {
       errorMessage: 'Luka ble ikke gjennomført',
-      successMessage: `Luka ble gjennomført!`,
+      successMessage: 'Luka ble gjennomført!',
     },
   });
 }

@@ -1,19 +1,49 @@
 import { HeroPage } from '@webkom/lego-bricks';
-import { ComponentType } from 'react';
+import { ComponentType, useCallback, useRef } from 'react';
 import { usePageContext } from 'vike-react/usePageContext';
 import SubwaySurfers from '~/pages/christmas-calendar/games/SubwaySurfers';
+import { updateChristmasSlots } from '~/redux/actions/UserActions';
+import { useAppDispatch } from '~/redux/hooks';
+import { useCurrentUser } from '~/redux/slices/auth';
 
-const games: Record<string, ComponentType> = {
-  '1': SubwaySurfers,
+type GameProps = {
+  onComplete: () => void;
+};
+
+const games: Record<string, ComponentType<GameProps>> = {
+  '2': SubwaySurfers,
 };
 
 const GameDisplay = () => {
   const { gameId } = usePageContext().routeParams;
+  const slot = Number(gameId);
   const Game = games[gameId];
+
+  const dispatch = useAppDispatch();
+  const currentUser = useCurrentUser();
+  const completionRequested = useRef(false);
+
+  const completeSlot = useCallback(() => {
+    if (!currentUser || completionRequested.current) return;
+    const completedSlots = currentUser.christmasSlots ?? [];
+    // Already completed: no request, so no toast
+    if (completedSlots.includes(slot)) return;
+
+    completionRequested.current = true;
+    dispatch(
+      updateChristmasSlots({
+        username: currentUser.username,
+        slots: [...completedSlots, slot],
+      }),
+    ).catch(() => {
+      // Allow another attempt if the request failed
+      completionRequested.current = false;
+    });
+  }, [currentUser, dispatch, slot]);
 
   return (
     <HeroPage title={`Luke ${gameId}`}>
-      {Game ? <Game /> : <p>Det er ikke noe her ennå</p>}
+      <Game onComplete={completeSlot} />
     </HeroPage>
   );
 };
