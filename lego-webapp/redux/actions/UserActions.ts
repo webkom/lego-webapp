@@ -531,7 +531,7 @@ export function updateUserTheme(
 
 export function updateChristmasSlots({
   slots,
-  username
+  username,
 }: {
   slots: number[];
   username: string;
@@ -543,6 +543,7 @@ export function updateChristmasSlots({
     body: {
       christmasSlots: slots,
     },
+    schema: userSchema,
     meta: {
       errorMessage: 'Luka ble ikke gjennomført',
       successMessage: `Luka ble gjennomført!`,

@@ -1,0 +1,53 @@
+.container {
+  display: grid;
+  margin-top: var(--spacing-sm);
+  width: 100%;
+}
+
+.cane {
+  grid-area: 1 / 1;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.outline,
+.track,
+.progress {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.outline {
+  stroke: var(--border-gray);
+  stroke-width: 18;
+}
+
+.track {
+  stroke: var(--lego-card-color);
+  stroke-width: 14;
+}
+
+.progress {
+  stroke-width: 14;
+  transition: stroke-dasharray 0.6s ease-out;
+}
+
+.stripeLight {
+  fill: #fff;
+}
+
+.stripeRed {
+  fill: var(--lego-red-color);
+}
+
+.label {
+  grid-area: 1 / 1;
+  align-self: start;
+  padding: calc(24 / 380 * 100%) 0 0 calc(6 / 380 * 100%);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--secondary-font-color);
+}

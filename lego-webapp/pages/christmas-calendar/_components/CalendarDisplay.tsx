@@ -1,6 +1,10 @@
+import { useCurrentUser } from '~/redux/slices/auth';
 import utilStyles from '~/styles/utilities.module.css';
 import styles from './CalendarDisplay.module.css';
+import CandyCaneProgress from './CandyCaneProgress';
 import calendarUrl from './Julekalender.svg?url';
+
+const TOTAL_SLOTS = 24;
 
 // [x, y] of each day's <text> in Julekalender.svg, index = day - 1
 const DAY_POSITIONS = [
@@ -36,12 +40,15 @@ const CalendarDisplay = ({
 }: {
   className?: string;
   openDays: number;
-}) => (
-  <div className={`${styles.container} ${className ?? ''}`}>
-    <h3 className={utilStyles.frontPageHeader}>Julekalender</h3>
+}) => {
+  const currentUser = useCurrentUser();
+  const completedSlots = new Set(currentUser?.christmasSlots ?? []).size;
+
+  return (
+    <div className={`${styles.container} ${className ?? ''}`}>
+      <h3 className={utilStyles.frontPageHeader}>Julekalender</h3>
     <div className={styles.calendar}>
-      <img src={calendarUrl} alt="Julekalender" className={styles.image} />
-      <svg viewBox="0 0 1600 1000" className={styles.overlay}>
+      <img src={calendarUrl} alt="Julekalender" className={styles.image} /><svg viewBox="0 0 1600 1000" className={styles.overlay}>
         {DAY_POSITIONS.map(([x, y], i) => {
           const day = i + 1;
           const square = (
@@ -67,7 +74,11 @@ const CalendarDisplay = ({
         })}
       </svg>
     </div>
-  </div>
-);
+      {currentUser && (
+        <CandyCaneProgress completed={completedSlots} total={TOTAL_SLOTS} />
+      )}
+    </div>
+  );
+};
 
 export default CalendarDisplay;
