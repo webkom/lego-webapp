@@ -146,9 +146,9 @@ const spawnGroundCollider = (x: number): Collider => {
 const spawnAirCollider = (x: number): Collider => {
   return {
     x,
-    y: GROUND_Y - 114,
-    width: 56,
-    height: 49,
+    y: GROUND_Y - 116,
+    width: 52,
+    height: 51,
     speed: COLLIDER_SPEED,
     kind: 'air',
   };
