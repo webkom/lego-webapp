@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 700">
+  <rect width="1000" height="700" fill="#a8d5e2"/>
+  <path d="M120 120 L420 80 L520 220 L470 420 L300 560 L140 480 L80 300 Z" fill="#b7d99c" stroke="#6a8f4e" stroke-width="4"/>
+  <path d="M600 200 L860 160 L920 380 L800 600 L620 560 L560 380 Z" fill="#d9cf9c" stroke="#8f864e" stroke-width="4"/>
+  <circle cx="250" cy="250" r="40" fill="#5b9bd5"/>
+  <text x="500" y="660" font-family="sans-serif" font-size="28" text-anchor="middle" fill="#335">Eksempelkart – bytt ut med ditt eget</text>
+</svg>
