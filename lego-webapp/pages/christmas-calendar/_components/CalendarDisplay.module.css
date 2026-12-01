@@ -43,3 +43,13 @@
   fill: rgba(255, 255, 255, 0.2);
   stroke: var(--color-absolute-white);
 }
+
+.label {
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  color: var(--secondary-font-color);
+}
+
+.creds {
+  padding: var(--spacing-xs);
+}

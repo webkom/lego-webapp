@@ -1,3 +1,4 @@
+import { Flex } from '@webkom/lego-bricks';
 import { useCurrentUser } from '~/redux/slices/auth';
 import utilStyles from '~/styles/utilities.module.css';
 import styles from './CalendarDisplay.module.css';
@@ -47,6 +48,7 @@ const CalendarDisplay = ({
   return (
     <div className={`${styles.container} ${className ?? ''}`}>
       <h3 className={utilStyles.frontPageHeader}>Julekalender</h3>
+
       <div className={styles.calendar}>
         <img src={calendarUrl} alt="Julekalender" className={styles.image} />
         <svg viewBox="0 0 1600 1000" className={styles.overlay}>
@@ -74,6 +76,10 @@ const CalendarDisplay = ({
             );
           })}
         </svg>
+        <Flex justifyContent="space-between" className={styles.creds}>
+          <span className={styles.label}>Laget av de nye i Webkom</span>
+          <span className={styles.label}>Grafisk av PR!</span>
+        </Flex>
       </div>
       {currentUser && (
         <CandyCaneProgress completed={completedSlots} total={TOTAL_SLOTS} />
