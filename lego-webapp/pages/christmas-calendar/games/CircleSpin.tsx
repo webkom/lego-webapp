@@ -5,7 +5,7 @@ import { preview } from 'vite';
 import { set } from 'lodash-es';
 
 const TestFunc = () => {
-  let [rotationTime, setRotationTime] = useState(10);
+  let [rotationSpeed, setRotationSpeed] = useState(150);
   let [angle, setAngle] = useState(0);
   let Timestamp = Date.now();
   let [areaAPos, setAreaAPos] = useState(0);
@@ -15,7 +15,7 @@ const TestFunc = () => {
   let [points, setPoints] = useState(0)
   let [lives, setLives] = useState(3)
   let TOTAL_DEG = 360;
-  let REQUIRED_POINTS = 30
+  let REQUIRED_POINTS = 17
   let LOSE_TEXT = "Du fikk for få poeng :("
   let WIN_TEXT = "Du klarte det! :)"
   let [endText, setEndText] = useState("")
@@ -41,7 +41,7 @@ const TestFunc = () => {
       }
       setAngle(
         (prev) =>
-          (prev + DeltaTime(Timestamp) * (360 / (rotationTime * 1000))) % 360,
+          (prev + DeltaTime(Timestamp) * rotationSpeed/1000) % 360,
       );
       
       animationId = requestAnimationFrame(SpinWheel);
@@ -62,7 +62,7 @@ const TestFunc = () => {
     ) {
       setAreaAPos(Math.floor(Math.random() * 90));
       setAreaASize((prev) => prev * 0.98);
-      setRotationTime((prev) => prev/1.07);
+      setRotationSpeed((prev) => prev + (Math.abs(prev)/prev)*15);
       setPoints((prev) => prev+1);
     } else if (
       (TOTAL_DEG - angle) % TOTAL_DEG >= areaBPos &&
@@ -70,13 +70,13 @@ const TestFunc = () => {
     ) {
       setAreaBPos(Math.floor(Math.random() * 90 + 180));
       setAreaBSize((prev) => prev * 0.98);
-      setRotationTime((prev) => prev/1.07);
+      setRotationSpeed((prev) => prev + (Math.abs(prev)/prev)*15);
       setPoints((prev) => prev+1);
     } else {
       setLives((prev)=> prev-1)
     }
     console.log('Click');
-    setRotationTime((prev) => -prev);
+    setRotationSpeed((prev) => -prev);
   };
 
   return (
