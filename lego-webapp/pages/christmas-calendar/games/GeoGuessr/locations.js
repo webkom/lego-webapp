@@ -1,4 +1,4 @@
-import map from './images/kart.svg'
+import map from './images/GlosKart.png'
 import image1 from './images/eksempel1.svg'
 import image2 from './images/eksempel2.svg'
 import image3 from './images/eksempel3.svg'
