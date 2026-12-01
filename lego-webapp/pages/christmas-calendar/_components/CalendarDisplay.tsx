@@ -47,33 +47,34 @@ const CalendarDisplay = ({
   return (
     <div className={`${styles.container} ${className ?? ''}`}>
       <h3 className={utilStyles.frontPageHeader}>Julekalender</h3>
-    <div className={styles.calendar}>
-      <img src={calendarUrl} alt="Julekalender" className={styles.image} /><svg viewBox="0 0 1600 1000" className={styles.overlay}>
-        {DAY_POSITIONS.map(([x, y], i) => {
-          const day = i + 1;
-          const square = (
-            <rect
-              key={day}
-              x={x + 18 * String(day).length - 50}
-              y={y - 73}
-              width={100}
-              height={100}
-            />
-          );
-          return day <= openDays ? (
-            <a
-              key={day}
-              href={`/christmas-calendar/${day}`}
-              aria-label={`Luke ${day}`}
-            >
-              {square}
-            </a>
-          ) : (
-            square
-          );
-        })}
-      </svg>
-    </div>
+      <div className={styles.calendar}>
+        <img src={calendarUrl} alt="Julekalender" className={styles.image} />
+        <svg viewBox="0 0 1600 1000" className={styles.overlay}>
+          {DAY_POSITIONS.map(([x, y], i) => {
+            const day = i + 1;
+            const square = (
+              <rect
+                key={day}
+                x={x + 18 * String(day).length - 50}
+                y={y - 73}
+                width={100}
+                height={100}
+              />
+            );
+            return day <= openDays ? (
+              <a
+                key={day}
+                href={`/christmas-calendar/${day}`}
+                aria-label={`Luke ${day}`}
+              >
+                {square}
+              </a>
+            ) : (
+              square
+            );
+          })}
+        </svg>
+      </div>
       {currentUser && (
         <CandyCaneProgress completed={completedSlots} total={TOTAL_SLOTS} />
       )}

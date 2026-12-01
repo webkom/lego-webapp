@@ -20,13 +20,18 @@
 }
 
 .overlay rect {
-  fill: transparent;
-  stroke: rgba(255, 255, 255, 0.25);
-  stroke-width: 4;
+  fill: rgba(15, 25, 45, 0.2);
+  stroke: rgba(255, 255, 255, 0.3);
+  stroke-width: 3;
+  stroke-dasharray: 10 8;
 }
 
 .overlay a rect {
-  stroke: rgba(255, 255, 255, 0.7);
+  fill: transparent;
+  stroke: rgba(255, 255, 255, 0.85);
+  stroke-width: 4;
+  stroke-dasharray: none;
+  filter: drop-shadow(0 0 6px rgba(255, 255, 255, 0.6));
   cursor: pointer;
   transition:
     fill 0.15s,
