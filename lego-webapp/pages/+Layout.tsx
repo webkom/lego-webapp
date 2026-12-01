@@ -116,7 +116,7 @@ export default function Layout({ children }: { children: ReactNode }) {
           )}
 
           <SnowBackground />
-        <Header />
+          <Header />
           <CommandPalette />
 
           <AppChildren>{children}</AppChildren>

@@ -38,7 +38,7 @@ section.wrapper {
 }
 
 .calendarDisplay {
-  grid-area: calendar-display
+  grid-area: calendar-display;
 }
 
 .compactEvents {
