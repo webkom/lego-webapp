@@ -2,6 +2,7 @@ import { HeroPage } from '@webkom/lego-bricks';
 import { ComponentType, useCallback, useRef } from 'react';
 import { usePageContext } from 'vike-react/usePageContext';
 import IceTower from '~/pages/christmas-calendar/games/IceTower';
+import Inspera from '~/pages/christmas-calendar/games/Inspera';
 import SubwaySurfers from '~/pages/christmas-calendar/games/SubwaySurfers';
 import { updateChristmasSlots } from '~/redux/actions/UserActions';
 import { useAppDispatch } from '~/redux/hooks';
@@ -12,6 +13,7 @@ type GameProps = {
 };
 
 const games: Record<string, ComponentType<GameProps>> = {
+  '1': Inspera,
   '2': SubwaySurfers,
   '3': IceTower,
 };
@@ -44,7 +46,10 @@ const GameDisplay = () => {
   }, [currentUser, dispatch, slot]);
 
   return (
-    <HeroPage title={`Luke ${gameId}`}>
+    <HeroPage
+      title={`Luke ${gameId}`}
+      back={{ href: '/', label: 'Tilbake til forsiden' }}
+    >
       <Game onComplete={completeSlot} />
     </HeroPage>
   );
