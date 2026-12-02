@@ -1,4 +1,4 @@
-import type { Dir, Tile } from './iceTower';
+import type { Dir, Tile } from './iceTowerRules';
 
 type Palette = Record<string, string>;
 

@@ -8,9 +8,9 @@ import {
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import styles from './IceTower.module.css';
-import { FLOORS, move, stairsOpen } from './iceTower';
+import { FLOORS, move, stairsOpen } from './iceTowerRules';
 import { ABAKU, BOULDER, tileBackground } from './iceTowerSprites';
-import type { Dir, FloorState } from './iceTower';
+import type { Dir, FloorState } from './iceTowerRules';
 import type { CSSProperties, ReactNode } from 'react';
 
 const STEP_MS = 110;
