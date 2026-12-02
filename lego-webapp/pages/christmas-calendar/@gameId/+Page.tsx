@@ -10,7 +10,7 @@ const GameDisplay = () => {
   const games: Record<string, ComponentType> = {
     '3': SubwaySurfers,
     '4': CircleSpin,
-    '5': GeoGuessr,
+    '2': GeoGuessr,
   };
   const Game: ComponentType = games[gameId];
 

@@ -1,10 +1,12 @@
 import map from './images/GlosKart.png'
-import image1 from './images/eksempel1.svg'
-import image2 from './images/eksempel2.svg'
-import image3 from './images/eksempel3.svg'
 
 // Kartet ditt: legg bildefilen i public/ og skriv filnavnet her.
 export const MAP_IMAGE = map
+
+const images = import.meta.glob('./images/places/*.{jpg,jpeg,png,webp,JPG}', {
+  eager: true,
+  import: 'default',
+})
 
 // Bildene dine: legg dem i public/bilder/.
 // x og y er posisjonen på kartet, fra 0 til 1:
@@ -12,11 +14,32 @@ export const MAP_IMAGE = map
 //   y = 0 er toppen,       y = 1 er bunnen
 // Finn koordinatene ved å åpne http://localhost:5173/?rediger
 // og klikke på kartet.
-export const LOCATIONS = [
-  { image: image1, x: 0.25, y: 0.36, name: 'Ved innsjøen' },
-  { image: image2, x: 0.74, y: 0.5, name: 'Ørkenen' },
-  { image: image3, x: 0.3, y: 0.7, name: 'Sørkysten' },
-]
+const KOORDINATER = {
+  'abakus.jpg': {x: 0.494, y: 0.789, name: 'Abakus kontoret' },
+  'asbest.jpg': {x: 0.302, y: 0.476, name: 'Dør på it-bygget' },
+  'bjork.jpg': {x: 0.392, y: 0.225, name: 'Björkelangen' },
+  'bro.jpg': {x: 0.505, y: 0.608, name: '3D printet bro' },
+  'carPort.jpg': {x: 0.277, y: 0.508, name: 'Vareinntak elektrobygget' },
+  'elektro.jpg': {x: 0.311, y: 0.268, name: 'Inngang elektrobygget' },
+  'hoved.jpg': {x: 0.263, y: 0.010, name: 'Hovedbygget' },
+  'lampe.jpg': {x: 0.227, y: 0.084, name: 'Lampe utenfor hovedbygget' },
+  'ohma.jpg': {x: 0.277, y: 0.215, name: 'Ohma elektra' },
+  'statue.jpg': {x: 0.441, y: 0.562, name: 'Statue vest for Sentralbygg 1' },
+  'sykkelJail.jpg': {x: 0.425, y: 0.506, name: 'Sykkelbokser nær sentralbygginngang' },
+  'tre.jpg': {x: 0.326, y: 0.197, name: 'Juletre ved hovedbygget' },
+}
+
+export const LOCATIONS = Object.entries(bilder)
+  .map(([sti, url]) => {
+    const filnavn = sti.split('/').pop()
+    const pos = KOORDINATER[filnavn]
+    if (!pos) {
+      console.warn(`Mangler koordinater for ${filnavn}`)
+      return null
+    }
+    return { image: url, ...pos }
+  })
+  .filter(Boolean)
 
 // Antall runder per spill (maks antall bilder du har)
 export const ROUNDS = 3
