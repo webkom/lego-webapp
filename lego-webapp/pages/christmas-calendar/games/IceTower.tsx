@@ -9,7 +9,7 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import styles from './IceTower.module.css';
 import { FLOORS, move, stairsOpen } from './iceTower';
-import { BOULDER, TRAINER, tileBackground } from './iceTowerSprites';
+import { ABAKU, BOULDER, tileBackground } from './iceTowerSprites';
 import type { Dir, FloorState } from './iceTower';
 import type { CSSProperties, ReactNode } from 'react';
 
@@ -30,8 +30,8 @@ const KEYS: Record<string, Dir> = {
 
 const HINTS = [
   'Isen er glatt! Du glir til du treffer noe. Finn veien til trappen.',
-  'Trappen tiner når all den tynne isen er knust. Tråkk på hver flis én gang – tråkker du to ganger, faller du ned en etasje!',
-  'Bruk STYRKE for å dytte steinblokker, og fyll hullet for å komme videre.',
+  'Trappen tiner når all den tynne isen er knust. Tråkk på hver flis én gang – tråkker du to ganger, brister isen og du må starte på nytt!',
+  'Dytt steinblokker, og fyll hullet for å komme videre.',
 ];
 
 const DPAD: [Dir, ReactNode, string][] = [
@@ -91,12 +91,8 @@ const IceTower = ({ onComplete }: Props) => {
       later(ms, () => {
         setFalling(true);
         later(FALL_MS, () => {
-          loadFloor(Math.max(floorIndex - 1, 0));
-          setNotice(
-            floorIndex > 0
-              ? 'Isen brast! Du falt ned til etasjen under.'
-              : 'Isen brast! Du må starte på nytt.',
-          );
+          loadFloor(floorIndex);
+          setNotice('Isen brast! Prøv etasjen på nytt.');
         });
       });
     } else if (result.won) {
@@ -186,11 +182,7 @@ const IceTower = ({ onComplete }: Props) => {
         <div className={styles.piece} style={at(state.player)}>
           <div
             className={`${styles.trainer} ${falling ? styles.falling : ''}`}
-            style={{
-              backgroundImage:
-                TRAINER[state.facing === 'left' ? 'right' : state.facing],
-              transform: state.facing === 'left' ? 'scaleX(-1)' : undefined,
-            }}
+            style={{ backgroundImage: ABAKU[state.facing] }}
           />
         </div>
       </div>

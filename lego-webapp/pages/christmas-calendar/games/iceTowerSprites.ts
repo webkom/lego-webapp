@@ -1,4 +1,4 @@
-import type { Tile } from './iceTower';
+import type { Dir, Tile } from './iceTower';
 
 type Palette = Record<string, string>;
 
@@ -244,72 +244,50 @@ export const tileBackground = (tile: Tile, stairsOpen: boolean) => {
   }
 };
 
-const TRAINER_PALETTE: Palette = {
-  o: '#202020',
-  r: '#e0302c',
-  R: '#a01c1c',
-  w: '#ffffff',
-  s: '#f8c8a0',
-  S: '#d89870',
-  h: '#4a3428',
-  j: '#e0302c',
-  J: '#a01c1c',
-  p: '#30344a',
+const ABAKU_PALETTE: Palette = {
+  R: '#d1201b',
+  D: '#8e0f0c',
+  S: '#e8524a',
+  W: '#f2f2f2',
+  H: '#bdbdbd',
+  K: '#111111',
 };
 
-export const TRAINER = {
-  down: toUrl(TRAINER_PALETTE, [
-    '.....oooooo.....',
-    '....orrrrrro....',
-    '...orrrwwrrro...',
-    '...oRRRRRRRRo...',
-    '..ooooooooooo...',
-    '..ohsssssssho...',
-    '..ohsosssosho...',
-    '...osssssssoo...',
-    '....oSSSSSo.....',
-    '...owjjwwjjwo...',
-    '..osjjjwwjjjso..',
-    '..osJjjwwjjJso..',
-    '...ooJjjjjJoo...',
-    '....oppoppo.....',
-    '....oppoppo.....',
-    '....ooo.ooo.....',
-  ]),
-  up: toUrl(TRAINER_PALETTE, [
-    '.....oooooo.....',
-    '....orrrrrro....',
-    '...orrrrrrrro...',
-    '...oRRRRRRRRo...',
-    '..ohhhhhhhhho...',
-    '..ohhhhhhhhho...',
-    '..ohhhhhhhhho...',
-    '...ohhhhhhho....',
-    '....oSSSSSo.....',
-    '...ojjjjjjjjo...',
-    '..osjjjjjjjjso..',
-    '..osJjjjjjjJso..',
-    '...ooJjjjjJoo...',
-    '....oppoppo.....',
-    '....oppoppo.....',
-    '....ooo.ooo.....',
-  ]),
-  right: toUrl(TRAINER_PALETTE, [
-    '.....oooooo.....',
-    '....orrrrrro....',
-    '...orrrrrwwro...',
-    '...oRRRRRRRRoo..',
-    '...ohhhhooooooo.',
-    '...ohhhssssso...',
-    '...ohhhsssoso...',
-    '....ohhsssssSo..',
-    '.....oSSSSSo....',
-    '....ojjjwwjo....',
-    '....ojjjwwjso...',
-    '....oJjjwwJso...',
-    '.....oJjjjJo....',
-    '.....oppppo.....',
-    '.....opoopo.....',
-    '.....ooooooo....',
-  ]),
+const ABAKU_ROWS = [
+  '..W..........W..',
+  '..WH........HW..',
+  '...WH......HW...',
+  '..RRRRRRRRRRRR..',
+  '.DRRRRRRRRRRRRD.',
+  '.DRWWWRRRRWWWRD.',
+  '..RWWWRRRRWWWR..',
+  '..RWWWRRRRWWWR..',
+  '..RRRRSSSSRRRR..',
+  '..RRRSKSSKSRRR..',
+  '..RRRSSSSSSRRR..',
+  '..DRRRRRRRRRRD..',
+  '...DRRRRRRRRD...',
+  '..RRRRRRRRRRRR..',
+  '...RRRR..RRRR...',
+  '...DDD....DDD...',
+];
+
+const abaku = (dx: number, dy: number) =>
+  toUrl(
+    ABAKU_PALETTE,
+    ABAKU_ROWS.map((row, r) =>
+      r === 6 + dy
+        ? row
+            .split('')
+            .map((ch, c) => (c === 4 + dx || c === 11 + dx ? 'K' : ch))
+            .join('')
+        : row,
+    ),
+  );
+
+export const ABAKU: Record<Dir, string> = {
+  down: abaku(0, 1),
+  up: abaku(0, -1),
+  left: abaku(-1, 0),
+  right: abaku(1, 0),
 };
