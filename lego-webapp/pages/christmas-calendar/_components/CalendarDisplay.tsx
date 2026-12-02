@@ -76,11 +76,11 @@ const CalendarDisplay = ({
             );
           })}
         </svg>
-        <Flex justifyContent="space-between" className={styles.creds}>
-          <span className={styles.label}>Laget av de nye i Webkom</span>
-          <span className={styles.label}>Grafisk av PR!</span>
-        </Flex>
       </div>
+      <Flex justifyContent="space-between" className={styles.creds}>
+        <span className={styles.label}>Laget av de nye i Webkom</span>
+        <span className={styles.label}>Grafisk av PR!</span>
+      </Flex>
       {currentUser && (
         <CandyCaneProgress completed={completedSlots} total={TOTAL_SLOTS} />
       )}
