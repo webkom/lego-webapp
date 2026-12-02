@@ -244,7 +244,7 @@ export const tileBackground = (tile: Tile, stairsOpen: boolean) => {
   }
 };
 
-const ABAKU_PALETTE: Palette = {
+export const ABAKU_PALETTE: Palette = {
   R: '#d1201b',
   D: '#8e0f0c',
   S: '#e8524a',
@@ -253,7 +253,7 @@ const ABAKU_PALETTE: Palette = {
   K: '#111111',
 };
 
-const ABAKU_ROWS = [
+export const ABAKU_ROWS = [
   '..W..........W..',
   '..WH........HW..',
   '...WH......HW...',
