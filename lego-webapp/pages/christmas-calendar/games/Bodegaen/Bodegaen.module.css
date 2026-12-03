@@ -1,0 +1,159 @@
+.game {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
+  width: 100%;
+  max-width: 1000px;
+  margin: 0 auto;
+}
+
+.title {
+  margin: 0;
+  color: var(--lego-red-color);
+}
+
+.muted {
+  margin: 0;
+  color: var(--secondary-font-color);
+  font-size: var(--font-size-sm);
+}
+
+.board {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--border-radius-md);
+}
+
+.pit {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 8;
+  min-height: 16rem;
+  max-height: 30rem;
+  background: #0e0b0b;
+  image-rendering: pixelated;
+  touch-action: manipulation;
+}
+
+.result {
+  position: absolute;
+  top: 38%;
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--spacing-md);
+  width: max-content;
+  max-width: calc(100% - 2 * var(--spacing-md));
+  padding: var(--spacing-lg);
+  border-radius: var(--border-radius-lg);
+  background: var(--lego-card-color);
+  font-size: var(--font-size-lg);
+  text-align: center;
+  transform: translate(-50%, -50%);
+}
+
+.game .action {
+  flex: 1;
+  min-width: 12rem;
+  height: 3.25rem;
+  touch-action: manipulation;
+  user-select: none;
+}
+
+.key {
+  padding: 0 var(--spacing-xs);
+  border: 1px solid currentcolor;
+  border-radius: var(--border-radius-sm);
+  font-family: inherit;
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+  opacity: 0.8;
+}
+
+@media (pointer: coarse) {
+  .key {
+    display: none;
+  }
+}
+
+.waiting {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.8;
+}
+
+.fighters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
+  gap: var(--spacing-md);
+}
+
+.fighter {
+  gap: var(--spacing-sm);
+  padding: var(--spacing-md);
+}
+
+.portrait {
+  flex-shrink: 0;
+  image-rendering: pixelated;
+}
+
+.name {
+  margin: 0;
+  color: var(--fighter-dark);
+}
+
+html[data-theme='dark'] .name {
+  color: var(--fighter);
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  grid-auto-flow: column;
+  grid-template-rows: auto auto;
+  justify-content: space-between;
+  margin: 0;
+  font-size: var(--font-size-sm);
+}
+
+.stats dt {
+  color: var(--secondary-font-color);
+}
+
+.stats dd {
+  margin: 0;
+  font-weight: 700;
+}
+
+.kit {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+  margin: 0;
+  font-size: var(--font-size-sm);
+}
+
+.kit dt {
+  font-weight: 700;
+}
+
+.kit dd {
+  margin: 0;
+  color: var(--secondary-font-color);
+}
+
+.fighter .pick {
+  width: 100%;
+  margin-top: auto;
+  background-color: var(--fighter);
+  color: #0b0b0b;
+}
+
+.fighter .pick[data-hovered],
+.fighter .pick[data-pressed] {
+  background-color: var(--fighter);
+  filter: brightness(1.1);
+}

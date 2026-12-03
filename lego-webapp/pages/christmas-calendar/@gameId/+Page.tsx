@@ -1,10 +1,11 @@
 import { HeroPage } from '@webkom/lego-bricks';
 import { ComponentType, useCallback, useRef } from 'react';
 import { usePageContext } from 'vike-react/usePageContext';
-import AbakuaHappy from '~/pages/christmas-calendar/games/AbakuaHappy';
-import IceTower from '~/pages/christmas-calendar/games/IceTower';
-import Inspera from '~/pages/christmas-calendar/games/Inspera';
-import SubwaySurfers from '~/pages/christmas-calendar/games/SubwaySurfers';
+import AbakuaHappy from '~/pages/christmas-calendar/games/AbakuaHappy/AbakuaHappy';
+import Bodegaen from '~/pages/christmas-calendar/games/Bodegaen/Bodegaen';
+import IceTower from '~/pages/christmas-calendar/games/IceTower/IceTower';
+import Inspera from '~/pages/christmas-calendar/games/Inspera/Inspera';
+import SubwaySurfers from '~/pages/christmas-calendar/games/SubwaySurfers/SubwaySurfers';
 import { updateChristmasSlots } from '~/redux/actions/UserActions';
 import { useAppDispatch } from '~/redux/hooks';
 import { useCurrentUser } from '~/redux/slices/auth';
@@ -18,6 +19,7 @@ const games: Record<string, ComponentType<GameProps>> = {
   '2': SubwaySurfers,
   '3': IceTower,
   '7': AbakuaHappy,
+  '10': Bodegaen,
 };
 
 const GameDisplay = () => {
@@ -52,7 +54,9 @@ const GameDisplay = () => {
       title={`Luke ${gameId}`}
       back={{ href: '/', label: 'Tilbake til forsiden' }}
     >
-      <Game onComplete={completeSlot} />
+      <HeroPage.Section>
+        <Game onComplete={completeSlot} />
+      </HeroPage.Section>
     </HeroPage>
   );
 };
