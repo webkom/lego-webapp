@@ -10,6 +10,7 @@ import useWindowSwing, {
   OPEN_LEAF,
   tiltHandlers,
 } from './useWindowSwing';
+import type { MouseEvent } from 'react';
 
 const TOTAL_SLOTS = 24;
 
@@ -90,6 +91,7 @@ const CalendarDisplay = ({
                 key={day}
                 href={`/christmas-calendar/${day}`}
                 aria-label={`Luke ${day}`}
+                onClick={onDayClick}
                 {...(completed ? undefined : tiltHandlers)}
               >
                 {calendarWindow}
