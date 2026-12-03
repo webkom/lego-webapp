@@ -1,32 +1,39 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import abaCageImage from '../assets/AbaCage.webp';
+import abaKaraokeImage from '../assets/AbaKaraoke.webp';
+import abaKortImage from '../assets/AbaKort.webp';
+import abaKretsImage from '../assets/AbaKrets.webp';
+import abaPlaenkImage from '../assets/AbaPlaenk.webp';
+import abaRapImage from '../assets/AbaRap.webp';
 import abaTekImage from '../assets/AbaTek.webp';
 import drawCallImage from '../assets/DrawCall.webp';
 import fullScreenImage from '../assets/FullScreen.webp';
+import kukerPaaSalCover from '../assets/Kukerpaasal.webp';
+import anneborgCover from '../assets/anneborg.webp';
 import arrkomIcon from '../assets/arrkom.webp';
 import backupIcon from '../assets/backup.webp';
 import ossSomSpiserBananImage from '../assets/bananspisere.webp';
 import bankomIcon from '../assets/bankom.webp';
 import bedkomIcon from '../assets/bedkom.webp';
 import fagkomIcon from '../assets/fagkom.webp';
+import haengenCover from '../assets/haengen.webp';
 import hsIcon from '../assets/ikon_hs.webp';
+import kiCover from '../assets/ki.webp';
 import koskomIcon from '../assets/koskom.webp';
 import labambaIcon from '../assets/labamba.webp';
+import nykantineCover from '../assets/nykantine.webp';
+import hjemmekontorCover from '../assets/paahjemmekontor.webp';
 import prIcon from '../assets/pr.webp';
 import readmeIcon from '../assets/readme.webp';
 import revyIcon from '../assets/revy.webp';
+import sjelefredCover from '../assets/sjelefred.webp';
 import webkomIcon from '../assets/webkom.webp';
-import abaKretsImage from '../assets/AbaKrets.webp';
-import abaRapImage from '../assets/AbaRap.webp';
-import abaPlaenkImage from '../assets/AbaPlænk.webp';
-import abaKortImage from '../assets/AbaKort.webp';
-import abaKaraokeImage from '../assets/AbaKaraoke.webp';
 import styles from './Abaorbs.module.css';
 import Puzzle, {
   CategoryOrbs,
   Hearts,
-  categorySize,
   orbFills,
+  orbThresholds,
 } from './AbaorbsPuzzles';
 
 export type Progress = {
@@ -59,43 +66,36 @@ export const categories: Category[] = [
   {
     id: 'yellow',
     type: 'match',
-    title: 'Opphavshistorier',
-    description: 'Koble hvert kjente uttrykk til opphavet sitt.',
-    hint: 'Finn historien eller tradisjonen bak den kjente betydningen.',
-    leftLabel: 'Uttrykk',
-    connector: 'kommer fra',
-    rightLabel: 'Opphav',
+    title: 'readme-arkivet',
+    description: 'Koble hver readme-forside til året den kom ut.',
+    hint: 'Se etter ledetråder i bildene.',
+    leftLabel: 'Forside',
+    connector: 'kom ut i',
+    rightLabel: 'År',
     color: 'var(--lego-red-color)',
     pairs: [
+      { left: 'Sjelefred', right: '2026', image: sjelefredCover },
+      { left: 'Hængen', right: '2025', image: haengenCover },
       {
-        left: 'Gå på limpinnen',
-        right: 'Fuglefangst',
-        note: 'Fugler ble fanget med pinner smurt inn med klebrig lim.',
+        left: 'Ny kantine? Nei, nybygg!',
+        right: '2024',
+        image: nykantineCover,
+      },
+      { left: 'Ku(ker) på sal', right: '2023', image: kukerPaaSalCover },
+      {
+        left: 'Denne forsiden ble laget av kunstig intelligens',
+        right: '2022',
+        image: kiCover,
       },
       {
-        left: 'Kaste inn håndkleet',
-        right: 'Boksing',
-        note: 'Hjørnet kaster inn et håndkle for å gi opp kampen på vegne av bokseren.',
+        left: 'Anne Borg is coming to T-town',
+        right: '2021',
+        image: anneborgCover,
       },
       {
-        left: 'Tjuvstarte',
-        right: 'Løp',
-        note: 'En løper som starter før startskuddet, har tjuvstartet.',
-      },
-      {
-        left: 'Bryte isen',
-        right: 'Skipsfart',
-        note: 'Små skip brøt opp isen så større skip kunne komme fram.',
-      },
-      {
-        left: 'Begrave stridsøksen',
-        right: 'Fredsseremonier',
-        note: 'Våpen ble begravet for å markere slutten på en konflikt.',
-      },
-      {
-        left: 'Få blod på tann',
-        right: 'Jakt',
-        note: 'Rovdyr og jakthunder som har smakt blod, blir ivrigere etter mer.',
+        left: 'På hjemmekontor sitter nissen',
+        right: '2020',
+        image: hjemmekontorCover,
       },
     ],
   },
@@ -107,6 +107,7 @@ export const categories: Category[] = [
     hint: 'Store og små bokstaver spiller ingen rolle.',
     placeholder: 'igjen …',
     color: 'var(--lego-red-color)',
+    orbThresholds: [3, 6, 8],
     answers: [
       { text: 'Arring' },
       { text: 'Band' },
@@ -125,7 +126,7 @@ export const categories: Category[] = [
     type: 'sort',
     title: 'Interessegrupper',
     description: 'Sorter interessegruppene i ekte og oppdiktede.',
-    hint: 'Noen finnes i dag, noen er lagt ned, og noen har aldri eksistert. Kanskje du blir inspirert til å gjennopplive en gammel en? Eller starte en ny?',
+    hint: 'Noen finnes i dag, noen er lagt ned, og noen har aldri eksistert. Kanskje du blir inspirert til å gjenopplive en gammel en? Eller starte en ny?',
     color: 'var(--lego-red-color)',
     groups: ['Ekte', 'Oppdiktet'],
     items: [
@@ -201,6 +202,7 @@ export const categories: Category[] = [
     connector: 'ble sagt av',
     rightLabel: 'Hvem',
     color: 'var(--lego-red-color)',
+    orbGoal: 8,
     pairs: [
       {
         left: 'Jeg vet ikke hva forskjell på frontend og backend er. Jeg skriver bare alt i samme HTML fil',
@@ -234,6 +236,23 @@ export const categories: Category[] = [
         left: 'Oppriktig, jeg vil gjerne inspisere ballene dine',
         right: '4 klassing på guttedoen på julebord',
       },
+      {
+        left: 'Se på de svære skinkene der da!',
+        right:
+          'Sebastian Eikeland, om mortadellaen på en Grano-pizza på bedpres',
+      },
+      {
+        left: 'Du må ha seidel til siggen!!!!',
+        right: 'Ivrig backer',
+      },
+      {
+        left: 'JEG vet hvordan 08 ser ut',
+        right: 'Snytepapir kriger',
+      },
+      {
+        left: 'Mmm megaserver',
+        right: 'Webkommer ved frokostbordet',
+      },
     ],
   },
 ];
@@ -254,7 +273,10 @@ type Saved = {
   orbCount: number;
 };
 
-function loadSaved(): { progress: Record<string, Progress>; orbCount: number } | null {
+function loadSaved(): {
+  progress: Record<string, Progress>;
+  orbCount: number;
+} | null {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
@@ -401,7 +423,7 @@ export default function Abaorbs({ onComplete }: Props) {
                 </div>
                 <div className={styles.categoryStatus}>
                   <CategoryOrbs
-                    fills={orbFills(p, categorySize(c))}
+                    fills={orbFills(p, orbThresholds(c))}
                     icons={p.icons.map((i) => ORB_ICONS[i].src)}
                   />
                   <Hearts mistakes={p.mistakes} />
@@ -411,6 +433,14 @@ export default function Abaorbs({ onComplete }: Props) {
           })}
         </main>
       )}
+
+      <p className={styles.footnote}>
+        Inspirasjon hentet fra{' '}
+        <a href="https://dailyorbs.com" target="_blank" rel="noreferrer">
+          Daily Orbs
+        </a>
+        . Vil du spille mer, finner du nye oppgaver der hver dag!
+      </p>
 
       {showHelp && (
         <div
@@ -425,24 +455,13 @@ export default function Abaorbs({ onComplete }: Props) {
               ×
             </button>
             <h2>Slik spiller du</h2>
-            <p>
-              Velg en kategori, trykk på et element og deretter på det som hører
-              sammen med det.
-            </p>
-            <p>
-              Hver kategori har tre orber. Løs en tredjedel av parene for å få
-              den første orben, to tredjedeler for den andre og alle for den
-              tredje.
-            </p>
+            <p>Velg en kategori, løs oppgaven og samle orbs!</p>
+            <p>Hver kategori har tre orbs du maksimalt kan få.</p>
             <p>
               Hvert feil svar koster et hjerte. Etter tre feil i en kategori
-              beholder du orbene du har, men du kan ikke få flere der.
+              beholder du orbsene du har, men du kan ikke få flere der.
             </p>
-            <p>
-              Orbene deles ut i en fast rekkefølge, uansett hvilken kategori du
-              får dem i. Den siste får bare de som klarer alt.
-            </p>
-            <p>Samle {ORBS_TO_WIN} orber for å vinne.</p>
+            <p>Samle {ORBS_TO_WIN} orbs for å vinne.</p>
           </div>
         </div>
       )}
@@ -466,7 +485,7 @@ export default function Abaorbs({ onComplete }: Props) {
               ))}
             </div>
             <h2>Du vant!</h2>
-            <p>Du samlet {orbCount} orber.</p>
+            <p>Du samlet {orbCount} orbs.</p>
             <div className={styles.modalActions}>
               <button
                 className={styles.actionButton}
@@ -486,6 +505,7 @@ export type Pair = {
   left: string;
   right: string;
   note?: string;
+  image?: string;
 };
 
 export type SortItem = {
@@ -501,6 +521,8 @@ type BaseCategory = {
   description: string;
   hint: string;
   color: string;
+  orbGoal?: number;
+  orbThresholds?: [number, number, number];
 };
 
 export type MatchCategory = BaseCategory & {

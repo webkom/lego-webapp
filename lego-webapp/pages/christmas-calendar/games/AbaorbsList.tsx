@@ -53,7 +53,9 @@ export default function ListBoard({
       ) : (
         <form className={styles.listForm} onSubmit={submit}>
           <input
-            className={shake ? `${styles.listInput} ${styles.shake}` : styles.listInput}
+            className={
+              shake ? `${styles.listInput} ${styles.shake}` : styles.listInput
+            }
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder={`${remaining} ${category.placeholder}`}
@@ -61,7 +63,11 @@ export default function ListBoard({
             autoCapitalize="off"
             spellCheck={false}
           />
-          <button type="submit" className={styles.listSubmit} aria-label="Send inn">
+          <button
+            type="submit"
+            className={styles.listSubmit}
+            aria-label="Send inn"
+          >
             ↵
           </button>
         </form>

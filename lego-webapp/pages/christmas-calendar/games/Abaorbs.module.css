@@ -1,503 +1,559 @@
-@import url("https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700&display=swap");
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700&display=swap');
 
 .app,
 .app :where(*) {
-    box-sizing: border-box;
+  box-sizing: border-box;
 }
 
 .app :where(button) {
-    font: inherit;
-    color: inherit;
-    background: none;
-    border: none;
-    cursor: pointer;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  cursor: pointer;
 }
 
 .app {
-    min-height: 100vh;
-    padding: 16px max(16px, calc((100% - 520px) / 2));
-    font-family: Outfit, system-ui, -apple-system, "Segoe UI", sans-serif;
+  min-height: 100vh;
+  padding: 16px max(16px, calc((100% - 520px) / 2));
+  font-family:
+    Outfit,
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    sans-serif;
 }
 
 .header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
 
 .headerSide {
-    width: 28px;
+  width: 28px;
 }
 
 .title {
-    margin: 0;
-    font-size: 2rem;
-    font-weight: 700;
-    color: #e6e6e6;
-    cursor: pointer;
+  margin: 0;
+  font-size: 2rem;
+  font-weight: 700;
+  cursor: pointer;
 }
 
 .iconButton {
-    height: 28px;
-    border: 2px solid #d0d2d4;
-    border-radius: 50%;
-    font-weight: 700;
-    font-size: 0.9rem;
+  height: 28px;
+  border: 2px solid var(--lego-font-color);
+  border-radius: 50%;
+  font-weight: 700;
+  font-size: 0.9rem;
 }
 
 .orbRow {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 6px;
-    margin: 10px 0 24px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin: 10px 0 24px;
 }
 
 .bigOrb {
-    width: 28px;
-    height: 28px;
-    border-radius: 50%;
-    border: 2px dotted #666;
-    transition: background 0.3s, border-color 0.3s;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2px dotted var(--color-gray-5);
+  transition:
+    background 0.3s,
+    border-color 0.3s;
 }
 
 .bigOrb.filled {
-    border-style: solid;
-    box-shadow: 0 0 8px currentColor;
+  border-style: solid;
+  box-shadow: 0 0 8px currentColor;
 }
 
 .orbIcon {
-    width: 28px;
-    height: 28px;
-    border-radius: 50%;
-    object-fit: cover;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  object-fit: cover;
 }
 
 .pop {
-    animation: pop 0.4s ease-out both;
+  animation: pop 0.4s ease-out both;
 }
 
 .categoryList {
-    display: flex;
-    flex-direction: column;
-    gap: 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
 }
 
 .categoryCard {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    gap: 12px;
-    width: 100%;
-    padding-top: 12px;
-    border-top: 2px solid var(--accent);
-    text-align: left;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  width: 100%;
+  padding-top: 12px;
+  border-top: 2px solid var(--accent);
+  text-align: left;
 }
 
 .categoryCard:hover h2 {
-    color: var(--accent);
+  color: var(--accent);
 }
 
 .categoryText h2,
 .puzzleTop h2 {
-    margin: 0 0 4px;
-    font-size: 1.05rem;
-    font-weight: 600;
-    color: #e6e6e6;
-    transition: color 0.2s;
+  margin: 0 0 4px;
+  font-size: 1.05rem;
+  font-weight: 600;
+  transition: color 0.2s;
 }
 
 .categoryText p,
 .puzzleTop p {
-    margin: 0;
+  margin: 0;
 }
 
 .categoryStatus {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 2px;
-    color: var(--accent);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  color: var(--accent);
 }
 
 .smallOrbs {
-    display: flex;
-    gap: 4px;
+  display: flex;
+  gap: 4px;
 }
 
 .smallOrb {
-    width: 20px;
-    height: 20px;
-    border-radius: 50%;
-    border: 2px solid var(--accent);
-    background: conic-gradient(var(--accent) var(--fill), transparent 0);
-    transition: background 0.3s;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 2px solid var(--accent);
+  background: conic-gradient(var(--accent) var(--fill), transparent 0);
+  transition: background 0.3s;
 }
 
 .smallOrbIcon {
-    width: 20px;
-    height: 20px;
-    border-radius: 50%;
-    object-fit: cover;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  object-fit: cover;
 }
 
 .hearts {
-    display: flex;
-    gap: 4px;
+  display: flex;
+  gap: 4px;
 }
 
 .heart {
-    width: 20px;
-    text-align: center;
-    font-size: 1.3rem;
-    line-height: 1;
-    color: var(--accent);
+  width: 20px;
+  text-align: center;
+  font-size: 1.3rem;
+  line-height: 1;
+  color: var(--accent);
 }
 
 .heart.lost {
-    opacity: 0.2;
+  opacity: 0.2;
 }
 
 .puzzle {
-    border-top: 2px solid var(--accent);
-    padding-top: 16px;
+  border-top: 2px solid var(--accent);
+  padding-top: 16px;
 }
 
 .puzzleTop {
-    display: flex;
-    justify-content: space-between;
-    gap: 12px;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
 }
 
 .hint {
-    color: #888;
-    margin: 12px 0 20px;
+  color: var(--secondary-font-color);
+  margin: 12px 0 20px;
 }
 
 .chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .chip {
-    padding: 4px 9px;
-    border: 1px solid #555;
-    border-radius: 6px;
-    background: #1c1c1c;
-    transition: border-color 0.15s;
+  padding: 4px 9px;
+  border: 1px solid var(--color-gray-4);
+  border-radius: 6px;
+  background: var(--additive-background);
+  transition: border-color 0.15s;
 }
 
 .chip:hover {
-    border-color: #999;
+  border-color: var(--color-gray-6);
 }
 
 .chip.selected {
-    border-color: var(--accent);
-    color: var(--accent);
-    background: color-mix(in srgb, var(--accent) 12%, transparent);
+  border-color: var(--accent);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
 
 .chip.shake {
-    border-color: #e05555;
-    animation: shake 0.4s;
+  border-color: var(--danger-color);
+  animation: shake 0.4s;
 }
 
 .matchRow {
-    display: grid;
-    grid-template-columns: 1fr auto 1fr;
-    align-items: center;
-    gap: 12px;
-    margin: 20px 0;
-    text-align: center;
-    min-height: 34px;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 12px;
+  margin: 20px 0;
+  text-align: center;
+  min-height: 34px;
 }
 
 .slotLabel {
-    color: #aaa;
+  color: var(--secondary-font-color);
 }
 
 .connector {
-    color: #555;
+  color: var(--placeholder-color);
 }
 
 .lockedMessage {
-    color: #e05555;
+  color: var(--danger-color);
 }
 
 .completeMessage {
-    color: var(--accent);
-    font-weight: 600;
-    text-align: center;
+  color: var(--accent);
+  font-weight: 600;
+  text-align: center;
 }
 
 .solvedList {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    margin: 24px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 24px 0;
 }
 
 .solvedCard {
-    padding: 10px 12px;
-    border: 1px solid #333;
-    border-radius: 6px;
-    background: #181818;
-    animation: pop 0.3s ease-out;
+  padding: 10px 12px;
+  border: 1px solid var(--border-gray);
+  border-radius: 6px;
+  background: var(--additive-background);
+  animation: pop 0.3s ease-out;
 }
 
 .solvedCard h3 {
-    margin: 0 0 4px;
-    font-size: 1rem;
-    font-weight: 600;
-    color: #e6e6e6;
+  margin: 0 0 4px;
+  font-size: 1rem;
+  font-weight: 600;
 }
 
 .solvedCard h3 span {
-    color: var(--accent);
-    font-weight: 400;
+  color: var(--accent);
+  font-weight: 400;
 }
 
 .solvedCard p {
-    margin: 0;
-    color: #999;
+  color: var(--secondary-font-color);
+  margin: 0;
 }
 
 .actionButton {
-    padding: 6px 12px;
-    border: 1px solid #555;
-    border-radius: 8px;
+  padding: 6px 12px;
+  border: 1px solid var(--color-gray-4);
+  border-radius: 8px;
 }
 
 .actionButton:hover {
-    border-color: #999;
+  border-color: var(--color-gray-6);
 }
 
 .modalBackdrop {
-    position: fixed;
-    inset: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 16px;
-    background: rgba(0, 0, 0, 0.6);
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: color-mix(in srgb, var(--color-absolute-black) 60%, transparent);
 }
 
 .modal {
-    position: relative;
-    max-width: 400px;
-    padding: 24px;
-    border-radius: 12px;
-    background: #222;
-    animation: pop 0.25s ease-out;
+  position: relative;
+  max-width: 400px;
+  padding: 24px;
+  border-radius: 12px;
+  background: var(--lego-card-color);
+  animation: pop 0.25s ease-out;
 }
 
 .modal h2 {
-    margin-top: 0;
-    text-align: center;
+  margin-top: 0;
+  text-align: center;
 }
 
 .modal.win {
-    text-align: center;
+  text-align: center;
 }
 
 .modalClose {
-    position: absolute;
-    top: 10px;
-    right: 14px;
-    font-size: 1.4rem;
+  position: absolute;
+  top: 10px;
+  right: 14px;
+  font-size: 1.4rem;
 }
 
 .modalActions {
-    display: flex;
-    justify-content: center;
-    gap: 10px;
+  display: flex;
+  justify-content: center;
+  gap: 10px;
 }
 
 @keyframes shake {
-    0%,
-    100% {
-        transform: translateX(0);
-    }
-    25% {
-        transform: translateX(-5px);
-    }
-    75% {
-        transform: translateX(5px);
-    }
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-5px);
+  }
+  75% {
+    transform: translateX(5px);
+  }
 }
 
 @keyframes pop {
-    from {
-        transform: scale(0.8);
-        opacity: 0;
-    }
-    to {
-        transform: scale(1);
-        opacity: 1;
-    }
+  from {
+    transform: scale(0.8);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
 }
 
 .sortList {
-    display: flex;
-    flex-direction: column;
-    margin: 8px 0 24px;
-    border-top: 1px solid #333;
+  display: flex;
+  flex-direction: column;
+  margin: 8px 0 24px;
+  border-top: 1px solid var(--border-gray);
 }
 
 .sortRow {
-    padding: 12px 0;
-    border-bottom: 1px solid #333;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border-gray);
 }
 
 .sortRowHead {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    gap: 12px;
-    min-height: 32px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  min-height: 32px;
 }
 
 .sortTappable {
-    cursor: pointer;
+  cursor: pointer;
 }
 
 .sortTappable:hover .sortName {
-    color: var(--accent);
+  color: var(--accent);
 }
 
 .sortName {
-    display: flex;
-    align-items: center;
-    min-height: 32px;
-    color: #e6e6e6;
-    transition: color 0.15s;
+  display: flex;
+  align-items: center;
+  min-height: 32px;
+  transition: color 0.15s;
 }
 
 .groupButtons {
-    display: flex;
-    gap: 8px;
-    animation: pop 0.2s ease-out;
+  display: flex;
+  gap: 8px;
+  animation: pop 0.2s ease-out;
 }
 
 .groupOption {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 2px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
 }
 
 .groupButton {
-    padding: 6px 10px;
-    border: 1px solid #555;
-    border-radius: 8px;
-    background: #1c1c1c;
-    transition: border-color 0.15s;
+  padding: 6px 10px;
+  border: 1px solid var(--color-gray-4);
+  border-radius: 8px;
+  background: var(--additive-background);
+  transition: border-color 0.15s;
 }
 
 .groupButton:hover:not(:disabled) {
-    border-color: var(--accent);
+  border-color: var(--accent);
 }
 
 .groupButton:disabled {
-    opacity: 0.35;
-    cursor: default;
+  opacity: 0.35;
+  cursor: default;
 }
 
 .groupButton.shake {
-    border-color: #e05555;
+  border-color: var(--danger-color);
 }
 
 .groupCount {
-    font-size: 0.8rem;
-    color: #888;
+  color: var(--secondary-font-color);
+  font-size: 0.8rem;
 }
 
 .groupBadge {
-    padding: 4px 10px;
-    border: 1px solid var(--accent);
-    border-radius: 8px;
-    color: var(--accent);
+  padding: 4px 10px;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  color: var(--accent);
 }
 
 .sortNote {
-    margin: 6px 0 0;
-    color: #999;
+  color: var(--secondary-font-color);
+  margin: 6px 0 0;
 }
 
 .missedBadge {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    background: #2a2a2a;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--additive-background);
 }
 
 .wrongGuess {
-    color: #888;
+  color: var(--secondary-font-color);
 }
 
 .brokenHeart {
-    font-size: 1.1rem;
-    line-height: 1;
+  font-size: 1.1rem;
+  line-height: 1;
 }
 
 .sortImage {
-    width: 32px;
-    height: 32px;
-    margin-right: 10px;
-    border-radius: 6px;
-    object-fit: cover;
-    vertical-align: middle;
+  width: 32px;
+  height: 32px;
+  margin-right: 10px;
+  border-radius: 6px;
+  object-fit: cover;
+  vertical-align: middle;
 }
 
 .listForm {
-    display: flex;
-    gap: 8px;
+  display: flex;
+  gap: 8px;
 }
 
 .listInput {
-    flex: 1;
-    padding: 8px 12px;
-    border: 1px solid #555;
-    border-radius: 8px;
-    background: #1c1c1c;
-    color: inherit;
-    font: inherit;
-    outline: none;
+  flex: 1;
+  padding: 8px 12px;
+  border: 1px solid var(--color-gray-4);
+  border-radius: 8px;
+  background: var(--additive-background);
+  color: inherit;
+  font: inherit;
+  outline: none;
 }
 
 .listInput:focus {
-    border-color: var(--accent);
+  border-color: var(--accent);
 }
 
 .listInput.shake {
-    border-color: #e05555;
+  border-color: var(--danger-color);
 }
 
 .listSubmit {
-    padding: 0 14px;
-    border: 1px solid #555;
-    border-radius: 8px;
+  padding: 0 14px;
+  border: 1px solid var(--color-gray-4);
+  border-radius: 8px;
 }
 
 .listSubmit:hover {
-    border-color: var(--accent);
+  border-color: var(--accent);
 }
 
 .listMessage {
-    min-height: 1.4em;
-    margin: 8px 0;
-    color: #999;
-    font-size: 0.9rem;
+  color: var(--secondary-font-color);
+  min-height: 1.4em;
+  margin: 8px 0;
+  font-size: 0.9rem;
 }
 
 .listChip {
-    padding: 4px 10px;
-    border: 1px solid var(--accent);
-    border-radius: 8px;
-    color: var(--accent);
+  padding: 4px 10px;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  color: var(--accent);
 }
 
 .listSpacer {
-    height: 24px;
+  height: 24px;
+}
+
+.footnote {
+  margin-top: 40px;
+  text-align: center;
+  font-size: 0.85rem;
+  color: var(--secondary-font-color);
+}
+
+.footnote a {
+  color: var(--lego-link-color);
+}
+
+.bonusCheck {
+  float: right;
+  margin-left: 8px;
+  font-weight: 700;
+  font-size: 1.1rem;
+  color: var(--accent);
+}
+
+.imageChip {
+  width: calc((100% - 16px) / 3);
+  padding: 4px;
+}
+
+.chipImage {
+  width: 100%;
+}
+
+.solvedImageRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.solvedImage {
+  width: 80px;
+}
+
+.coverCrop {
+  display: block;
+  overflow: hidden;
+  border-radius: 4px;
+}
+
+.coverCrop img {
+  display: block;
+  width: 100%;
+}
+
+.matchRow .imageChip {
+  width: 120px;
 }

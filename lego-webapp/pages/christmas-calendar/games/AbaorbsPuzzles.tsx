@@ -2,7 +2,7 @@ import { useMemo, useState, type CSSProperties } from 'react';
 import styles from './Abaorbs.module.css';
 import ListBoard from './AbaorbsList';
 import SortBoard from './AbaorbsSort';
-import type { Category, MatchCategory, Progress } from './Abaorbs';
+import type { Category, MatchCategory, Pair, Progress } from './Abaorbs';
 
 type Side = 'left' | 'right';
 
@@ -38,12 +38,31 @@ export function categorySize(category: Category): number {
   return category.answers.length;
 }
 
-export function orbFills(progress: Progress, total: number): number[] {
+export function orbThresholds(category: Category): number[] {
+  if (category.orbThresholds) return category.orbThresholds;
+  const size = categorySize(category);
+  const goal = Math.min(category.orbGoal ?? size, size);
+  return [goal / 3, (goal * 2) / 3, goal];
+}
+
+export function categoryGoal(category: Category): number {
+  return orbThresholds(category)[2];
+}
+
+export function orbsEarned(solvedCount: number, thresholds: number[]): number {
+  return thresholds.filter((t) => solvedCount >= t).length;
+}
+
+export function orbFills(progress: Progress, thresholds: number[]): number[] {
   const locked = progress.mistakes >= MAX_MISTAKES;
-  return [0, 1, 2].map((i) => {
+  return thresholds.map((end, i) => {
     if (i < progress.orbs) return 1;
     if (locked) return 0;
-    return Math.min(Math.max((progress.solved.length * 3) / total - i, 0), 1);
+    const start = i === 0 ? 0 : thresholds[i - 1];
+    return Math.min(
+      Math.max((progress.solved.length - start) / (end - start), 0),
+      1,
+    );
   });
 }
 
@@ -110,7 +129,11 @@ function MatchBoard({ category, solved, onAnswer }: BoardProps<MatchCategory>) {
   } | null>(null);
   const [wrong, setWrong] = useState<string[]>([]);
 
-  const solvedPairs = category.pairs.filter((p) => solved.includes(p.left));
+  const solvedPairs = solved
+    .map((key) => category.pairs.find((p) => p.left === key))
+    .filter((p): p is Pair => !!p);
+  const goal = categoryGoal(category);
+  const isBonus = (key: string) => solved.indexOf(key) >= goal;
   const solvedRights = solvedPairs.map((p) => p.right);
   const remainingLeft = leftOrder.filter(
     (v) =>
@@ -141,25 +164,49 @@ function MatchBoard({ category, solved, onAnswer }: BoardProps<MatchCategory>) {
     onAnswer(left, correct);
   };
 
+  const imageFor = (side: Side, value: string) =>
+    side === 'left'
+      ? category.pairs.find((p) => p.left === value)?.image
+      : undefined;
+
+  const content = (side: Side, value: string) => {
+    const image = imageFor(side, value);
+    return image ? (
+      <span className={`${styles.coverCrop} ${styles.chipImage}`}>
+        <img src={image} alt={value} />
+      </span>
+    ) : (
+      value
+    );
+  };
+
+  const chipClass = (side: Side, value: string, extra?: string) =>
+    [
+      styles.chip,
+      imageFor(side, value) && styles.imageChip,
+      wrong.includes(value) && styles.shake,
+      extra,
+    ]
+      .filter(Boolean)
+      .join(' ');
+
   const chip = (side: Side, value: string) => (
     <button
       key={value}
-      className={
-        wrong.includes(value) ? `${styles.chip} ${styles.shake}` : styles.chip
-      }
+      className={chipClass(side, value)}
       onClick={() => pick(side, value)}
     >
-      {value}
+      {content(side, value)}
     </button>
   );
 
   const slot = (side: Side, label: string) =>
     selected?.side === side ? (
       <button
-        className={`${styles.chip} ${styles.selected}`}
+        className={chipClass(side, selected.value, styles.selected)}
         onClick={() => setSelected(null)}
       >
-        {selected.value}
+        {content(side, selected.value)}
       </button>
     ) : (
       <span className={styles.slotLabel}>{label}</span>
@@ -188,9 +235,25 @@ function MatchBoard({ category, solved, onAnswer }: BoardProps<MatchCategory>) {
       <div className={styles.solvedList}>
         {[...solvedPairs].reverse().map((p) => (
           <div key={p.left} className={styles.solvedCard}>
-            <h3>
-              {p.left} <span>{category.connector}</span> {p.right}
-            </h3>
+            {isBonus(p.left) && (
+              <span className={styles.bonusCheck} title="Ekstra">
+                ✓
+              </span>
+            )}
+            {p.image ? (
+              <div className={styles.solvedImageRow}>
+                <span className={`${styles.coverCrop} ${styles.solvedImage}`}>
+                  <img src={p.image} alt={p.left} />
+                </span>
+                <h3>
+                  <span>{category.connector}</span> {p.right}
+                </h3>
+              </div>
+            ) : (
+              <h3>
+                {p.left} <span>{category.connector}</span> {p.right}
+              </h3>
+            )}
             {p.note && <p>{p.note}</p>}
           </div>
         ))}
@@ -208,6 +271,7 @@ export default function Puzzle({
 }: Props) {
   const locked = progress.mistakes >= MAX_MISTAKES;
   const total = categorySize(category);
+  const thresholds = orbThresholds(category);
   const finished = progress.solved.length + progress.missed.length === total;
 
   const answer = (key: string, correct: boolean, guess?: string) => {
@@ -215,7 +279,7 @@ export default function Puzzle({
       const solved = [...progress.solved, key];
       const orbs = locked
         ? progress.orbs
-        : Math.floor((solved.length * 3) / total);
+        : orbsEarned(solved.length, thresholds);
       onUpdate({ ...progress, solved, orbs });
     } else {
       onUpdate({
@@ -240,7 +304,7 @@ export default function Puzzle({
           <p>{category.description}</p>
         </div>
         <div className={styles.categoryStatus}>
-          <CategoryOrbs fills={orbFills(progress, total)} icons={icons} />
+          <CategoryOrbs fills={orbFills(progress, thresholds)} icons={icons} />
           <Hearts mistakes={progress.mistakes} />
         </div>
       </div>
