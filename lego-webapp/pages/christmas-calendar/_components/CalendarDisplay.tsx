@@ -4,6 +4,11 @@ import utilStyles from '~/styles/utilities.module.css';
 import styles from './CalendarDisplay.module.css';
 import CandyCaneProgress from './CandyCaneProgress';
 import calendarUrl from './Julekalender.svg?url';
+import useWindowSwing, {
+  CLOSED_LEAF,
+  OPEN_LEAF,
+  tiltHandlers,
+} from './useWindowSwing';
 
 const TOTAL_SLOTS = 24;
 
@@ -43,7 +48,8 @@ const CalendarDisplay = ({
   openDays: number;
 }) => {
   const currentUser = useCurrentUser();
-  const completedSlots = new Set(currentUser?.christmasSlots ?? []).size;
+  const completedSlots = new Set(currentUser?.christmasSlots ?? []);
+  const overlayRef = useWindowSwing(completedSlots.size);
 
   return (
     <div className={`${styles.container} ${className ?? ''}`}>
@@ -51,38 +57,47 @@ const CalendarDisplay = ({
 
       <div className={styles.calendar}>
         <img src={calendarUrl} alt="Julekalender" className={styles.image} />
-        <svg viewBox="0 0 1600 1000" className={styles.overlay}>
+        <svg
+          ref={overlayRef}
+          viewBox="0 0 1600 1000"
+          className={styles.overlay}
+        >
           {DAY_POSITIONS.map(([x, y], i) => {
             const day = i + 1;
-            const square = (
-              <rect
+            const completed = completedSlots.has(day);
+            const calendarWindow = (
+              <g
                 key={day}
-                x={x + 18 * String(day).length - 50}
-                y={y - 73}
-                width={100}
-                height={100}
-              />
+                transform={`translate(${x + 18 * String(day).length - 50} ${y - 73})`}
+                className={completed ? styles.completed : undefined}
+              >
+                <rect width={100} height={100} />
+                <polygon points={completed ? OPEN_LEAF : CLOSED_LEAF} />
+              </g>
             );
-            return day <= openDays ? (
+            if (day > openDays) return calendarWindow;
+            return (
               <a
                 key={day}
                 href={`/christmas-calendar/${day}`}
                 aria-label={`Luke ${day}`}
+                {...(completed ? undefined : tiltHandlers)}
               >
-                {square}
+                {calendarWindow}
               </a>
-            ) : (
-              square
             );
           })}
         </svg>
-        <Flex justifyContent="space-between" className={styles.creds}>
-          <span className={styles.label}>Laget av de nye i Webkom</span>
-          <span className={styles.label}>Grafisk av PR!</span>
-        </Flex>
       </div>
+      <Flex justifyContent="space-between" className={styles.creds}>
+        <span className={styles.label}>Laget av de nye i Webkom</span>
+        <span className={styles.label}>Grafisk av PR!</span>
+      </Flex>
       {currentUser && (
-        <CandyCaneProgress completed={completedSlots} total={TOTAL_SLOTS} />
+        <CandyCaneProgress
+          completed={completedSlots.size}
+          total={TOTAL_SLOTS}
+        />
       )}
     </div>
   );

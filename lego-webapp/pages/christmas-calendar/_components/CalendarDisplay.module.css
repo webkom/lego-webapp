@@ -31,7 +31,8 @@
   stroke: rgba(255, 255, 255, 0.85);
   stroke-width: 4;
   stroke-dasharray: none;
-  filter: drop-shadow(0 0 6px rgba(255, 255, 255, 0.6));
+  filter: drop-shadow(0 0 2px rgba(15, 25, 45, 0.6))
+    drop-shadow(0 0 6px rgba(255, 255, 255, 0.6));
   cursor: pointer;
   transition:
     fill 0.15s,
@@ -40,8 +41,34 @@
 
 .overlay a:hover rect,
 .overlay a:focus-visible rect {
+  stroke: var(--color-absolute-white);
+}
+
+.overlay a:hover .completed rect,
+.overlay a:focus-visible .completed rect {
+  fill: rgba(255, 255, 255, 0.2);
+}
+
+.overlay polygon {
   fill: rgba(255, 255, 255, 0.2);
   stroke: var(--color-absolute-white);
+  stroke-width: 4;
+  stroke-linejoin: round;
+  opacity: 0;
+}
+
+.overlay .completed rect {
+  fill: rgba(8, 14, 30, 0.4);
+  stroke: rgba(255, 255, 255, 0.85);
+  stroke-width: 4;
+  stroke-dasharray: none;
+  filter: none;
+}
+
+.overlay .completed polygon {
+  fill: #f3e9d6;
+  opacity: 1;
+  filter: drop-shadow(-2px 2px 3px rgba(0, 0, 0, 0.4));
 }
 
 .label {
