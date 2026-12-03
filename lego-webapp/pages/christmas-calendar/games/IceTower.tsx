@@ -30,7 +30,7 @@ const KEYS: Record<string, Dir> = {
 
 const HINTS = [
   'Isen er glatt! Du glir til du treffer noe. Finn veien til trappen.',
-  'Trappen tiner når all den tynne isen er knust. Tråkk på hver flis én gang – tråkker du to ganger, brister isen og du må starte på nytt!',
+  'Trappen tiner når all den tynne isen er knust. Tråkk på hver flis én gang. Tråkker du to ganger, brister isen og du må starte på nytt!',
   'Dytt steinblokker, og fyll hullet for å komme videre.',
 ];
 
