@@ -1,4 +1,5 @@
 import { Flex } from '@webkom/lego-bricks';
+import { navigate } from 'vike/client/router';
 import { useCurrentUser } from '~/redux/slices/auth';
 import utilStyles from '~/styles/utilities.module.css';
 import styles from './CalendarDisplay.module.css';
@@ -12,7 +13,15 @@ import useWindowSwing, {
 
 const TOTAL_SLOTS = 24;
 
-// [x, y] of each day's <text> in Julekalender.svg, index = day - 1
+// vike only intercepts HTML <a>, not SVG <a> (tagName 'a' vs 'A')
+const onDayClick = (e: MouseEvent<HTMLAnchorElement>) => {
+  if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
+    return;
+  }
+  e.preventDefault();
+  navigate(e.currentTarget.getAttribute('href')!);
+};
+
 const DAY_POSITIONS = [
   [1248, 464],
   [135, 342],

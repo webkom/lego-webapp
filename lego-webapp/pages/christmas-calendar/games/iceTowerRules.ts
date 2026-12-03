@@ -1,6 +1,5 @@
 export type Dir = 'up' | 'down' | 'left' | 'right';
 
-// . ice, _ floor, t thin ice, x cracked ice, # rock, O hole, F filled hole, E stairs
 export type Tile = '.' | '_' | 't' | 'x' | '#' | 'O' | 'F' | 'E';
 
 export type FloorState = {
@@ -26,7 +25,6 @@ const DELTAS: Record<Dir, [number, number]> = {
   right: [0, 1],
 };
 
-// S start (floor), B boulder on floor, b boulder on ice
 export const parseFloor = (rows: string[]): Floor => {
   const cells = rows.join('').split('');
   return {
