@@ -15,6 +15,7 @@ import SnowballStand from '~/pages/christmas-calendar/games/SnowballStand/Snowba
 import SubwaySurfers from '~/pages/christmas-calendar/games/SubwaySurfers/SubwaySurfers';
 import Timeline from '~/pages/christmas-calendar/games/Timeline/Timeline';
 import JuleRpg from '~/pages/christmas-calendar/games/julerpg/JuleRpg';
+import JuleRts from '~/pages/christmas-calendar/games/julerts/JuleRts';
 import { updateChristmasSlots } from '~/redux/actions/UserActions';
 import { useAppDispatch } from '~/redux/hooks';
 import { useCurrentUser } from '~/redux/slices/auth';
@@ -37,6 +38,7 @@ const games: Record<string, ComponentType<GameProps>> = {
   '9': CircleSpin,
   '10': Bodegaen,
   '11': Abamountle,
+  '12': JuleRts,
   '14': JuleRpg,
   '17': SnowballStand,
 };

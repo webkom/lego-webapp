@@ -1,3 +1,4 @@
+import { clamp, dist, rand } from '../engine/math';
 import {
   attack,
   critChance,
@@ -94,8 +95,9 @@ import type {
   SkillKey,
   Slot,
 } from './data';
-import type { Relay, RelayMessage } from './relay';
 import type { Mod } from './talents';
+import type { Vec } from '../engine/math';
+import type { Relay, RelayMessage } from '../engine/relay';
 
 export const WORLD = 'world';
 const PRESENCE_EVERY = 0.1;
@@ -125,7 +127,6 @@ const BAM_WINDUP = 0.8;
 
 const inWild = (x: number, y: number) => !isTown(x, y);
 
-type Vec = { x: number; y: number };
 type Member = {
   id: number;
   x: number;
@@ -385,15 +386,10 @@ const CHAT_MAX = 200;
 const CHAT_HISTORY = 50;
 const CHAT_COOLDOWN = 0.6;
 
-const dist = (ax: number, ay: number, bx: number, by: number) =>
-  Math.hypot(ax - bx, ay - by);
-const clamp = (v: number, lo: number, hi: number) =>
-  Math.max(lo, Math.min(hi, v));
 const angleDiff = (a: number, b: number) =>
   ((((a - b + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) -
   Math.PI;
 const rad = (deg: number) => (deg * Math.PI) / 180;
-const rand = (lo: number, hi: number) => lo + Math.random() * (hi - lo);
 const pickArmorSlot = () =>
   ARMOR_SLOTS[Math.floor(Math.random() * ARMOR_SLOTS.length)];
 const num = (v: unknown, fallback = 0) =>

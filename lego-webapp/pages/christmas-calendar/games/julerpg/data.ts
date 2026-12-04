@@ -1,3 +1,5 @@
+import { pick, rand } from '../engine/math';
+
 export type Cls = 'tank' | 'healer' | 'damage';
 export type SkillKey = 'primary' | 'secondary' | 'q' | 'e' | 'ult' | 'dodge';
 export type Rarity =
@@ -449,25 +451,20 @@ export const applyUpgrade = (item: Item) => {
 
 export const newId = () => Math.random().toString(36).slice(2, 12);
 
-const between = (lo: number, hi: number) => lo + Math.random() * (hi - lo);
-
-const pick = <T>(list: readonly T[]) =>
-  list[Math.floor(Math.random() * list.length)];
-
 const rollStat = (base: number, rarity: Rarity) =>
-  Math.max(1, Math.round(base * RARITY_MULT[rarity] * between(0.85, 1.15)));
+  Math.max(1, Math.round(base * RARITY_MULT[rarity] * rand(0.85, 1.15)));
 
 const addBonuses = (item: Item) => {
   for (let i = 0; i < BONUS_ROLLS[item.rarity]; i++) {
     const stat = pick(['atk', 'def', 'hp', 'crit', 'haste'] as const);
-    const spread = between(0.7, 1.3);
+    const spread = rand(0.7, 1.3);
     if (stat === 'atk') item.atk += Math.round(1 + item.level * 0.4 * spread);
     if (stat === 'def') item.def += Math.round(1 + item.level * 0.2 * spread);
     if (stat === 'hp') item.hp += Math.round(5 + item.level * 2 * spread);
     if (stat === 'crit')
-      item.crit += Math.round(between(1, 3) * RARITY_MULT[item.rarity]);
+      item.crit += Math.round(rand(1, 3) * RARITY_MULT[item.rarity]);
     if (stat === 'haste')
-      item.haste += Math.round(between(2, 4) * RARITY_MULT[item.rarity]);
+      item.haste += Math.round(rand(2, 4) * RARITY_MULT[item.rarity]);
   }
   item.base = {
     atk: item.atk,
@@ -741,7 +738,7 @@ export const CHARM_BREAK = 0.5;
 export const makeCharm = (level: number): Item => {
   const charm = pick(CHARMS);
   const scale = (value: number) =>
-    value ? Math.round(value * (0.5 + level / 20) * between(0.85, 1.15)) : 0;
+    value ? Math.round(value * (0.5 + level / 20) * rand(0.85, 1.15)) : 0;
   return addBonuses({
     id: newId(),
     type: 'charm',

@@ -2,7 +2,7 @@ import type { Dir, Tile } from './iceTowerPuzzle';
 
 type Palette = Record<string, string>;
 
-const toUrl = (palette: Palette, rows: string[]) => {
+export const toDataUri = (palette: Palette, rows: string[]) => {
   let rects = '';
   rows.forEach((row, y) => {
     let x = 0;
@@ -17,8 +17,11 @@ const toUrl = (palette: Palette, rows: string[]) => {
     }
   });
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" shape-rendering="crispEdges">${rects}</svg>`;
-  return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
 };
+
+const toUrl = (palette: Palette, rows: string[]) =>
+  `url("${toDataUri(palette, rows)}")`;
 
 export const ICE_PALETTE: Palette = {
   a: '#bfe8fa',
