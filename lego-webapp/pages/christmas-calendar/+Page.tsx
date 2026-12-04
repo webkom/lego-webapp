@@ -4,7 +4,7 @@ const ChristmasCalendarOverview = () => {
     <ul>
       {slots.map((slot: number) => (
         <li key={slot}>
-          <a href={`/christmas-calendar/${slot}`}>Slot {slot}</a>
+          <a href={`/christmas-calendar/${slot}`}>Luke {slot}</a>
         </li>
       ))}
     </ul>

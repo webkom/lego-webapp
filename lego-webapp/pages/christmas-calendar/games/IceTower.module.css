@@ -1,0 +1,121 @@
+.game {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--spacing-md);
+  width: 100%;
+  max-width: 560px;
+  margin: 0 auto;
+}
+
+.dialog {
+  width: 100%;
+  min-height: 5.5em;
+  padding: var(--spacing-sm) var(--spacing-md);
+  background: #f8f8f8;
+  border: 4px solid #4a5868;
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 3px #c8d4e0;
+  color: #303030;
+  font-family: 'Courier New', monospace;
+  font-weight: bold;
+  line-height: 1.4;
+}
+
+.dialog p {
+  margin: var(--spacing-xs) 0 0;
+}
+
+.board {
+  position: relative;
+  display: grid;
+  width: 100%;
+  overflow: hidden;
+  border: 4px solid #2b3a4a;
+  border-radius: 4px;
+  background: #2b3a4a;
+  touch-action: none;
+  user-select: none;
+}
+
+.tile {
+  aspect-ratio: 1;
+  background-size: 100% 100%;
+}
+
+.piece {
+  position: absolute;
+  top: 0;
+  left: 0;
+  background-size: 100% 100%;
+  transition-property: transform;
+  transition-timing-function: linear;
+}
+
+.trainer {
+  width: 100%;
+  height: 100%;
+  background-size: 100% 100%;
+}
+
+.falling {
+  animation: fall 0.7s ease-in forwards;
+}
+
+@keyframes fall {
+  to {
+    opacity: 0;
+    scale: 0.1;
+    rotate: 360deg;
+  }
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: var(--spacing-sm);
+}
+
+.dpad {
+  display: grid;
+  grid-template-areas:
+    '. up .'
+    'left . right'
+    '. down .';
+  grid-template-columns: repeat(3, 48px);
+  grid-template-rows: repeat(3, 48px);
+}
+
+.dpadButton {
+  display: grid;
+  place-items: center;
+  border: 3px solid #1a2028;
+  border-radius: 8px;
+  background: #3a4656;
+  color: #e8eef5;
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+}
+
+.dpadButton:active {
+  background: #252d3a;
+}
+
+.up {
+  grid-area: up;
+}
+
+.down {
+  grid-area: down;
+}
+
+.left {
+  grid-area: left;
+}
+
+.right {
+  grid-area: right;
+}

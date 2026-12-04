@@ -20,6 +20,7 @@ import Header from '~/components/Header';
 import PhotoUploadStatus from '~/components/PhotoUploadStatus';
 import ToastProvider from '~/components/Toast/ToastProvider';
 import HTTPError from '~/components/errors/HTTPError';
+import SnowBackground from '~/pages/index/_christmasCalendar/snow';
 import { useAppDispatch, useAppSelector } from '~/redux/hooks';
 import { setStatusCode } from '~/redux/slices/routing';
 import appConfig from '~/utils/appConfig';
@@ -114,6 +115,7 @@ export default function Layout({ children }: { children: ReactNode }) {
             </div>
           )}
 
+          <SnowBackground />
           <Header />
           <CommandPalette />
 

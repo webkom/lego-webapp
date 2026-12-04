@@ -33,6 +33,8 @@ const LendingCalendar = ({
 }: LendingCalendarProps) => {
   const [currentMonth, setCurrentMonth] = useState(moment());
 
+  const calendarDays = createMonthlyCalendar(currentMonth);
+
   const dispatch = useAppDispatch();
 
   const lendableObject = useAppSelector((state) =>
@@ -48,8 +50,9 @@ const LendingCalendar = ({
 
       return dispatch(
         fetchLendableObjectAvailability(lendableObjectId, {
-          year: currentMonth.year(),
-          month: currentMonth.month() + 1,
+          date_after: calendarDays[0].day.format('YYYY-MM-DD'),
+          date_before:
+            calendarDays[calendarDays.length - 1].day.format('YYYY-MM-DD'),
         }),
       );
     },
@@ -208,73 +211,68 @@ const LendingCalendar = ({
         <tbody>
           {Array.from(
             {
-              length: Math.ceil(createMonthlyCalendar(currentMonth).length / 7),
+              length: Math.ceil(calendarDays.length / 7),
             },
             (_, i) => (
               <tr key={i}>
-                {createMonthlyCalendar(currentMonth)
-                  .slice(i * 7, i * 7 + 7)
-                  .map((dateProps, j) => {
-                    const selectedTimeRange = getSelectedTimeRange(
-                      dateProps.day,
-                    );
-                    const timeRanges = getUnavailableTimeRanges(
-                      selectedTimeRange,
-                      dateProps.day,
-                    );
-                    const fully =
-                      timeRanges.length > 0 &&
-                      isFullyUnavailable(dateProps.day);
-                    const inSelectedRange = isInSelectedRange(dateProps.day);
-                    const isEndpoint = isSelectedEndpoint(dateProps.day);
+                {calendarDays.slice(i * 7, i * 7 + 7).map((dateProps, j) => {
+                  const selectedTimeRange = getSelectedTimeRange(dateProps.day);
+                  const timeRanges = getUnavailableTimeRanges(
+                    selectedTimeRange,
+                    dateProps.day,
+                  );
+                  const fully =
+                    timeRanges.length > 0 && isFullyUnavailable(dateProps.day);
+                  const inSelectedRange = isInSelectedRange(dateProps.day);
+                  const isEndpoint = isSelectedEndpoint(dateProps.day);
 
-                    return (
-                      <td
-                        key={j}
+                  return (
+                    <td
+                      key={j}
+                      className={cx(
+                        styles.dayCell,
+                        dateProps.day.isSame(moment(), 'day') && styles.today,
+                      )}
+                    >
+                      <div
                         className={cx(
-                          styles.dayCell,
-                          dateProps.day.isSame(moment(), 'day') && styles.today,
+                          styles.calendarDayWrapper,
+                          dateProps.prevOrNextMonth && styles.prevOrNextMonth,
+                          inSelectedRange && styles.inSelectedRange,
+                          isEndpoint && styles.selectedEndpoint,
                         )}
                       >
-                        <div
-                          className={cx(
-                            styles.calendarDayWrapper,
-                            dateProps.prevOrNextMonth && styles.prevOrNextMonth,
-                            inSelectedRange && styles.inSelectedRange,
-                            isEndpoint && styles.selectedEndpoint,
-                          )}
-                        >
-                          <div className={styles.dayNumber}>
-                            {dateProps.day.date()}
-                          </div>
-
-                          <div className={styles.inlineTimes}>
-                            {selectedTimeRange && (
-                              <div className={styles.selectedTimeRange}>
-                                {selectedTimeRange.fullDay
-                                  ? ''
-                                  : `${selectedTimeRange.start}-${selectedTimeRange.end}`}
-                              </div>
-                            )}
-
-                            {timeRanges.map((range, idx) => (
-                              <Link
-                                key={idx}
-                                href={`/lending/${range.lendableObjectId}/request/${range.requestId}
-                                    `}
-                              >
-                                <Tooltip content={range.createdByFullname}>
-                                  <div className={styles.timeRange}>
-                                    {!fully && `${range.start}-${range.end}`}
-                                  </div>
-                                </Tooltip>
-                              </Link>
-                            ))}
-                          </div>
+                        <div className={styles.dayNumber}>
+                          {dateProps.day.date()}
                         </div>
-                      </td>
-                    );
-                  })}
+
+                        <div className={styles.inlineTimes}>
+                          {selectedTimeRange && (
+                            <div className={styles.selectedTimeRange}>
+                              {selectedTimeRange.fullDay
+                                ? ''
+                                : `${selectedTimeRange.start}-${selectedTimeRange.end}`}
+                            </div>
+                          )}
+
+                          {timeRanges.map((range, idx) => (
+                            <Link
+                              key={idx}
+                              href={`/lending/${range.lendableObjectId}/request/${range.requestId}
+                                    `}
+                            >
+                              <Tooltip content={range.createdByFullname}>
+                                <div className={styles.timeRange}>
+                                  {!fully && `${range.start}-${range.end}`}
+                                </div>
+                              </Tooltip>
+                            </Link>
+                          ))}
+                        </div>
+                      </div>
+                    </td>
+                  );
+                })}
               </tr>
             ),
           )}
