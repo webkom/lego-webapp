@@ -1,6 +1,6 @@
-import styles from './Timeline.module.css';
-import { ABAKU } from '../IceTower/iceTowerSprites';
 import { useState, useRef, type SubmitEvent } from 'react';
+import { ABAKU } from '../IceTower/iceTowerSprites';
+import styles from './Timeline.module.css';
 
 const POINTS_TO_WIN = 500;
 
