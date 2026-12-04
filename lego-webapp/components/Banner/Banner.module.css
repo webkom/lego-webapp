@@ -167,8 +167,10 @@ div.buddyweek2024 {
 
 div.christmas {
   background-image: url('../../assets/banners/christmas-banner.svg');
-  background-size: 120%;
+  background-size: cover;
+  background-repeat: no-repeat;
   background-position: right;
+  color: #e3ac72;
   border: 3px solid #e3ac72;
   position: relative;
 

@@ -1,5 +1,8 @@
 import cx from 'classnames';
+import { ArrowLeft } from 'lucide-react';
+import { Link } from 'react-aria-components';
 import { BaseCard } from '../../Card/BaseCard';
+import { Icon } from '../../Icon';
 import Flex from '../Flex';
 import styles from './HeroPage.module.css';
 import PageContainer from './PageContainer';
@@ -9,6 +12,7 @@ import type { ReactNode } from 'react';
 
 type HeroPageProps = {
   title: ReactNode;
+  back?: { href: string; label?: string };
   lead?: ReactNode;
   actions?: ReactNode;
   aside?: ReactNode;
@@ -22,6 +26,7 @@ type HeroPageProps = {
  */
 const HeroPage = ({
   title,
+  back,
   lead,
   actions,
   aside,
@@ -37,6 +42,18 @@ const HeroPage = ({
         className={styles.hero}
       >
         <div className={styles.heroText}>
+          {back && (
+            <Link href={back.href} className={styles.back}>
+              <Icon
+                iconNode={<ArrowLeft />}
+                size={18}
+                className={styles.backIcon}
+              />
+              <span className={styles.backLabel}>
+                {back.label ?? 'Tilbake'}
+              </span>
+            </Link>
+          )}
           <h1>{title}</h1>
           {lead && <p className={styles.lead}>{lead}</p>}
           {actions && (

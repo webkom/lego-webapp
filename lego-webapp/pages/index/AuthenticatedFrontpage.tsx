@@ -4,16 +4,18 @@ import { ChevronDown, ChevronUp } from 'lucide-react';
 import moment from 'moment-timezone';
 import { useMemo, useState } from 'react';
 import { Helmet } from 'react-helmet-async';
+import { useData } from 'vike-react/useData';
 import Banner from '~/components/Banner';
 import HsSectionContent from '~/components/HsSection/HsSection';
 import Poll from '~/components/Poll';
 import RandomQuote from '~/components/RandomQuote';
-import CompactEvents from '~/pages/index/_components/CompactEvents';
+import CalendarDisplay from '~/pages/christmas-calendar/_components/CalendarDisplay';
+// import CompactEvents from '~/pages/index/_components/CompactEvents';
 import FrontpageSpotlight from '~/pages/index/_components/FrontpageSpotlight';
 import ArticleItem from '~/pages/index/_components/authenticated/ArticleItem';
 import FrontpageEventItem from '~/pages/index/_components/authenticated/FrontpageEventItem';
 import LatestReadme from '~/pages/index/_components/authenticated/LatestReadme';
-import UpcomingRegistrations from '~/pages/index/_components/authenticated/UpcomingRegistrations';
+// import UpcomingRegistrations from '~/pages/index/_components/authenticated/UpcomingRegistrations';
 import { fetchCurrentPrivateBanner } from '~/redux/actions/BannerActions';
 import { fetchData, fetchReadmes } from '~/redux/actions/FrontpageActions';
 import { fetchRandomQuote } from '~/redux/actions/QuoteActions';
@@ -33,6 +35,7 @@ import utilStyles from '~/styles/utilities.module.css';
 import { guardLogin } from '~/utils/replaceUnlessLoggedIn';
 import styles from './AuthenticatedFrontpage.module.css';
 import { itemUrl, renderMeta } from './utils';
+import type { Data } from './+data';
 import type { EntityId } from '@reduxjs/toolkit';
 
 const EVENTS_TO_SHOW = 9;
@@ -50,6 +53,7 @@ const AuthenticatedFrontpage = () => {
   const featuredId = useAppSelector(selectFeaturedItems)[0]?.id;
   const shouldFetchQuote = useAppSelector(selectRandomQuote) === undefined;
   const loggedIn = useIsLoggedIn();
+  const { openDays } = useData<Data>();
 
   const dispatch = useAppDispatch();
 
@@ -105,8 +109,12 @@ const AuthenticatedFrontpage = () => {
         />
       )}
       <section className={styles.wrapper}>
-        <CompactEvents className={styles.compactEvents} />
-        <UpcomingRegistrationsSection />
+        <CalendarDisplay
+          className={styles.calendarDisplay}
+          openDays={openDays}
+        />
+        {/* <CompactEvents className={styles.compactEvents} /> */}
+        {/* <UpcomingRegistrationsSection /> */}
         <Events pinnedId={featuredId} numberToShow={eventsToShow} />
         <FrontpageSpotlight style={{ gridArea: 'pinned' }} />
         <PollItem />
@@ -228,15 +236,15 @@ const Articles = ({
   );
 };
 
-const UpcomingRegistrationsSection = () => (
-  <Flex column className={styles.registrations}>
-    <a href="/events">
-      <h3 className={utilStyles.frontPageHeader}>Påmeldinger</h3>
-    </a>
+// const UpcomingRegistrationsSection = () => (
+//   <Flex column className={styles.registrations}>
+//     <a href="/events">
+//       <h3 className={utilStyles.frontPageHeader}>Påmeldinger</h3>
+//     </a>
 
-    <UpcomingRegistrations />
-  </Flex>
-);
+//     <UpcomingRegistrations />
+//   </Flex>
+// );
 
 const PollItem = () => {
   const poll = useAppSelector(selectPinnedPoll);

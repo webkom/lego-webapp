@@ -1,20 +1,60 @@
 import { HeroPage } from '@webkom/lego-bricks';
-import { ComponentType } from 'react';
+import { ComponentType, useCallback, useRef } from 'react';
 import { usePageContext } from 'vike-react/usePageContext';
+import AbakuaHappy from '~/pages/christmas-calendar/games/AbakuaHappy';
+import Abaorbs from '~/pages/christmas-calendar/games/Abaorbs';
+import IceTower from '~/pages/christmas-calendar/games/IceTower';
+import Inspera from '~/pages/christmas-calendar/games/Inspera';
 import SubwaySurfers from '~/pages/christmas-calendar/games/SubwaySurfers';
-import CircleSpin from '~/pages/christmas-calendar/games/CircleSpin';
+import { updateChristmasSlots } from '~/redux/actions/UserActions';
+import { useAppDispatch } from '~/redux/hooks';
+import { useCurrentUser } from '~/redux/slices/auth';
+
+type GameProps = {
+  onComplete: () => void;
+};
+
+const games: Record<string, ComponentType<GameProps>> = {
+  '1': Inspera,
+  '2': SubwaySurfers,
+  '3': IceTower,
+  '4': Abaorbs,
+  '7': AbakuaHappy,
+};
 
 const GameDisplay = () => {
   const { gameId } = usePageContext().routeParams;
-  const games: Record<string, ComponentType> = {
-    '3': SubwaySurfers,
-    '4': CircleSpin,
-  };
-  const Game: ComponentType = games[gameId];
+  const slot = Number(gameId);
+  const Game = games[gameId];
+
+  const dispatch = useAppDispatch();
+  const currentUser = useCurrentUser();
+  const completionRequested = useRef(false);
+
+  const completeSlot = useCallback(() => {
+    if (!currentUser || completionRequested.current) return;
+    const completedSlots = currentUser.christmasSlots ?? [];
+    // Already completed: no request, so no toast
+    if (completedSlots.includes(slot)) return;
+
+    completionRequested.current = true;
+    dispatch(
+      updateChristmasSlots({
+        username: currentUser.username,
+        slots: [...completedSlots, slot],
+      }),
+    ).catch(() => {
+      // Allow another attempt if the request failed
+      completionRequested.current = false;
+    });
+  }, [currentUser, dispatch, slot]);
 
   return (
-    <HeroPage title={`Slot ${gameId}`}>
-      <Game />
+    <HeroPage
+      title={`Luke ${gameId}`}
+      back={{ href: '/', label: 'Tilbake til forsiden' }}
+    >
+      <Game onComplete={completeSlot} />
     </HeroPage>
   );
 };
