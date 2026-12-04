@@ -1,4 +1,4 @@
-import { ABAKU_ROWS } from '../iceTowerSprites';
+import { ABAKU_ROWS } from '../IceTower/iceTowerSprites';
 import { ARENA, MOB_TYPES, OVERWORLD, RARITY_COLORS } from './data';
 import { insideTelegraph } from './game';
 import type { MobKind, Rarity } from './data';

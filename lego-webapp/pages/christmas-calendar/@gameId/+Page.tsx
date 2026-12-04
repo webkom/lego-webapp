@@ -7,8 +7,8 @@ import Abaorbs from '~/pages/christmas-calendar/games/Abaorbs/Abaorbs';
 import Bodegaen from '~/pages/christmas-calendar/games/Bodegaen/Bodegaen';
 import IceTower from '~/pages/christmas-calendar/games/IceTower/IceTower';
 import Inspera from '~/pages/christmas-calendar/games/Inspera/Inspera';
-import JuleRpg from '~/pages/christmas-calendar/games/julerpg/JuleRpg';
 import SubwaySurfers from '~/pages/christmas-calendar/games/SubwaySurfers/SubwaySurfers';
+import JuleRpg from '~/pages/christmas-calendar/games/julerpg/JuleRpg';
 import { updateChristmasSlots } from '~/redux/actions/UserActions';
 import { useAppDispatch } from '~/redux/hooks';
 import { useCurrentUser } from '~/redux/slices/auth';
@@ -64,23 +64,22 @@ const GameDisplay = () => {
       back={{ href: '/', label: 'Tilbake til forsiden' }}
     >
       <HeroPage.Section>
-        <Game onComplete={completeSlot} />
+        {!isOpen && !override ? (
+          <p>Denne luken åpner {slot}. desember.</p>
+        ) : !Game ? (
+          <p>Det er ikke noe spill i denne luken ennå.</p>
+        ) : (
+          <>
+            {!isOpen && (
+              <p>
+                Forhåndsvisning med webkom-calendar-override. Luken er ikke
+                åpnet ennå, så fullføring lagres ikke.
+              </p>
+            )}
+            <Game onComplete={isOpen ? completeSlot : () => {}} />
+          </>
+        )}
       </HeroPage.Section>
-      {!isOpen && !override ? (
-        <p>Denne luken åpner {slot}. desember.</p>
-      ) : !Game ? (
-        <p>Det er ikke noe spill i denne luken ennå.</p>
-      ) : (
-        <>
-          {!isOpen && (
-            <p>
-              Forhåndsvisning med webkom-calendar-override. Luken er ikke åpnet
-              ennå, så fullføring lagres ikke.
-            </p>
-          )}
-          <Game onComplete={isOpen ? completeSlot : () => {}} />
-        </>
-      )}
     </HeroPage>
   );
 };
