@@ -8,6 +8,7 @@ import IceTower from '~/pages/christmas-calendar/games/IceTower';
 import Inspera from '~/pages/christmas-calendar/games/Inspera';
 import SubwaySurfers from '~/pages/christmas-calendar/games/SubwaySurfers';
 import JuleRpg from '~/pages/christmas-calendar/games/julerpg/JuleRpg';
+import JuleRts from '~/pages/christmas-calendar/games/julerts/JuleRts';
 import { updateChristmasSlots } from '~/redux/actions/UserActions';
 import { useAppDispatch } from '~/redux/hooks';
 import { useCurrentUser } from '~/redux/slices/auth';
@@ -24,6 +25,7 @@ const games: Record<string, ComponentType<GameProps>> = {
   '3': IceTower,
   '4': Abaorbs,
   '7': AbakuaHappy,
+  '12': JuleRts,
   '14': JuleRpg,
 };
 

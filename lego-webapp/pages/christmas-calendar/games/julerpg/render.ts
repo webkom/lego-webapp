@@ -1,3 +1,7 @@
+import { startFrame } from '../engine/camera';
+import { mulberry } from '../engine/math';
+import { drawBar, drawSnow, drawTree } from '../engine/scenery';
+import { abakuPalette, getSprite, paint, setPixels } from '../engine/sprites';
 import { ABAKU_ROWS } from '../iceTowerSprites';
 import { ARENA, MOB_TYPES, OVERWORLD, RARITY_COLORS } from './data';
 import { insideTelegraph } from './game';
@@ -6,46 +10,6 @@ import type { Bag, Enemy, Fx, Game, PlayerView, Telegraph } from './game';
 
 const VIEW_W = 900;
 const SPRITE = 2.4;
-
-const shade = (hex: string, amount: number) => {
-  const n = parseInt(hex.slice(1), 16);
-  const ch = (shift: number) =>
-    Math.max(0, Math.min(255, Math.round(((n >> shift) & 255) * (1 + amount))));
-  return `rgb(${ch(16)}, ${ch(8)}, ${ch(0)})`;
-};
-
-const sprites = new Map<string, HTMLCanvasElement>();
-
-const paint = (
-  key: string,
-  rows: string[],
-  palette: Record<string, string>,
-) => {
-  const cached = sprites.get(key);
-  if (cached) return cached;
-  const canvas = document.createElement('canvas');
-  canvas.width = rows[0].length;
-  canvas.height = rows.length;
-  const ctx = canvas.getContext('2d')!;
-  rows.forEach((row, y) =>
-    [...row].forEach((ch, x) => {
-      if (palette[ch]) {
-        ctx.fillStyle = palette[ch];
-        ctx.fillRect(x, y, 1, 1);
-      }
-    }),
-  );
-  sprites.set(key, canvas);
-  return canvas;
-};
-
-const setPixels = (rows: string[], pixels: [number, number, string][]) => {
-  const grid = rows.map((row) => row.split(''));
-  pixels.forEach(([r, c, ch]) => {
-    if (grid[r]?.[c] !== undefined) grid[r][c] = ch;
-  });
-  return grid.map((row) => row.join(''));
-};
 
 const facing = (ang: number): [number, number] => {
   const dx = Math.round(Math.cos(ang));
@@ -62,7 +26,8 @@ const abakuSprite = (
 ) => {
   const [dx, dy] = facing(ang);
   const key = `abaku:${color}:${acc}:${gear.head}:${gear.chest}:${dx}:${dy}:${evil}`;
-  if (sprites.has(key)) return sprites.get(key)!;
+  const cached = getSprite(key);
+  if (cached) return cached;
   const pixels: [number, number, string][] = [
     [6 + dy, 4 + dx, 'K'],
     [6 + dy, 11 + dx, 'K'],
@@ -105,14 +70,7 @@ const abakuSprite = (
         H: '#121212',
         K: '#ff2a2a',
       }
-    : {
-        R: color,
-        D: shade(color, -0.35),
-        S: shade(color, 0.25),
-        W: '#f2f2f2',
-        H: '#bdbdbd',
-        K: '#111111',
-      };
+    : abakuPalette(color);
   return paint(key, rows, {
     ...palette,
     f: '#2e7d32',
@@ -236,53 +194,12 @@ const MOB_ROWS: Record<
   },
 };
 
-const mulberry = (seed: number) => () => {
-  seed |= 0;
-  seed = (seed + 0x6d2b79f5) | 0;
-  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-};
-
 const random = mulberry(1224);
 const TREES = Array.from({ length: 140 }, () => ({
   x: 420 + random() * (OVERWORLD.w - 440),
   y: 30 + random() * (OVERWORLD.h - 60),
   s: 0.7 + random() * 0.6,
 }));
-const SNOW_DOTS = Array.from({ length: 500 }, () => ({
-  x: random() * OVERWORLD.w,
-  y: random() * OVERWORLD.h,
-}));
-
-type View = {
-  ctx: CanvasRenderingContext2D;
-  scale: number;
-  cx: number;
-  cy: number;
-};
-
-const drawTree = (
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  s: number,
-) => {
-  ctx.fillStyle = '#6d4c41';
-  ctx.fillRect(x - 3 * s, y - 4 * s, 6 * s, 10 * s);
-  ctx.fillStyle = '#1f6b3a';
-  [0, 1, 2].forEach((i) => {
-    const w = (26 - i * 7) * s;
-    ctx.beginPath();
-    ctx.moveTo(x - w, y - 4 * s - i * 12 * s);
-    ctx.lineTo(x + w, y - 4 * s - i * 12 * s);
-    ctx.lineTo(x, y - 26 * s - i * 12 * s);
-    ctx.fill();
-  });
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(x - 2 * s, y - 50 * s, 4 * s, 3 * s);
-};
-
 const drawGround = (ctx: CanvasRenderingContext2D, game: Game, now: number) => {
   if (game.raid) {
     ctx.fillStyle = '#0d1426';
@@ -323,10 +240,7 @@ const drawGround = (ctx: CanvasRenderingContext2D, game: Game, now: number) => {
       });
     return;
   }
-  ctx.fillStyle = '#eef3f8';
-  ctx.fillRect(0, 0, OVERWORLD.w, OVERWORLD.h);
-  ctx.fillStyle = '#dbe5ef';
-  SNOW_DOTS.forEach((d) => ctx.fillRect(d.x, d.y, 4, 2));
+  drawSnow(ctx, OVERWORLD.w, OVERWORLD.h);
   ctx.fillStyle = '#c9c2b8';
   ctx.fillRect(0, 0, OVERWORLD.townX, OVERWORLD.h);
   ctx.fillStyle = '#b8b0a4';
@@ -415,20 +329,6 @@ const drawTelegraph = (
     ctx.closePath();
     ctx.fill();
   }
-};
-
-const drawBar = (
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  frac: number,
-  color: string,
-) => {
-  ctx.fillStyle = 'rgba(0,0,0,0.6)';
-  ctx.fillRect(x - w / 2 - 1, y - 1, w + 2, 6);
-  ctx.fillStyle = color;
-  ctx.fillRect(x - w / 2, y, w * Math.max(0, frac), 4);
 };
 
 const drawWeapon = (
@@ -633,28 +533,9 @@ const drawFx = (ctx: CanvasRenderingContext2D, f: Fx, now: number) => {
 };
 
 export const draw = (canvas: HTMLCanvasElement, game: Game, now: number) => {
-  const ctx = canvas.getContext('2d')!;
   const viewW = canvas.width < 700 ? 600 : VIEW_W;
-  const scale = canvas.width / viewW;
-  const viewH = canvas.height / scale;
-  const worldW = game.raid ? ARENA.w : OVERWORLD.w;
-  const worldH = game.raid ? ARENA.h : OVERWORLD.h;
-  const cx = Math.max(viewW / 2, Math.min(worldW - viewW / 2, game.x));
-  const cy = Math.max(viewH / 2, Math.min(worldH - viewH / 2, game.y));
-  const view: View = { ctx, scale, cx, cy };
-
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.imageSmoothingEnabled = false;
-  ctx.fillStyle = '#0d1426';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.setTransform(
-    scale,
-    0,
-    0,
-    scale,
-    -(cx - viewW / 2) * scale,
-    -(cy - viewH / 2) * scale,
-  );
+  const view = startFrame(canvas, viewW, game, game.raid ? ARENA : OVERWORLD);
+  const { ctx } = view;
 
   drawGround(ctx, game, now);
   if (!game.raid) game.bags.forEach((bag) => drawBag(ctx, bag, now));
@@ -737,23 +618,3 @@ export const draw = (canvas: HTMLCanvasElement, game: Game, now: number) => {
   }
   return view;
 };
-
-export const screenToWorld = (
-  view: View | null,
-  canvas: HTMLCanvasElement,
-  clientX: number,
-  clientY: number,
-) => {
-  if (!view) return null;
-  const rect = canvas.getBoundingClientRect();
-  const px = ((clientX - rect.left) / rect.width) * canvas.width;
-  const py = ((clientY - rect.top) / rect.height) * canvas.height;
-  const viewW = canvas.width / view.scale;
-  const viewH = canvas.height / view.scale;
-  return {
-    x: view.cx - viewW / 2 + px / view.scale,
-    y: view.cy - viewH / 2 + py / view.scale,
-  };
-};
-
-export type { View };
