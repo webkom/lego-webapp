@@ -2,6 +2,7 @@ import { Flex } from '@webkom/lego-bricks';
 import { navigate } from 'vike/client/router';
 import { useCurrentUser } from '~/redux/slices/auth';
 import utilStyles from '~/styles/utilities.module.css';
+import { useFeatureFlag } from '~/utils/useFeatureFlag';
 import styles from './CalendarDisplay.module.css';
 import CandyCaneProgress from './CandyCaneProgress';
 import calendarUrl from './Julekalender.svg?url';
@@ -60,6 +61,8 @@ const CalendarDisplay = ({
   const currentUser = useCurrentUser();
   const completedSlots = new Set(currentUser?.christmasSlots ?? []);
   const overlayRef = useWindowSwing(completedSlots.size);
+  const override = useFeatureFlag('webkom-calendar-override');
+  const clickableDays = override ? TOTAL_SLOTS : openDays;
 
   return (
     <div className={`${styles.container} ${className ?? ''}`}>
@@ -85,7 +88,7 @@ const CalendarDisplay = ({
                 <polygon points={completed ? OPEN_LEAF : CLOSED_LEAF} />
               </g>
             );
-            if (day > openDays) return calendarWindow;
+            if (day > clickableDays) return calendarWindow;
             return (
               <a
                 key={day}
