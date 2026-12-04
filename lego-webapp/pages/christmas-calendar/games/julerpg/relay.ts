@@ -7,11 +7,18 @@ export type RelayMessage = {
   data: { t: string; [key: string]: unknown };
 };
 
+export type ServerState = {
+  t: 'state';
+  user: unknown;
+  shared: Record<string, { from: number; name: string; value: unknown }[]>;
+};
+
 export class Relay {
   private socket: WebSocket | null = null;
   private rooms = new Set<string>();
   private closed = false;
   onMessage: (message: RelayMessage) => void = () => {};
+  onServer: (state: ServerState) => void = () => {};
   onStatus: (connected: boolean) => void = () => {};
 
   constructor(private jwt: string) {
@@ -28,7 +35,9 @@ export class Relay {
     };
     socket.onmessage = (event) => {
       try {
-        this.onMessage(JSON.parse(event.data));
+        const message = JSON.parse(event.data);
+        if (message.t === 'state') this.onServer(message);
+        else this.onMessage(message);
       } catch {
         return;
       }
@@ -38,6 +47,22 @@ export class Relay {
       if (!this.closed) window.setTimeout(() => this.open(), 2000);
     };
     this.socket = socket;
+  }
+
+  get connected() {
+    return this.socket?.readyState === WebSocket.OPEN;
+  }
+
+  get() {
+    this.raw({ t: 'get' });
+  }
+
+  set(value: unknown) {
+    this.raw({ t: 'set', value });
+  }
+
+  push(key: string, value: unknown) {
+    this.raw({ t: 'push', key, value });
   }
 
   private raw(payload: object) {
