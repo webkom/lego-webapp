@@ -1,3 +1,4 @@
+import { clamp, dist, rand } from '../engine/math';
 import {
   attack,
   critChance,
@@ -43,7 +44,8 @@ import type {
   SkillKey,
   Slot,
 } from './data';
-import type { Relay, RelayMessage } from './relay';
+import type { Vec } from '../engine/math';
+import type { Relay, RelayMessage } from '../engine/relay';
 
 export const WORLD = 'world';
 const PRESENCE_EVERY = 0.1;
@@ -55,7 +57,6 @@ const PVP_GOLD_LOSS = 0.2;
 
 const inWild = (x: number) => x > OVERWORLD.townX;
 
-type Vec = { x: number; y: number };
 type Member = {
   id: number;
   x: number;
@@ -188,15 +189,10 @@ export type Toast = { text: string; rarity: Rarity | null; until: number };
 
 type QueueEntry = { name: string; cls: Cls; seen: number; since: number };
 
-const dist = (ax: number, ay: number, bx: number, by: number) =>
-  Math.hypot(ax - bx, ay - by);
-const clamp = (v: number, lo: number, hi: number) =>
-  Math.max(lo, Math.min(hi, v));
 const angleDiff = (a: number, b: number) =>
   ((((a - b + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) -
   Math.PI;
 const rad = (deg: number) => (deg * Math.PI) / 180;
-const rand = (lo: number, hi: number) => lo + Math.random() * (hi - lo);
 const num = (v: unknown, fallback = 0) =>
   typeof v === 'number' && Number.isFinite(v) ? v : fallback;
 

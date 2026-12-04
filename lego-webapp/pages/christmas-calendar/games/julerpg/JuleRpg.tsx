@@ -11,6 +11,9 @@ import { Backpack, Gavel, LogOut, Palette, Swords, User } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useAppSelector } from '~/redux/hooks';
 import { useCurrentUser } from '~/redux/slices/auth';
+import { screenToWorld } from '../engine/camera';
+import { getMove, isMoveKey, runLoop } from '../engine/loop';
+import { Relay } from '../engine/relay';
 import styles from './JuleRpg.module.css';
 import {
   AuctionPanel,
@@ -41,11 +44,10 @@ import {
   xpNext,
 } from './data';
 import { Game } from './game';
-import { Relay } from './relay';
-import { draw, previewSprite, screenToWorld } from './render';
+import { draw, previewSprite } from './render';
 import type { Character } from './character';
 import type { Accessory, Cls, SkillKey, Slot } from './data';
-import type { View } from './render';
+import type { View } from '../engine/camera';
 import type { PointerEvent } from 'react';
 
 type Props = {
@@ -53,17 +55,6 @@ type Props = {
 };
 
 type Panel = 'inventory' | 'auction' | 'customize' | null;
-
-const KEYS: Record<string, [number, number]> = {
-  w: [0, -1],
-  arrowup: [0, -1],
-  s: [0, 1],
-  arrowdown: [0, 1],
-  a: [-1, 0],
-  arrowleft: [-1, 0],
-  d: [1, 0],
-  arrowright: [1, 0],
-};
 
 const BOSS_BARS = 10;
 const BAR_COLORS = [
@@ -246,19 +237,12 @@ const GameView = ({
     resize();
     const observer = new ResizeObserver(resize);
     observer.observe(wrap);
-    let frame = 0;
-    let last = performance.now() / 1000;
-    const loop = () => {
-      const now = performance.now() / 1000;
-      const dt = Math.min(0.05, now - last);
-      last = now;
+    const stop = runLoop((dt, now) => {
       game.update(dt, now);
       viewRef.current = draw(canvas, game, now);
-      frame = requestAnimationFrame(loop);
-    };
-    frame = requestAnimationFrame(loop);
+    });
     return () => {
-      cancelAnimationFrame(frame);
+      stop();
       observer.disconnect();
     };
   }, [game]);
@@ -267,19 +251,13 @@ const GameView = ({
     if (!game) return;
     const held = new Set<string>();
     const syncMove = () => {
-      let x = 0;
-      let y = 0;
-      held.forEach((key) => {
-        x += KEYS[key][0];
-        y += KEYS[key][1];
-      });
-      game.move = { x, y };
+      game.move = getMove(held);
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).closest('input, textarea, select')) return;
       const key = e.key.toLowerCase();
       const now = performance.now() / 1000;
-      if (KEYS[key]) {
+      if (isMoveKey(key)) {
         e.preventDefault();
         held.add(key);
         syncMove();

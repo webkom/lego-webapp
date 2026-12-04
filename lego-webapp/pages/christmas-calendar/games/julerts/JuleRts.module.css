@@ -1,0 +1,563 @@
+@import url('styles/custom-media.css');
+
+.game {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+  width: 100%;
+  max-width: 1000px;
+  margin: 0 auto;
+}
+
+.status {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--spacing-xs) var(--spacing-md);
+  font-weight: bold;
+  font-variant-numeric: tabular-nums;
+}
+
+.board {
+  position: relative;
+  overflow: hidden;
+  border: 4px solid #8b5a2b;
+  border-radius: 8px;
+}
+
+.canvas {
+  display: block;
+  width: 100%;
+  aspect-ratio: 2 / 1;
+  touch-action: none;
+  user-select: none;
+
+  @media (--small-viewport) {
+    aspect-ratio: 4 / 5;
+  }
+}
+
+.overlay,
+.menu {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: safe center;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-sm);
+  text-align: center;
+}
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  background: rgb(20 30 45 / 85%);
+  color: #fff;
+}
+
+.menu {
+  gap: var(--spacing-md);
+  max-width: 1000px;
+  min-height: 400px;
+  margin: 0 auto;
+  padding: var(--spacing-md);
+  border: 4px solid #8b5a2b;
+  border-radius: 8px;
+  background: var(--lego-card-color);
+}
+
+.overlay h2 {
+  color: inherit;
+}
+
+.overlay p,
+.menu p {
+  max-width: 560px;
+  margin: 0;
+}
+
+.welcome {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--spacing-md);
+  max-width: 1000px;
+  margin: 0 auto;
+  padding-bottom: var(--spacing-lg);
+  overflow: hidden;
+  border: 4px solid #8b5a2b;
+  border-radius: 8px;
+  background: var(--lego-card-color);
+  text-align: center;
+}
+
+.welcome p {
+  margin: 0;
+  padding: 0 var(--spacing-md);
+  font-size: var(--font-size-lg);
+}
+
+.hero {
+  position: relative;
+  width: 100%;
+}
+
+.hero h2 {
+  position: absolute;
+  top: 18px;
+  width: 100%;
+  margin: 0;
+  padding: 0 var(--spacing-sm);
+  color: #fff;
+  font-size: 44px;
+  line-height: 1.1;
+  text-shadow:
+    0 3px 0 #8e0f0c,
+    0 5px 14px rgb(0 0 0 / 60%);
+
+  @media (--small-viewport) {
+    font-size: 30px;
+  }
+}
+
+.scene {
+  display: block;
+  width: 100%;
+  height: 340px;
+
+  @media (--small-viewport) {
+    height: 260px;
+  }
+}
+
+.steps {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--spacing-sm) var(--spacing-lg);
+  margin: 0;
+  padding: 0 var(--spacing-md);
+  list-style: none;
+}
+
+.steps li {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+}
+
+.modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-md);
+  width: 100%;
+  max-width: 520px;
+  padding: 0 var(--spacing-md);
+}
+
+.mode {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: var(--spacing-md) var(--spacing-sm);
+  border: 3px solid #f2c94c;
+  border-radius: 12px;
+  background: #b3261e;
+  color: #fff;
+  cursor: pointer;
+  transition: transform 0.15s;
+}
+
+.luke {
+  flex-basis: 100%;
+  background: #1f7a3a;
+}
+
+.mode strong {
+  font-size: var(--font-size-lg);
+}
+
+.mode:hover:enabled {
+  transform: translateY(-3px);
+}
+
+.mode:disabled {
+  border-color: #7f8c9b;
+  background: #34495e;
+  cursor: default;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+  width: 100%;
+  max-width: 480px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.list li {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-sm);
+  border: 2px solid #8b5a2b;
+  border-radius: 8px;
+}
+
+.list strong {
+  flex: 1;
+  text-align: left;
+}
+
+.beats {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+}
+
+.kindIcon {
+  position: relative;
+  flex: none;
+  width: 28px;
+  height: 28px;
+}
+
+.kindIcon > img:first-child {
+  width: 100%;
+  height: 100%;
+}
+
+.typeIcon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.kindIcon .typeIcon {
+  position: absolute;
+  right: -4px;
+  bottom: -3px;
+  width: 14px;
+  height: 14px;
+}
+
+.types {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--spacing-xs) var(--spacing-md);
+  margin: 0;
+  padding: 0;
+  font-size: var(--font-size-sm);
+  list-style: none;
+}
+
+.price {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.price img {
+  width: 16px;
+  height: 16px;
+}
+
+.button .price {
+  @media (--small-viewport) {
+    gap: 1px;
+    font-size: 11px;
+  }
+}
+
+.button .price img {
+  @media (--small-viewport) {
+    width: 12px;
+    height: 12px;
+  }
+}
+
+.skillTree {
+  width: 100%;
+  max-width: 720px;
+}
+
+.factions {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--spacing-sm);
+  width: 100%;
+  max-width: 720px;
+
+  @media (--small-viewport) {
+    grid-template-columns: repeat(2, 1fr);
+    gap: var(--spacing-xs);
+  }
+}
+
+.unit {
+  display: flex;
+  gap: 3px;
+  flex-direction: column;
+  align-items: center;
+  font-size: var(--font-size-sm);
+  line-height: 1.2;
+
+  @media (--small-viewport) {
+    font-size: 11px;
+  }
+}
+
+.branch {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.paths {
+  display: flex;
+  gap: var(--spacing-sm);
+
+  @media (--small-viewport) {
+    gap: var(--spacing-xs);
+  }
+}
+
+.skill {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: var(--spacing-xs);
+  border: 2px solid #f2c94c;
+  border-radius: 8px;
+  background: #34495e;
+  color: #fff;
+  font-size: var(--font-size-sm);
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+
+  @media (--small-viewport) {
+    font-size: 11px;
+  }
+}
+
+.skill:disabled {
+  border-color: #7f8c9b;
+  color: #b8c2cc;
+  cursor: default;
+}
+
+.skill.learned {
+  border-color: #27ae60;
+  background: #1f7a3a;
+  color: #fff;
+}
+
+.skill.closed {
+  opacity: 0.4;
+}
+
+/* Keeps the next row of skills aligned */
+.branch > .skill {
+  flex: none;
+  height: 92px;
+
+  @media (--small-viewport) {
+    height: 78px;
+  }
+}
+
+/* The last row is the narrowest */
+.paths .paths > .branch > .skill {
+  @media (--small-viewport) {
+    height: 120px;
+  }
+}
+
+/* The line up to the skill that has to be learned first */
+.paths > .branch > .skill::before {
+  content: '';
+  position: absolute;
+  bottom: 100%;
+  width: 2px;
+  height: 14px;
+  background: #7f8c9b;
+}
+
+/* Stays on screen while the rest of the page is scrolled */
+.controls {
+  position: sticky;
+  bottom: 0;
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: var(--spacing-xs);
+  padding: var(--spacing-xs) 0;
+  background: var(--lego-background-color);
+}
+
+.queue {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: var(--spacing-xs);
+  height: 34px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.queued {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding-bottom: 6px;
+}
+
+.queued progress {
+  position: absolute;
+  bottom: 0;
+  width: 100%;
+  height: 6px;
+  accent-color: var(--lego-red-color);
+}
+
+.control {
+  position: relative;
+  min-width: 0;
+}
+
+/* Lets the mouse reach the control around a disabled button */
+.control button:disabled {
+  pointer-events: none;
+}
+
+.key {
+  position: absolute;
+  top: 3px;
+  right: 5px;
+  padding: 0 4px;
+  font-size: 11px;
+  line-height: 1.4;
+  pointer-events: none;
+
+  @media (--small-viewport) {
+    display: none;
+  }
+}
+
+.keys {
+  margin: 0;
+  font-size: var(--font-size-sm);
+
+  @media (--small-viewport) {
+    display: none;
+  }
+}
+
+/* Above the buttons, unless it is placed next to something on the map */
+.info {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: max-content;
+  max-width: 250px;
+  margin: 14px;
+  padding: var(--spacing-sm);
+  border: 2px solid #f2c94c;
+  border-radius: 8px;
+  background: rgb(20 30 45 / 92%);
+  color: #fff;
+  font-size: var(--font-size-sm);
+  line-height: 1.3;
+  pointer-events: none;
+}
+
+.info:not([style]) {
+  bottom: 0;
+  left: 0;
+}
+
+.sentence::first-letter {
+  text-transform: uppercase;
+}
+
+.sentence {
+  display: block;
+}
+
+.stats {
+  margin: 0;
+}
+
+.stats div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--spacing-md);
+}
+
+.stats dd {
+  margin: 0;
+  font-weight: bold;
+}
+
+.controls .button {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0 var(--spacing-sm);
+  justify-items: start;
+  width: 100%;
+  height: 48px;
+  padding: 0 var(--spacing-sm);
+  border-radius: 10px;
+  font-size: var(--font-size-sm);
+}
+
+/* With few buttons there is room for their names on small screens as well */
+.simple {
+  grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
+}
+
+.controls:not(.simple) .button {
+  @media (--small-viewport) {
+    grid-template-columns: 1fr;
+    justify-items: center;
+    padding: 0;
+  }
+}
+
+.controls .button > :first-child {
+  grid-row: span 2;
+}
+
+.controls:not(.simple) .button > :first-child {
+  @media (--small-viewport) {
+    grid-row: auto;
+  }
+}
+
+.controls .name:last-child {
+  grid-row: span 2;
+}
+
+.controls .active {
+  outline: 3px solid #27ae60;
+}
+
+.controls:not(.simple) .name {
+  @media (--small-viewport) {
+    display: none;
+  }
+}
