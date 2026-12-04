@@ -16,7 +16,6 @@ import { useCurrentUser } from '~/redux/slices/auth';
 import { useFeatureFlag } from '~/utils/useFeatureFlag';
 import type { Data } from './+data';
 
-
 type GameProps = {
   onComplete: () => void;
 };
