@@ -177,12 +177,12 @@ const TIMERS = [
 ] as const;
 
 type FightStatus = {
-  swingInMs: number;
-  swingEveryMs: number;
-  queued: boolean;
-  abilityInMs: number;
+  attackCharge: number;
+  abilityCharge: number;
   abilityOpen: boolean;
 };
+
+const clamp01 = (f: number) => Math.min(Math.max(f, 0), 1);
 
 export type Fight = ReturnType<typeof createFight>;
 
@@ -786,10 +786,17 @@ export const createFight = (
     }
   };
 
+  const attackCharge = (i: number) => {
+    const side = sides[i];
+    if (side.next !== Infinity) return 0;
+    const left = side.ready - WINDUP_MS - at;
+    return clamp01(1 - left / Math.max(interval(i) - WINDUP_MS, 1));
+  };
+
   const attack = (i: number) => {
     const side = sides[i];
-    if (winner !== undefined || side.next !== Infinity) return false;
-    side.next = Math.max(side.ready, at + WINDUP_MS);
+    if (winner !== undefined || attackCharge(i) < 1) return false;
+    side.next = at + WINDUP_MS;
     return true;
   };
 
@@ -803,10 +810,10 @@ export const createFight = (
   };
 
   const status = (i: number): FightStatus => ({
-    swingInMs: Math.max(sides[i].ready - at, 0),
-    swingEveryMs: interval(i),
-    queued: sides[i].next !== Infinity,
-    abilityInMs: Math.max(sides[i].ability - at, 0),
+    attackCharge: attackCharge(i),
+    abilityCharge: clamp01(
+      1 - (sides[i].ability - at) / sides[i].stats.cooldownMs,
+    ),
     abilityOpen: abilityOpen(i),
   });
 

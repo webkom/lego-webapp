@@ -1,100 +1,320 @@
-import { BaseCard, Button, Flex } from '@webkom/lego-bricks';
+import { Button, Flex, Icon } from '@webkom/lego-bricks';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import styles from './Bodegaen.module.css';
 import { createFight } from './fight';
-import { WALK_IN_MS, createPit, drawFighter } from './pit';
-import { BOSS, ORGS, ROSTER } from './roster';
+import { WALK_IN_MS, createPit, drawFighter, paintWall } from './pit';
+import { BOSS, ORGS, RADAR_AXES, ROSTER } from './roster';
 import type { Fight } from './fight';
 import type { Fighter } from './roster';
 import type { CSSProperties } from 'react';
 
-const PORTRAIT_PX = 4;
-const PORTRAIT_SIZE = PORTRAIT_PX * 20;
+const PORTRAIT_CELLS = 20;
+const CARD_PX = 4;
+const STAGE_PX = 8;
+const THUMB_PX = 2;
+const BACKDROP_PX = 4;
+const STAGE_FLOOR = 0.8;
+const SWIPE_PX = 40;
+const RADAR_R = 40;
+const RADAR_RINGS = [2.5, 5, 7.5, 10];
 const MAX_FRAME_MS = 100;
 const PLAYER = 0;
 
 type Hud = {
-  cooldown: number;
-  open: boolean;
+  attack: boolean;
+  special: boolean;
+  gated: boolean;
   result?: 'won' | 'lost';
+};
+
+type Slide = {
+  index: number;
+  from: number;
 };
 
 type Props = {
   onComplete?: () => void;
 };
 
-const Portrait = ({ org }: { org: string }) => {
+const colorsOf = (fighter: Fighter) => {
+  const { color, dark, light } = ORGS[fighter.org];
+  return {
+    '--fighter': color,
+    '--fighter-dark': dark,
+    '--fighter-light': light,
+  } as CSSProperties;
+};
+
+const statsOf = ({ stats }: Fighter) => [
+  ['Liv', stats.maxHp.toLocaleString('nb-NO')],
+  ['Skade', (stats.physical + stats.magic).toLocaleString('nb-NO')],
+  ['Slag/sek', stats.attackSpeed.toLocaleString('nb-NO')],
+  ['Rustning', stats.armor.toLocaleString('nb-NO')],
+  ['Magivern', stats.resist.toLocaleString('nb-NO')],
+  ['Krit', `${Math.round(stats.crit * 100)} %`],
+];
+
+const turn =
+  (by: number) =>
+  ({ index }: Slide): Slide => ({
+    index: (index + by + ROSTER.length) % ROSTER.length,
+    from: by,
+  });
+
+const radarPoint = (i: number, r: number) => {
+  const angle = ((i * 60 - 90) * Math.PI) / 180;
+  return [Math.cos(angle) * r, Math.sin(angle) * r];
+};
+
+const radarPolygon = (values: number[]) =>
+  values.map((v, i) => radarPoint(i, (v / 10) * RADAR_R).join(',')).join(' ');
+
+const Portrait = ({ org, px }: { org: string; px: number }) => {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const size = px * PORTRAIT_CELLS;
 
   useEffect(() => {
     const ctx = canvas.current?.getContext('2d');
     if (!ctx) return;
-    ctx.setTransform(1, 0, 0, 1, PORTRAIT_SIZE / 2, PORTRAIT_SIZE);
-    drawFighter(ctx, org, PORTRAIT_PX, 1);
-  }, [org]);
+    ctx.resetTransform();
+    ctx.clearRect(0, 0, size, size);
+    ctx.translate(size / 2, size);
+    drawFighter(ctx, org, px, 1);
+  }, [org, px, size]);
 
   return (
     <canvas
       ref={canvas}
-      width={PORTRAIT_SIZE}
-      height={PORTRAIT_SIZE}
+      width={size}
+      height={size}
       className={styles.portrait}
       aria-hidden
     />
   );
 };
 
-const FighterCard = ({
-  fighter,
-  onPick,
-}: {
-  fighter: Fighter;
-  onPick?: () => void;
-}) => {
-  const org = ORGS[fighter.org];
-  const { stats } = fighter;
+const Backdrop = () => {
+  const canvas = useRef<HTMLCanvasElement>(null);
 
-  return (
-    <BaseCard
-      className={styles.fighter}
-      style={
-        { '--fighter': org.color, '--fighter-dark': org.dark } as CSSProperties
-      }
-    >
-      <Flex alignItems="center" gap="var(--spacing-md)">
-        <Portrait org={fighter.org} />
-        <div>
-          <h3 className={styles.name}>{fighter.name}</h3>
-          <span className={styles.muted}>{org.label}</span>
-        </div>
-      </Flex>
-      <p className={styles.muted}>{fighter.reputation}</p>
+  useEffect(() => {
+    const el = canvas.current;
+    if (!el) return;
+    const observer = new ResizeObserver(() => {
+      if (!el.clientWidth || !el.clientHeight) return;
+      const wall = paintWall(
+        el.clientWidth,
+        el.clientHeight,
+        el.clientHeight * STAGE_FLOOR,
+        BACKDROP_PX,
+      );
+      el.width = wall.width;
+      el.height = wall.height;
+      el.getContext('2d')?.drawImage(wall, 0, 0);
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  return <canvas ref={canvas} className={styles.backdrop} aria-hidden />;
+};
+
+const Radar = ({ values }: { values: number[] }) => (
+  <svg className={styles.radar} viewBox="-86 -56 172 112" role="img">
+    <title>
+      {RADAR_AXES.map((axis, i) => `${axis} ${values[i]}`).join(', ')}
+    </title>
+    {RADAR_RINGS.map((ring) => (
+      <polygon
+        key={ring}
+        className={styles.radarRing}
+        points={radarPolygon(RADAR_AXES.map(() => ring))}
+      />
+    ))}
+    {RADAR_AXES.map((axis, i) => {
+      const [x, y] = radarPoint(i, RADAR_R);
+      const [labelX, labelY] = radarPoint(i, RADAR_R + 7);
+      return (
+        <g key={axis}>
+          <line className={styles.radarRing} x2={x} y2={y} />
+          <text
+            className={styles.radarLabel}
+            x={labelX}
+            y={labelY}
+            textAnchor={
+              Math.abs(labelX) < 1 ? 'middle' : labelX > 0 ? 'start' : 'end'
+            }
+            dominantBaseline={
+              labelY < -RADAR_R
+                ? 'auto'
+                : labelY > RADAR_R
+                  ? 'hanging'
+                  : 'middle'
+            }
+          >
+            {axis}
+          </text>
+        </g>
+      );
+    })}
+    <polygon className={styles.radarShape} points={radarPolygon(values)} />
+  </svg>
+);
+
+const FighterName = ({ fighter }: { fighter: Fighter }) => (
+  <div>
+    <h3 className={styles.name}>{fighter.name}</h3>
+    <span className={styles.faint}>{ORGS[fighter.org].label}</span>
+  </div>
+);
+
+const FighterSheet = ({ fighter }: { fighter: Fighter }) => (
+  <>
+    <div className={styles.summary}>
       <dl className={styles.stats}>
-        <dt>Liv</dt>
-        <dd>{stats.maxHp}</dd>
-        <dt>Skade</dt>
-        <dd>{(stats.physical + stats.magic).toLocaleString('nb-NO')}</dd>
-        <dt>Slag per sek</dt>
-        <dd>{stats.attackSpeed.toLocaleString('nb-NO')}</dd>
-      </dl>
-      <dl className={styles.kit}>
-        {fighter.passives.map((passive) => (
-          <div key={passive.name}>
-            <dt>Passiv: {passive.name}</dt>
-            <dd>{passive.text}</dd>
+        {statsOf(fighter).map(([label, value]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{value}</dd>
           </div>
         ))}
-        <div>
-          <dt>Spesial: {fighter.ability.name}</dt>
-          <dd>{fighter.ability.text}</dd>
-        </div>
       </dl>
-      {onPick && (
-        <Button className={styles.pick} onPress={onPick}>
-          Velg {fighter.name}
-        </Button>
-      )}
-    </BaseCard>
+      <Radar values={fighter.radar} />
+    </div>
+    <p className={styles.faint}>{fighter.reputation}</p>
+    <dl className={styles.kit}>
+      {fighter.passives.map((passive) => (
+        <div key={passive.name}>
+          <dt>Passiv: {passive.name}</dt>
+          <dd>{passive.text}</dd>
+        </div>
+      ))}
+      <div>
+        <dt>Spesial: {fighter.ability.name}</dt>
+        <dd>{fighter.ability.text}</dd>
+      </div>
+    </dl>
+  </>
+);
+
+const FighterCard = ({ fighter }: { fighter: Fighter }) => (
+  <div className={styles.card} style={colorsOf(fighter)}>
+    <Flex alignItems="center" gap="var(--spacing-md)">
+      <Portrait org={fighter.org} px={CARD_PX} />
+      <FighterName fighter={fighter} />
+    </Flex>
+    <FighterSheet fighter={fighter} />
+  </div>
+);
+
+const Versus = () => (
+  <p className={styles.versus}>
+    <span>VS</span>
+  </p>
+);
+
+const Selection = ({ onPick }: { onPick: (fighter: Fighter) => void }) => {
+  const [slide, setSlide] = useState<Slide>({ index: 0, from: 0 });
+  const swipeFrom = useRef(0);
+  const fighter = ROSTER[slide.index];
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement;
+      if (target.closest('input, textarea, select')) return;
+      if (e.key === 'ArrowLeft') setSlide(turn(-1));
+      if (e.key === 'ArrowRight') setSlide(turn(1));
+      if (e.key === 'Enter' && !target.closest('button, a')) onPick(fighter);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [fighter, onPick]);
+
+  return (
+    <>
+      <p className={styles.intro}>
+        Velg en kjemper og slå {BOSS.name} fra Hovedstyret. Du angriper selv og
+        bestemmer når spesialangrepet skal brukes.
+        <span className={styles.hint}>
+          {' '}
+          Bla med piltastene og velg med Enter.
+        </span>
+      </p>
+
+      <div className={styles.card} style={colorsOf(fighter)}>
+        <div
+          className={styles.stage}
+          onPointerDown={(e) => {
+            swipeFrom.current = e.clientX;
+          }}
+          onPointerUp={(e) => {
+            const moved = e.clientX - swipeFrom.current;
+            if (Math.abs(moved) > SWIPE_PX) setSlide(turn(moved < 0 ? 1 : -1));
+          }}
+        >
+          <Backdrop />
+          <div
+            key={fighter.name}
+            className={styles.stand}
+            style={{ '--from': slide.from } as CSSProperties}
+          >
+            <Portrait org={fighter.org} px={STAGE_PX} />
+          </div>
+          <button
+            type="button"
+            className={`${styles.arrow} ${styles.prev}`}
+            aria-label="Forrige kjemper"
+            onClick={() => setSlide(turn(-1))}
+          >
+            <Icon iconNode={<ChevronLeft />} size={28} />
+          </button>
+          <button
+            type="button"
+            className={`${styles.arrow} ${styles.next}`}
+            aria-label="Neste kjemper"
+            onClick={() => setSlide(turn(1))}
+          >
+            <Icon iconNode={<ChevronRight />} size={28} />
+          </button>
+          <span className={styles.count}>
+            {slide.index + 1} / {ROSTER.length}
+          </span>
+        </div>
+
+        <div className={styles.heading} aria-live="polite">
+          <FighterName fighter={fighter} />
+          <Button
+            className={styles.pick}
+            aria-label={`Velg ${fighter.name}`}
+            onPress={() => onPick(fighter)}
+          >
+            Velg
+          </Button>
+        </div>
+        <FighterSheet fighter={fighter} />
+      </div>
+
+      <div className={styles.strip}>
+        {ROSTER.map((option, i) => (
+          <button
+            key={option.name}
+            type="button"
+            className={styles.thumb}
+            style={colorsOf(option)}
+            aria-label={option.name}
+            aria-pressed={i === slide.index}
+            onClick={() =>
+              setSlide({ index: i, from: Math.sign(i - slide.index) })
+            }
+          >
+            <Portrait org={option.org} px={THUMB_PX} />
+          </button>
+        ))}
+      </div>
+
+      <Versus />
+      <FighterCard fighter={BOSS} />
+    </>
   );
 };
 
@@ -110,8 +330,13 @@ const Arena = ({
   onBack: () => void;
 }) => {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const actions = useRef<HTMLDivElement>(null);
   const fight = useRef<Fight>();
-  const [hud, setHud] = useState<Hud>({ cooldown: 0, open: false });
+  const [hud, setHud] = useState<Hud>({
+    attack: false,
+    special: false,
+    gated: false,
+  });
 
   useEffect(() => {
     if (!canvas.current) return;
@@ -136,19 +361,30 @@ const Arena = ({
       entered += elapsed;
       if (entered > WALK_IN_MS) clock += elapsed;
       game.advance(clock);
-      pit.draw(now, entered, clock);
+      const over = pit.draw(now, entered, clock);
 
       const status = game.status(PLAYER);
       const winner = game.winner();
+      const ended = winner !== undefined;
+      const charged = status.abilityCharge === 1;
       const next: Hud = {
-        cooldown: Math.ceil(status.abilityInMs / 1000),
-        open: status.abilityOpen,
-        result:
-          winner === undefined ? undefined : winner === PLAYER ? 'won' : 'lost',
+        attack: !ended && status.attackCharge === 1,
+        special: !ended && charged && status.abilityOpen,
+        gated: charged && !status.abilityOpen,
+        result: over ? (winner === PLAYER ? 'won' : 'lost') : undefined,
       };
+      actions.current?.style.setProperty(
+        '--attack',
+        `${ended ? 0 : status.attackCharge}`,
+      );
+      actions.current?.style.setProperty(
+        '--special',
+        `${ended ? 0 : status.abilityCharge}`,
+      );
       setHud((prev) =>
-        prev.cooldown === next.cooldown &&
-        prev.open === next.open &&
+        prev.attack === next.attack &&
+        prev.special === next.special &&
+        prev.gated === next.gated &&
         prev.result === next.result
           ? prev
           : next,
@@ -178,9 +414,6 @@ const Arena = ({
     if (hud.result === 'won') onWin?.();
   }, [hud.result, onWin]);
 
-  const waiting =
-    hud.cooldown > 0 ? `${hud.cooldown} s` : hud.open ? undefined : 'ikke ennå';
-
   return (
     <>
       <div className={styles.board}>
@@ -205,32 +438,31 @@ const Arena = ({
         )}
       </div>
 
-      <Flex wrap justifyContent="center" gap="var(--spacing-md)">
+      <div ref={actions} className={styles.actions} style={colorsOf(fighter)}>
         <Button
-          dark
-          className={styles.action}
-          disabled={!!hud.result}
+          className={`${styles.action} ${styles.attack}`}
+          disabled={!!hud.result || !hud.attack}
           onPressStart={() => fight.current?.attack(PLAYER)}
         >
           Angrip <kbd className={styles.key}>Mellomrom</kbd>
         </Button>
         <Button
-          secondary
-          className={styles.action}
-          disabled={!!hud.result || hud.cooldown > 0 || !hud.open}
+          className={`${styles.action} ${styles.special}`}
+          disabled={!!hud.result || !hud.special}
           onPressStart={() => fight.current?.cast(PLAYER)}
         >
           {fighter.ability.name}
-          {waiting ? (
-            <span className={styles.waiting}>{waiting}</span>
+          {hud.gated ? (
+            <span className={styles.waiting}>ikke ennå</span>
           ) : (
             <kbd className={styles.key}>E</kbd>
           )}
         </Button>
-      </Flex>
+      </div>
 
       <div className={styles.fighters}>
         <FighterCard fighter={fighter} />
+        <Versus />
         <FighterCard fighter={BOSS} />
       </div>
     </>
@@ -242,7 +474,7 @@ const Bodegaen = ({ onComplete }: Props) => {
   const [round, setRound] = useState(0);
 
   return (
-    <div className={styles.game}>
+    <div className={fighter ? styles.game : styles.selection}>
       <div>
         <h2 className={styles.title}>Bodegaen</h2>
         <p className={styles.muted}>
@@ -259,25 +491,7 @@ const Bodegaen = ({ onComplete }: Props) => {
           onBack={() => setFighter(undefined)}
         />
       ) : (
-        <>
-          <p>
-            Velg en kjemper og slå {BOSS.name} fra Hovedstyret. Du angriper selv
-            og bestemmer når spesialangrepet skal brukes.
-          </p>
-          <div className={styles.fighters}>
-            {ROSTER.map((option) => (
-              <FighterCard
-                key={option.name}
-                fighter={option}
-                onPick={() => setFighter(option)}
-              />
-            ))}
-          </div>
-          <h3>Motstanderen</h3>
-          <div className={styles.fighters}>
-            <FighterCard fighter={BOSS} />
-          </div>
-        </>
+        <Selection onPick={setFighter} />
       )}
     </div>
   );

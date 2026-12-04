@@ -23,6 +23,7 @@ export type Fighter = {
   name: string;
   org: string;
   reputation: string;
+  radar: number[];
   passives: Kit[];
   ability: Kit;
   stats: FighterStats;
@@ -37,6 +38,15 @@ type Org = {
 };
 
 const DEFAULT_CRIT_DAMAGE = 1.75;
+
+export const RADAR_AXES = [
+  'Angrep',
+  'Teknikk',
+  'Helse',
+  'Forsvar',
+  'Smidighet',
+  'Spesial',
+];
 
 export const RAINBOW_COLORS = [
   '#e21617',
@@ -127,6 +137,7 @@ const BASE = {
 export const BOSS: Fighter = {
   name: 'Styreleder-Sverre',
   org: 'hs',
+  radar: [7, 0, 10, 6, 8, 8],
   reputation:
     'Har det siste ordet. Alltid. Jo svakere du står, jo hardere faller vedtaket.',
   passives: [
@@ -141,7 +152,7 @@ export const BOSS: Fighter = {
   },
   stats: {
     ...BASE,
-    maxHp: 290,
+    maxHp: 400,
     physical: 20,
     armor: 45,
     resist: 45,
@@ -157,6 +168,7 @@ export const ROSTER: Fighter[] = [
   {
     name: 'Bedpres-Bjarne',
     org: 'bedkom',
+    radar: [6, 0, 9, 7, 8, 7],
     reputation:
       'Har spist gratis pizza på hver eneste bedpres. Slår sakte, men går aldri tom.',
     passives: [
@@ -179,9 +191,9 @@ export const ROSTER: Fighter[] = [
       physical: 18.5,
       armor: 50,
       resist: 45,
-      attackSpeed: 0.6,
+      attackSpeed: 0.9,
       crit: 0.05,
-      cooldownMs: 18_000,
+      cooldownMs: 10_800,
       passive: 'pizza',
       passive2: 'tredjestykke',
       ability: 'pizzapause',
@@ -190,6 +202,7 @@ export const ROSTER: Fighter[] = [
   {
     name: 'Gamle-Geir',
     org: 'backup',
+    radar: [2, 3, 8, 10, 10, 8],
     reputation:
       'Har vært med siden før Abakus. Har sett alle triks, og blir bare seigere jo lenger det drar ut.',
     passives: [
@@ -204,14 +217,14 @@ export const ROSTER: Fighter[] = [
     },
     stats: {
       ...BASE,
-      maxHp: 250,
+      maxHp: 290,
       physical: 5,
       magic: 7.5,
       armor: 70,
       resist: 55,
-      attackSpeed: 0.7,
+      attackSpeed: 1.05,
       crit: 0.05,
-      cooldownMs: 20_000,
+      cooldownMs: 12_000,
       passive: 'veteran',
       ability: 'backup',
     },
@@ -219,6 +232,7 @@ export const ROSTER: Fighter[] = [
   {
     name: 'Prod-Petter',
     org: 'webkom',
+    radar: [7, 0, 9, 5, 5, 7],
     reputation:
       'Pusher rett til prod på fredag. Jo mer det brenner, jo fortere taster han.',
     passives: [
@@ -233,13 +247,13 @@ export const ROSTER: Fighter[] = [
     },
     stats: {
       ...BASE,
-      maxHp: 260,
+      maxHp: 335,
       physical: 14,
       armor: 35,
       resist: 30,
-      attackSpeed: 0.85,
+      attackSpeed: 1.28,
       crit: 0.15,
-      cooldownMs: 16_000,
+      cooldownMs: 9_600,
       passive: 'fredagsdeploy',
       ability: 'hotfix',
     },
@@ -247,6 +261,7 @@ export const ROSTER: Fighter[] = [
   {
     name: 'Blitz-Benedikte',
     org: 'pr',
+    radar: [9, 0, 1, 4, 5, 8],
     reputation: 'Tar bilde av deg før hun slår.',
     passives: [
       {
@@ -260,13 +275,13 @@ export const ROSTER: Fighter[] = [
     },
     stats: {
       ...BASE,
-      maxHp: 240,
+      maxHp: 195,
       physical: 19,
       armor: 25,
       resist: 25,
-      attackSpeed: 0.8,
+      attackSpeed: 1.2,
       crit: 0.25,
-      cooldownMs: 20_000,
+      cooldownMs: 12_000,
       passive: 'paparazzi',
       ability: 'blits',
     },
@@ -274,6 +289,7 @@ export const ROSTER: Fighter[] = [
   {
     name: 'Lynkurs-Linnea',
     org: 'fagkom',
+    radar: [5, 0, 2, 6, 7, 5],
     reputation:
       'Kaster pensum fra bakerste rad. Jo større du er, jo tyngre blir bøkene.',
     passives: [
@@ -288,14 +304,14 @@ export const ROSTER: Fighter[] = [
     },
     stats: {
       ...BASE,
-      maxHp: 280,
+      maxHp: 215,
       physical: 7.5,
       armor: 40,
       resist: 40,
-      attackSpeed: 1.25,
+      attackSpeed: 1.88,
       crit: 0.15,
       ranged: true,
-      cooldownMs: 15_000,
+      cooldownMs: 9_000,
       passive: 'pensum',
       ability: 'lynkurs',
     },
@@ -303,6 +319,7 @@ export const ROSTER: Fighter[] = [
   {
     name: 'Korrektur-Kristin',
     org: 'readme',
+    radar: [0, 5, 7, 3, 5, 5],
     reputation:
       'Finner hver eneste skrivefeil, og retter dem med rødpenn fra trygg avstand.',
     passives: [
@@ -321,10 +338,10 @@ export const ROSTER: Fighter[] = [
       magic: 16,
       armor: 20,
       resist: 25,
-      attackSpeed: 0.6,
+      attackSpeed: 0.9,
       crit: 0.1,
       ranged: true,
-      cooldownMs: 12_000,
+      cooldownMs: 7_200,
       passive: 'stryk',
       ability: 'rodpenn',
     },
@@ -332,6 +349,7 @@ export const ROSTER: Fighter[] = [
   {
     name: 'Shot-Sigrid',
     org: 'labamba',
+    radar: [8, 0, 1, 4, 4, 7],
     reputation: 'Sikter alltid mot hodet. Spanderer gjerne en runde først.',
     passives: [
       {
@@ -345,15 +363,15 @@ export const ROSTER: Fighter[] = [
     },
     stats: {
       ...BASE,
-      maxHp: 250,
+      maxHp: 205,
       physical: 17,
       armor: 25,
       resist: 20,
-      attackSpeed: 0.72,
+      attackSpeed: 1.08,
       crit: 0.3,
       critDamage: 2,
       ranged: true,
-      cooldownMs: 15_000,
+      cooldownMs: 9_000,
       passive: 'hodeskudd',
       ability: 'shots',
     },
@@ -361,6 +379,7 @@ export const ROSTER: Fighter[] = [
   {
     name: 'Rigge-Rune',
     org: 'arrkom',
+    radar: [8, 0, 6, 6, 4, 6],
     reputation:
       'Har alltid noe liggende i riggekassa. River ned alt du har bygget opp.',
     passives: [
@@ -379,9 +398,9 @@ export const ROSTER: Fighter[] = [
       physical: 19,
       armor: 40,
       resist: 20,
-      attackSpeed: 0.75,
+      attackSpeed: 1.13,
       crit: 0.2,
-      cooldownMs: 12_000,
+      cooldownMs: 7_200,
       passive: 'riggekassa',
       ability: 'hagle',
     },
@@ -389,6 +408,7 @@ export const ROSTER: Fighter[] = [
   {
     name: 'Kakao-Kari',
     org: 'koskom',
+    radar: [0, 7, 2, 4, 8, 8],
     reputation:
       'Lav terskel for å bli med, høy terskel for å gå ned. Kakaoen er rykende varm.',
     passives: [
@@ -403,14 +423,14 @@ export const ROSTER: Fighter[] = [
     },
     stats: {
       ...BASE,
-      maxHp: 250,
+      maxHp: 215,
       magic: 17,
       armor: 25,
       resist: 45,
-      attackSpeed: 0.75,
+      attackSpeed: 1.13,
       crit: 0.05,
       ranged: true,
-      cooldownMs: 13_000,
+      cooldownMs: 7_800,
       passive: 'rykende',
       ability: 'kakao',
     },
@@ -418,6 +438,7 @@ export const ROSTER: Fighter[] = [
   {
     name: 'Budsjett-Berit',
     org: 'bankkom',
+    radar: [0, 8, 1, 4, 7, 6],
     reputation:
       'Regner ut hvert slag før hun tar det. Ingen budsjettpost er trygg.',
     passives: [
@@ -432,13 +453,13 @@ export const ROSTER: Fighter[] = [
     },
     stats: {
       ...BASE,
-      maxHp: 250,
+      maxHp: 200,
       magic: 21.5,
       armor: 30,
       resist: 40,
-      attackSpeed: 0.7,
+      attackSpeed: 1.05,
       crit: 0.1,
-      cooldownMs: 18_000,
+      cooldownMs: 10_800,
       passive: 'rente',
       ability: 'overforing',
     },
