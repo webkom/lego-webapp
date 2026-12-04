@@ -31,14 +31,14 @@
 }
 
 .question {
-    font-family: 'Courier New', monospace;
-    font-weight: bold;
+  font-family: 'Courier New', monospace;
+  font-weight: bold;
 }
 
 .game {
-    text-align: center;
-    font-family: 'Courier New', monospace;
-    font-weight: bold;
+  text-align: center;
+  font-family: 'Courier New', monospace;
+  font-weight: bold;
 }
 
 .game button {
@@ -56,7 +56,7 @@
 }
 
 .game button:active {
-    box-shadow: none;
+  box-shadow: none;
 }
 
 .game button,
@@ -69,12 +69,12 @@
 }
 
 .pointsInfo {
-    color: rgb(95, 95, 95);
+  color: rgb(95, 95, 95);
 }
 
 .header {
-    font: inherit;
-    font-size: xx-large;
-    font-weight: bold;
-    color: #8e0f0c;
+  font: inherit;
+  font-size: xx-large;
+  font-weight: bold;
+  color: #8e0f0c;
 }
