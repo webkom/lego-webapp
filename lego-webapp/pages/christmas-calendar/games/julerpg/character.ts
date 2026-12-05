@@ -128,10 +128,19 @@ export const haste = (c: Character) =>
   gear(c).reduce((sum, item) => sum + (item.haste ?? 0), 0) + bonus(c).haste;
 
 export const defense = (c: Character) =>
-  gear(c).reduce((sum, item) => sum + item.def, 0) +
-  (c.level - 1) +
-  (c.cls === 'tank' ? 6 : 0) +
-  bonus(c).def;
+  Math.round(
+    (gear(c).reduce((sum, item) => sum + item.def, 0) +
+      (c.level - 1) +
+      bonus(c).def) *
+      (c.cls === 'tank' ? 1.5 : 1),
+  );
+
+// Relative to attacker level so stacked armor never makes you immune
+const ARMOR_PER_LEVEL = 4;
+export const damageTaken = (c: Character, attackerLevel: number) => {
+  const def = defense(c);
+  return 1 - def / (def + ARMOR_PER_LEVEL * Math.max(1, attackerLevel));
+};
 
 export const grantXp = (c: Character, amount: number) => {
   let levelled = false;
@@ -146,10 +155,13 @@ export const grantXp = (c: Character, amount: number) => {
   return levelled;
 };
 
-export const canEquip = (c: Character, item: Item) => {
+export const forMyClass = (c: Character, item: Item) => {
   const cls = itemClass(item);
   return cls === null || cls === c.cls;
 };
+
+export const canEquip = (c: Character, item: Item) =>
+  forMyClass(c, item) && (item.level ?? 1) <= c.level;
 
 export const equip = (c: Character, itemId: string) => {
   const item = c.inventory.find((i) => i.id === itemId);

@@ -86,6 +86,7 @@
 
 .controlsHelp {
   margin-left: auto;
+  font-size: var(--font-size-sm);
 }
 
 .hudTop {
@@ -653,6 +654,7 @@
 
 .itemBody {
   display: flex;
+  flex: 1 1 200px;
   min-width: 0;
   flex-direction: column;
   gap: 2px;
@@ -901,7 +903,24 @@
 
 .search {
   width: 100%;
-  margin-bottom: var(--spacing-xs);
+  margin-bottom: var(--spacing-sm);
+  padding: 6px 10px;
+  border: 1px solid var(--border-gray);
+  border-radius: var(--border-radius-md);
+  background: var(--lego-card-color);
+  color: inherit;
+  font: inherit;
+}
+
+.search:focus {
+  border-color: var(--color-gray-5);
+  outline: none;
+}
+
+.raidList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
 }
 
 .helpKeys {
@@ -967,7 +986,6 @@
 
 .itemName {
   font-weight: bold;
-  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.4);
 }
 
 .itemMeta {

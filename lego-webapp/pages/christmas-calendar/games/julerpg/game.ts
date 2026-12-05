@@ -2,7 +2,7 @@ import {
   attack,
   critChance,
   haste,
-  defense,
+  damageTaken,
   equip,
   grantXp,
   maxHp,
@@ -92,6 +92,7 @@ const BAG_TTL = 90;
 const PVP_GOLD_LOSS = 0.2;
 const HEAL_CRIT_MULT = 1.6;
 const DRAGON_LEASH = 190;
+const SOLO_BONUS = 1.25;
 
 const inWild = (x: number, y: number) => !isTown(x, y);
 
@@ -124,6 +125,8 @@ export type PlayerView = {
   gear: Record<Slot, Rarity | null>;
   weaponUpgrade?: number;
   shieldPower?: number;
+  atk?: number;
+  sk?: SkillKey;
 };
 
 export type Remote = PlayerView & {
@@ -467,6 +470,8 @@ export class Game {
   private nextPoison = 0;
   private nextTerrainTick = 0;
   cds: Partial<Record<SkillKey, number>> = {};
+  attacks = 0;
+  lastSkill: SkillKey = 'primary';
 
   move: Vec = { x: 0, y: 0 };
   aim: Vec = { x: SPAWN.x + 1, y: SPAWN.y };
@@ -1839,6 +1844,8 @@ export class Game {
       ) as Record<Slot, Rarity | null>,
       weaponUpgrade: this.c.equipment.weapon?.upgrade ?? 0,
       shieldPower: shieldPower(this.c.equipment.weapon),
+      atk: this.attacks,
+      sk: this.lastSkill,
     };
     this.relay.send(this.zone, { t: 'p', v: view });
   }
@@ -1881,7 +1888,7 @@ export class Game {
     now: number,
     unavoidable = false,
     killer?: { id: number; name: string },
-    attackerLevel = this.c.level,
+    attackerLevel = this.raid?.boss.lvl ?? this.c.level,
     ignoreMitigation = false,
   ) {
     if (this.dead) return;
@@ -1927,7 +1934,7 @@ export class Game {
           });
         }
       }
-      taken *= 100 / (100 + defense(this.c) * 3);
+      taken *= damageTaken(this.c, attackerLevel);
     }
     this.hp -= taken;
     this.lastHurt = now;
@@ -2107,6 +2114,7 @@ export class Game {
     )
       return;
     let dmg = mult * attack(this.c) * rand(0.9, 1.1);
+    if (!this.raid && this.c.cls !== 'damage') dmg *= SOLO_BONUS;
     if (now < this.rageUntil) dmg *= 1.5;
     if (now < this.weakUntil) dmg *= 0.75;
     const back = isBackAttack(this.x, this.y, enemy.x, enemy.y, enemy.ang);
@@ -2390,6 +2398,8 @@ export class Game {
     this.ang = ang;
     const used = this.cast(skill, ang, now);
     if (used !== false) {
+      this.attacks += 1;
+      this.lastSkill = skill;
       this.cds[skill] =
         now + SKILLS[this.c.cls][skill][1] / (1 + haste(this.c) / 100);
     }
@@ -2493,21 +2503,22 @@ export class Game {
         this.fx.push({ kind: 'buff', x: this.x, y: this.y, at: now });
         return;
       case 'tank:primary':
-        return this.coneHit(ang, 70, rad(90), 0.9, now);
+        return this.coneHit(ang, 75, rad(120), 1.1, now);
       case 'tank:secondary':
         return false;
       case 'tank:q':
-        this.fx.push({ kind: 'taunt', x: this.x, y: this.y, at: now });
+        this.fx.push({ kind: 'taunt', x: this.x, y: this.y, at: now, r: 160 });
         if (this.raid) this.relay.send(this.raid.id, { t: 'taunt' });
         this.enemies
           .filter((e) => dist(e.x, e.y, this.x, this.y) < 450)
           .forEach((e) => {
             e.taunt = { uid: this.uid, until: now + 6 };
             e.threat.set(this.uid, Math.max(0, ...e.threat.values()) + 100);
+            if (dist(e.x, e.y, this.x, this.y) < 160) this.strike(e, 0.8, now);
           });
         return;
       case 'tank:e':
-        return this.dashHit(ang, 150, 1.0, now, 1.5);
+        return this.dashHit(ang, 150, 1.8, now, 1.5);
       case 'healer:primary':
         this.proj.push({
           x: this.x,
@@ -2515,7 +2526,7 @@ export class Game {
           vx: Math.cos(ang) * 520,
           vy: Math.sin(ang) * 520,
           until: now + 0.95,
-          mult: 1.0,
+          mult: 1.15,
         });
         return;
       case 'healer:secondary': {
@@ -2542,6 +2553,23 @@ export class Game {
         this.raidPlayers
           .filter((p) => !p.dead && dist(p.x, p.y, this.x, this.y) < 160)
           .forEach((p) => this.healAlly(p.id, 2 * atk, now));
+        this.fx.push({
+          kind: 'impact',
+          x: this.x,
+          y: this.y,
+          at: now,
+          r: 70,
+          color: '#9fd8f3',
+        });
+        this.enemies
+          .filter((e) => dist(e.x, e.y, this.x, this.y) < 160)
+          .forEach((e) => {
+            this.strike(e, 1.4, now);
+            if (e.kind !== 'boss') e.stunnedUntil = now + 1;
+          });
+        this.pvpTargets
+          .filter((r) => dist(r.x, r.y, this.x, this.y) < 160)
+          .forEach((r) => this.strikePlayer(r, 1.4, now));
         return;
       case 'healer:e': {
         const fallen = this.raidPlayers.find(

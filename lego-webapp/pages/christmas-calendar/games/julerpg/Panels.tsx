@@ -15,6 +15,7 @@ import { ItemSprite } from './PixelIcon';
 import {
   attack,
   canEquip,
+  forMyClass,
   critChance,
   defense,
   haste,
@@ -55,7 +56,9 @@ import type { DragEvent, MouseEvent, ReactNode, RefObject } from 'react';
 const ItemName = ({ item }: { item: Item }) => (
   <span
     className={styles.itemName}
-    style={{ color: RARITY_COLORS[item.rarity] }}
+    style={{
+      color: item.rarity === 'common' ? undefined : RARITY_COLORS[item.rarity],
+    }}
   >
     {item.name}
     {(item.upgrade ?? 0) > 0 && ` +${item.upgrade}`}
@@ -127,6 +130,7 @@ const ItemLine = ({
   children?: ReactNode;
 }) => (
   <li className={styles.itemLine}>
+    <ItemSprite item={item} size={32} />
     <div className={styles.itemBody}>
       <div className={styles.itemTitle}>
         <ItemName item={item} />
@@ -759,7 +763,7 @@ export const InventoryPanel = ({ game }: { game: Game }) => {
               </>
             ) : (
               <>
-                {canEquip(c, selected) && (
+                {canEquip(c, selected) ? (
                   <Tooltip content={`Ta på ${selected.name}`}>
                     <Button
                       onPress={() => {
@@ -770,6 +774,10 @@ export const InventoryPanel = ({ game }: { game: Game }) => {
                       Ta på
                     </Button>
                   </Tooltip>
+                ) : (
+                  forMyClass(c, selected) && (
+                    <Button disabled>Krever nivå {selected.level}</Button>
+                  )
                 )}
                 <UpgradeButton game={game} item={selected} />
                 <input
@@ -835,7 +843,7 @@ export const AuctionPanel = ({ game }: { game: Game }) => {
           })),
   );
   const filtered = offers.filter(
-    (offer) => !myClassOnly || canEquip(game.c, offer.item),
+    (offer) => !myClassOnly || forMyClass(game.c, offer.item),
   );
   const visible = [...filtered].sort((a, b) => {
     if (sort === 'atk')
@@ -1003,7 +1011,6 @@ export const ShopPanel = ({
                     score(item) > score(game.c.equipment[item.slot])
                   }
                 >
-                  <span className={styles.itemMeta}>{price} g</span>
                   <Button
                     disabled={
                       locked ||
@@ -1037,10 +1044,9 @@ export const ShopPanel = ({
           <ul className={styles.itemList}>
             {game.c.inventory.map((item) => (
               <ItemLine key={item.id} item={item} cls={game.c.cls}>
-                <span className={styles.itemMeta}>
-                  {vendorSellPrice(item)} g
-                </span>
-                <Button onPress={() => game.sellVendor(item.id)}>Selg</Button>
+                <Button onPress={() => game.sellVendor(item.id)}>
+                  Selg {vendorSellPrice(item)} g
+                </Button>
               </ItemLine>
             ))}
           </ul>
@@ -1207,7 +1213,7 @@ export const RaidsPanel = ({
   game: Game;
   onStart: (kind: RaidKind) => void;
 }) => (
-  <div className={styles.panelBody}>
+  <div className={cx(styles.panelBody, styles.raidList)}>
     {(Object.keys(RAID_DEFS) as RaidKind[]).map((kind) => {
       const def = RAID_DEFS[kind];
       const canStart = game.canStartRaid(kind);
