@@ -66,6 +66,7 @@
 .controls {
   display: flex;
   justify-content: center;
+  gap: var(--spacing-sm);
   min-height: 40px;
 }
 
@@ -81,5 +82,48 @@
 
   50% {
     transform: translateY(-3px);
+  }
+}
+
+/* the right door fades open when you missed */
+.reveal {
+  animation: reveal 0.5s ease-out;
+}
+
+@keyframes reveal {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+/* Abakua bobbing while she sneaks to another door */
+.run {
+  animation: run 0.18s steps(2) infinite;
+}
+
+@keyframes run {
+  50% {
+    transform: translateY(-1px);
+  }
+}
+
+/* Abakua pops up from the bottom of the door after the fakeout */
+.popUp {
+  animation: popUp 0.35s ease-out;
+}
+
+@keyframes popUp {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
   }
 }
