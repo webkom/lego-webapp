@@ -1,0 +1,3286 @@
+import { ABAKU_ROWS } from '../IceTower/iceTowerSprites';
+import {
+  ARENA,
+  DRAGONS,
+  MAX_UPGRADE,
+  MECHA_HAZARDS,
+  MECHA_OBSTACLES,
+  MOB_TYPES,
+  OVERWORLD,
+  RARITY_COLORS,
+  REGIONS,
+  TOWN,
+  VILLAGERS,
+  isDragonRaid,
+  isTown,
+  isWalkable,
+  regionAt,
+} from './data';
+import { insideTelegraph } from './game';
+import type { Cls, DragonKind, MobKind, Rarity } from './data';
+import type { Bag, Enemy, Fx, Game, PlayerView, Telegraph } from './game';
+
+const VIEW_W = 900;
+// World units per art pixel; the world is rendered at this resolution and upscaled
+const PX = 2.4;
+
+const shade = (hex: string, amount: number) => {
+  const n = parseInt(hex.slice(1), 16);
+  const ch = (shift: number) =>
+    Math.max(0, Math.min(255, Math.round(((n >> shift) & 255) * (1 + amount))));
+  return `rgb(${ch(16)}, ${ch(8)}, ${ch(0)})`;
+};
+
+const snap = (v: number) => Math.round(v / PX) * PX;
+
+const hashId = (text: string) => {
+  let value = 7;
+  for (let i = 0; i < text.length; i++)
+    value = (value * 31 + text.charCodeAt(i)) | 0;
+  return Math.abs(value);
+};
+
+type Palette = Record<string, string>;
+type Art = { rows: string[]; palette: Palette };
+
+const sprites = new Map<string, HTMLCanvasElement>();
+
+const paint = (key: string, rows: string[], palette: Palette) => {
+  const cached = sprites.get(key);
+  if (cached) return cached;
+  const canvas = document.createElement('canvas');
+  canvas.width = rows[0].length;
+  canvas.height = rows.length;
+  const ctx = canvas.getContext('2d')!;
+  rows.forEach((row, y) =>
+    [...row].forEach((ch, x) => {
+      if (palette[ch]) {
+        ctx.fillStyle = palette[ch];
+        ctx.fillRect(x, y, 1, 1);
+      }
+    }),
+  );
+  sprites.set(key, canvas);
+  return canvas;
+};
+
+const silhouettes = new WeakMap<
+  HTMLCanvasElement,
+  Map<string, HTMLCanvasElement>
+>();
+
+const silhouette = (sprite: HTMLCanvasElement, color: string) => {
+  let byColor = silhouettes.get(sprite);
+  if (!byColor) {
+    byColor = new Map();
+    silhouettes.set(sprite, byColor);
+  }
+  const cached = byColor.get(color);
+  if (cached) return cached;
+  const canvas = document.createElement('canvas');
+  canvas.width = sprite.width;
+  canvas.height = sprite.height;
+  const ctx = canvas.getContext('2d')!;
+  ctx.drawImage(sprite, 0, 0);
+  ctx.globalCompositeOperation = 'source-in';
+  ctx.fillStyle = color;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  byColor.set(color, canvas);
+  return canvas;
+};
+
+const setPixels = (rows: string[], pixels: [number, number, string][]) => {
+  const grid = rows.map((row) => row.split(''));
+  pixels.forEach(([r, c, ch]) => {
+    if (grid[r]?.[c] !== undefined) grid[r][c] = ch;
+  });
+  return grid.map((row) => row.join(''));
+};
+
+const facing = (ang: number): [number, number] => {
+  const dx = Math.round(Math.cos(ang));
+  const dy = Math.round(Math.sin(ang));
+  return [dx, dy];
+};
+
+const abakuSprite = (
+  color: string,
+  acc: string,
+  gear: Partial<Record<string, Rarity | null>>,
+  ang: number,
+  evil = false,
+) => {
+  const [dx, dy] = facing(ang);
+  const key = `abaku:${color}:${acc}:${gear.head}:${gear.chest}:${dx}:${dy}:${evil}`;
+  if (sprites.has(key)) return sprites.get(key)!;
+  const pixels: [number, number, string][] = [
+    [6 + dy, 4 + dx, 'K'],
+    [6 + dy, 11 + dx, 'K'],
+  ];
+  if (evil) {
+    pixels.push([4, 3, 'K'], [5, 4, 'K'], [4, 12, 'K'], [5, 11, 'K']);
+  }
+  if (acc === 'scarf') {
+    for (let c = 2; c <= 13; c++) pixels.push([11, c, 'f']);
+    pixels.push([12, 11, 'f'], [13, 11, 'f']);
+  }
+  if (acc === 'antlers') {
+    pixels.push(
+      [0, 1, 'a'],
+      [1, 1, 'a'],
+      [0, 14, 'a'],
+      [1, 14, 'a'],
+      [2, 0, 'a'],
+      [2, 15, 'a'],
+    );
+  }
+  if (acc === 'bell')
+    pixels.push([12, 7, 'g'], [12, 8, 'g'], [13, 7, 'g'], [13, 8, 'g']);
+  if (gear.head) {
+    for (let c = 4; c <= 11; c++) pixels.push([1, c, 'h'], [2, c, 'h']);
+    pixels.push([0, 7, 'w'], [0, 8, 'w']);
+  }
+  if (gear.chest) {
+    for (let r = 12; r <= 13; r++) {
+      for (let c = 3; c <= 12; c++) pixels.push([r, c, 'c']);
+    }
+  }
+  const rows = setPixels(ABAKU_ROWS, pixels);
+  const palette = evil
+    ? {
+        R: '#3a0f4f',
+        D: '#1f0730',
+        S: '#5b1f73',
+        W: '#2b2b2b',
+        H: '#121212',
+        K: '#ff2a2a',
+      }
+    : {
+        R: color,
+        D: shade(color, -0.35),
+        S: shade(color, 0.25),
+        W: '#f2f2f2',
+        H: '#bdbdbd',
+        K: '#111111',
+      };
+  return paint(key, rows, {
+    ...palette,
+    f: '#2e7d32',
+    a: '#8d5524',
+    g: '#f2c94c',
+    h: gear.head ? RARITY_COLORS[gear.head] : '',
+    w: '#ffffff',
+    c: gear.chest ? RARITY_COLORS[gear.chest] : '',
+  });
+};
+
+export const previewSprite = (
+  color: string,
+  acc: string,
+  gear: Partial<Record<string, Rarity | null>> = {},
+) => abakuSprite(color, acc, gear, Math.PI / 2);
+
+const MOB_ART: Record<MobKind, Art> = {
+  snomann: {
+    rows: [
+      '.....kkkkkk.....',
+      '.....kkkkkk.....',
+      '....kkkkkkkk....',
+      '.....wwwwww.....',
+      '....wwkwwkww....',
+      '....wwwwoooo....',
+      '....wwwwwwww....',
+      '.....rrrrrr.....',
+      '....wwwwwrww....',
+      '...wwwwkwwwww...',
+      '..wwwwwwwwwwww..',
+      '..wwwwwkwwwwww..',
+      '..wwwwwwwwwwwl..',
+      '..lwwwwkwwwwll..',
+      '...llwwwwwwll...',
+      '.....llllll.....',
+    ],
+    palette: {
+      w: '#ffffff',
+      l: '#c5d3e2',
+      k: '#222',
+      o: '#e67e22',
+      r: '#d1201b',
+    },
+  },
+  pepperkake: {
+    rows: [
+      '......bbbb......',
+      '.....bbbbbb.....',
+      '.....bkbbkb.....',
+      '.....bbbbbb.....',
+      '.....bwwwwb.....',
+      '......bbbb......',
+      '.bbbbbbbbbbbbbb.',
+      '.bwbbbbrbbbbwbb.',
+      '..bbbbbbbbbbbb..',
+      '......bbbb......',
+      '......brbb......',
+      '.....bbbbbb.....',
+      '....bbb..bbb....',
+      '...bbb....bbb...',
+      '..bwb......bwb..',
+      '..bbb......bbb..',
+    ],
+    palette: { b: '#b5651d', w: '#ffffff', k: '#222', r: '#d1201b' },
+  },
+  isnisse: {
+    rows: [
+      '.......cc.......',
+      '......cccc......',
+      '.....cccccc.....',
+      '....cccccccc....',
+      '...wwwwwwwwww...',
+      '....ffffffff....',
+      '....fkffffkf....',
+      '....ffffffff....',
+      '....wwwwwwww....',
+      '...wwwwwwwwww...',
+      '..llllwwwwllll..',
+      '..llllllllllll..',
+      '..llllllllllll..',
+      '...llll..llll...',
+      '...dddd..dddd...',
+      '...dddd..dddd...',
+    ],
+    palette: {
+      c: '#4fa3ff',
+      w: '#ffffff',
+      f: '#f8c8a0',
+      k: '#222',
+      l: '#9fd8f3',
+      d: '#2c5aa0',
+    },
+  },
+  soldat: {
+    rows: [
+      '.....kkkkkk.....',
+      '.....kkkkkk.....',
+      '....kkkkkkkk....',
+      '.....bbbbbb.....',
+      '.....bkbbkb.....',
+      '.....bbbbbb.....',
+      '.....bwwwwb.....',
+      '.rrrrrrrrrrrrrr.',
+      '.rrrrrryyrrrrrr.',
+      '..rrrrrryyrrrr..',
+      '......rrrr......',
+      '.....bbbbbb.....',
+      '....bbb..bbb....',
+      '...bbb....bbb...',
+      '..kkk......kkk..',
+      '..kkk......kkk..',
+    ],
+    palette: {
+      b: '#b5651d',
+      w: '#ffffff',
+      k: '#222',
+      r: '#c0392b',
+      y: '#f2c94c',
+    },
+  },
+  frostvarg: {
+    rows: [
+      '................',
+      '................',
+      '..........w..w..',
+      '.........wwwww..',
+      '.........wKwwww.',
+      'l.......lwwwwwwk',
+      'll...lwwwwwwlll.',
+      '.llwwwwwwwwwl...',
+      '..lwwwwwwwwww...',
+      '...wwwwwwwwwl...',
+      '...lwwlllwwll...',
+      '...lw.l..lw.l...',
+      '...lw.l..lw.l...',
+      '...dd.d..dd.d...',
+      '................',
+      '................',
+    ],
+    palette: {
+      w: '#dfe9f2',
+      l: '#9fb6c9',
+      d: '#5d738a',
+      K: '#2c7be5',
+      k: '#2b3440',
+    },
+  },
+  julegolem: {
+    rows: [
+      '................',
+      '.....wwwwww.....',
+      '....SLLLLLLS....',
+      '....SLyLLyLS....',
+      '....SSSSSSSS....',
+      '..SSDSSSSSSDSS..',
+      '.SLLSrSSgSSySLS.',
+      '.SLDSSSSSSSSDLS.',
+      '.SS.SbSSrSSS.SS.',
+      '.DD.SSSSSSSS.DD.',
+      '.DD.DSSSSSSD.DD.',
+      '....SSS..SSS....',
+      '....SSS..SSS....',
+      '...DDDD..DDDD...',
+      '................',
+      '................',
+    ],
+    palette: {
+      w: '#ffffff',
+      S: '#8d9aa6',
+      L: '#b7c3cd',
+      D: '#5b6672',
+      y: '#ffe066',
+      r: '#ff4d6d',
+      g: '#7bc96f',
+      b: '#4fa3ff',
+    },
+  },
+  mekadrone: {
+    rows: [
+      '................',
+      '.PPPP......PPPP.',
+      '...M........M...',
+      '...MMMMMMMMMM...',
+      '....MLLLLLLM....',
+      '...MLLDDDDLLM...',
+      '...MLDRRRRDLM...',
+      '...MLDRWRRDLM...',
+      '...MLDRRRRDLM...',
+      '...MLLDDDDLLM...',
+      '....MLLLLLLM....',
+      '.....MMMMMM.....',
+      '......M..M......',
+      '.....M....M.....',
+      '................',
+      '................',
+    ],
+    palette: {
+      P: '#c7d5e0',
+      M: '#4b5966',
+      L: '#8796a3',
+      D: '#2f3943',
+      R: '#ff4d4d',
+      W: '#ffffff',
+    },
+  },
+  troll: {
+    rows: [
+      '................',
+      '...gg....gg.....',
+      '..gggggggggg....',
+      '..ggwggggwgg....',
+      '..ggggNNgggg....',
+      '..ggtggggtgg....',
+      '...gggggggg.....',
+      '..gggggggggg....',
+      '.gggggggggggg...',
+      '.ggggggggggggb..',
+      '..gggggggggbbb..',
+      '..gggg..ggg.bb..',
+      '..ggg....gg..b..',
+      '..ddd....ddd....',
+      '..ddd....ddd....',
+      '................',
+    ],
+    palette: {
+      g: '#5f8c4b',
+      d: '#34522b',
+      w: '#ffffff',
+      N: '#a9cf82',
+      t: '#f6f0d0',
+      b: '#7a5430',
+    },
+  },
+  trollunge: {
+    rows: [
+      '...h...h...h....',
+      '..hhh.hhh.hhh...',
+      '..gggggggggggg..',
+      '.gggggggggggggg.',
+      '.gggkkggggkkggg.',
+      '.gggkeggggkeggg.',
+      '.gggkkggggkkggg.',
+      '.gggggNNNNggggg.',
+      '.gggggggggggggg.',
+      '..ggtggggggtgg..',
+      '..gggggggggggg..',
+      '...gggggggggg...',
+      '..gggggggggggg..',
+      '.ggggggggggggbb.',
+      '..ddd......ddd..',
+      '..ddd......ddd..',
+    ],
+    palette: {
+      g: '#6f9a4e',
+      d: '#3d5a2a',
+      h: '#2b2118',
+      k: '#11151a',
+      e: '#ffe066',
+      N: '#8fbc65',
+      t: '#f6f0d0',
+      b: '#6b4226',
+    },
+  },
+  nordlys: {
+    rows: [
+      '................',
+      '......aaaa......',
+      '....aaccccaa....',
+      '...acccwccca....',
+      '..acccwwwccca...',
+      '..acccwwwccca...',
+      '...acccwccca....',
+      '....aaccccaa....',
+      '......aaaa......',
+      '....a..a..a.....',
+      '...a..a....a....',
+      '..a..a......a...',
+      '..a...a......a..',
+      '...a...a........',
+      '....a...........',
+      '................',
+    ],
+    palette: {
+      a: '#8e6bff',
+      c: '#5fe0c0',
+      w: '#ffffff',
+    },
+  },
+};
+
+const SIDE_VIEW = new Set<string>(['frostvarg', 'frostbjorn']);
+const HOVERING = new Set<string>(['mekadrone', 'nordlys']);
+
+const TROLL_KING: Art = {
+  rows: [
+    '....c..cc..c....',
+    '....cCcccCcc....',
+    '...GLLGGGGGGG...',
+    '..GGWWGGGGWWGG..',
+    '..GGWKGGGGKWGG..',
+    '..gGGGGggGGGGg..',
+    '..gGtGGggGGtGg..',
+    '...gGGGGGGGGg...',
+    '.GGGffFFFFffGGG.',
+    'GGg.fFFFFFFf.gGG',
+    'GG..fFFrrFFf..bB',
+    'gg..ffffffff.bBb',
+    '...GGGGGGGG..bBb',
+    '...GGG..GGG..bBb',
+    '..gGGG..GGGg..b.',
+    '..ggg....ggg....',
+  ],
+  palette: {
+    c: '#f2c94c',
+    C: '#fff0a8',
+    G: '#6f9a4e',
+    L: '#8fbc65',
+    g: '#3d5a2a',
+    W: '#ffffff',
+    K: '#111111',
+    t: '#f6f0d0',
+    f: '#7a5430',
+    F: '#a97a48',
+    r: '#d1201b',
+    b: '#6b4226',
+    B: '#8d5a34',
+  },
+};
+
+const DRAGON_ROWS = [
+  '................',
+  '.....A....A.....',
+  '.....AB..BA.....',
+  '......BBBB......',
+  '.....BEBBEB.....',
+  '......BLLB......',
+  'W.....DBBD.....W',
+  'WW...BBBBBB...WW',
+  'WSW.BBLLLLBB.WSW',
+  'WSSWBBLLLLBBWSSW',
+  '.WSSBBLLLLBBSSW.',
+  '..WWDBBLLBBDWW..',
+  '....DBBBBBBD....',
+  '....BB.BB.BB....',
+  '...DD..BB..DD...',
+  '........BA......',
+];
+
+const dragonPalette = (body: string, wing: string, accent: string) => ({
+  B: body,
+  D: shade(body, -0.35),
+  L: shade(body, 0.25),
+  W: wing,
+  S: shade(wing, -0.25),
+  A: accent,
+  E: '#ffe066',
+});
+
+const dragonSprite = (kind: DragonKind) => {
+  const art = DRAGONS[kind];
+  return paint(
+    `dragon:${kind}`,
+    DRAGON_ROWS,
+    dragonPalette(art.body, art.wing, art.accent),
+  );
+};
+
+const VINTERDRAGEN_ROWS = [
+  '.r.r..t..t..u.u.',
+  '.RRR..TTTT..UUU.',
+  '.RER..TETE..UEU.',
+  '..R....TT....U..',
+  'W.RR...TT...UU.W',
+  'WW.RR.BBBB.UU.WW',
+  'WSW.RBBBBBBU.WSW',
+  'WSSWBBLLLLBBWSSW',
+  'WSSWBBLLLLBBWSSW',
+  '.WSSBBLLLLBBSSW.',
+  '..WWDBBLLBBDWW..',
+  '....DBBBBBBD....',
+  '....BB.BB.BB....',
+  '...DD..BB..DD...',
+  '........BB......',
+  '.........BA.....',
+];
+
+const vinterdragenSprite = () =>
+  paint('dragon:merged', VINTERDRAGEN_ROWS, {
+    ...dragonPalette(
+      DRAGONS.frost.body,
+      DRAGONS.frost.wing,
+      DRAGONS.frost.accent,
+    ),
+    R: DRAGONS.ember.wing,
+    r: DRAGONS.ember.accent,
+    T: DRAGONS.storm.wing,
+    t: DRAGONS.storm.accent,
+    U: DRAGONS.aurora.wing,
+    u: DRAGONS.aurora.accent,
+  });
+
+const BAM_ART: Record<string, Art> = {
+  frostbjorn: {
+    rows: [
+      '................',
+      '................',
+      '................',
+      '..........w..w..',
+      '.........wwwwww.',
+      '..wwwwwwwwwKwwww',
+      '.wwwwwwwrrwwwwwk',
+      'lwwwwwwwrrwwwll.',
+      'lwwwwwwwwwwwwl..',
+      'lwwwwwwwwwwwwl..',
+      '.lwwwllllwwwl...',
+      '.lww.l..lww.l...',
+      '.lww.l..lww.l...',
+      '.lll.l..lll.l...',
+      '................',
+      '................',
+    ],
+    palette: {
+      w: '#eef7ff',
+      l: '#b9d4e8',
+      K: '#111111',
+      k: '#222222',
+      r: '#d1201b',
+    },
+  },
+  pepperkakekonge: {
+    rows: [
+      '.....y.yy.y.....',
+      '.....yyyyyy.....',
+      '.....bbbbbb.....',
+      '....bbKbbKbb....',
+      '....bbbbbbbb....',
+      '....bbwwwwbb....',
+      '.....bbbbbb.....',
+      '.bbbbbbbbbbbbbb.',
+      '.bwbbbbrbbbbbwb.',
+      '..rbbbbbbbbbbr..',
+      '..rrbbbrbbbbrr..',
+      '..rrdbbbbbbdrr..',
+      '..r.bbb..bbb.r..',
+      '...bbb....bbb...',
+      '..bwb......bwb..',
+      '..bbb......bbb..',
+    ],
+    palette: {
+      y: '#f2c94c',
+      b: '#c47a3d',
+      d: '#8a4f22',
+      K: '#2a1a10',
+      w: '#fff3e0',
+      r: '#b71c1c',
+    },
+  },
+  isdrage: {
+    rows: DRAGON_ROWS,
+    palette: dragonPalette('#bfeaff', '#7ad7ff', '#2c7be5'),
+  },
+  nordlysjotnen: {
+    rows: [
+      '.....JJJJJJ.....',
+      '....JLLLLLLJ....',
+      '....JgJLLJgJ....',
+      '....JJJJJJJJ....',
+      '.....jjjjjj.....',
+      '..JJJJjjjjJJJJ..',
+      '.JLLJJJaaJJJLLJ.',
+      '.JJ.JJabbaJJ.JJ.',
+      '.JJ.JJJaaJJJ.JJ.',
+      '.jj.JJJJJJJJ.jj.',
+      '.jj.JjJJJJjJ.jj.',
+      '....JJJ..JJJ....',
+      '....JJJ..JJJ....',
+      '....JJJ..JJJ....',
+      '...jjjj..jjjj...',
+      '................',
+    ],
+    palette: {
+      J: '#5d4d78',
+      L: '#8e7aa8',
+      j: '#3b2f52',
+      g: '#9cffcb',
+      a: '#9cffcb',
+      b: '#ffffff',
+    },
+  },
+};
+
+const TOTEM: Art = {
+  rows: [
+    '................',
+    '.....SSSSSS.....',
+    '....SLLLLLLS....',
+    '....SLgLLgLS....',
+    '....SLLLLLLS....',
+    '....SDDDDDDS....',
+    '.....SLLLLS.....',
+    '.....SLggLS.....',
+    '.....SLggLS.....',
+    '.....SLLLLS.....',
+    '.....SDDDDS.....',
+    '....SLLLLLLS....',
+    '....SLLgLLLS....',
+    '....SLLLLLLS....',
+    '...SSSSSSSSSS...',
+    '................',
+  ],
+  palette: { S: '#2f3b2a', L: '#6b7560', D: '#4b4f45', g: '#9be86b' },
+};
+
+const SEAL_ROWS = [
+  '................',
+  '.......cc.......',
+  '......cCCc......',
+  '.....cCwCCc.....',
+  '....cCwCCCCc....',
+  '...cCCCCCCCCc...',
+  '...dCCCCCCCCd...',
+  '....dCCCCCCd....',
+  '.....dCCCCd.....',
+  '......dCCd......',
+  '.......dd.......',
+  '................',
+  '................',
+  '....aa....aa....',
+  '..aa........aa..',
+  '....aaaaaaaa....',
+];
+
+const sealSprite = (kind: DragonKind) => {
+  const art = DRAGONS[kind];
+  return paint(`seal:${kind}`, SEAL_ROWS, {
+    C: art.wing,
+    c: art.accent,
+    d: shade(art.wing, -0.35),
+    w: '#ffffff',
+    a: art.accent,
+  });
+};
+
+const TURRET: Art = {
+  rows: [
+    '................',
+    '.......oo.......',
+    '.......MM.......',
+    '.......MM.......',
+    '......MMMM......',
+    '....MLLLLLLM....',
+    '...MLLRRRRLLM...',
+    '...MLRRWRRRLM...',
+    '...MLLRRRRLLM...',
+    '....MLLLLLLM....',
+    '...MMMMMMMMMM...',
+    '..MDDDDDDDDDDM..',
+    '..MDDDDDDDDDDM..',
+    '...MMMMMMMMMM...',
+    '................',
+    '................',
+  ],
+  palette: {
+    o: '#ffb74d',
+    M: '#2f3943',
+    L: '#9fb3c4',
+    R: '#ff7043',
+    W: '#fff3b0',
+    D: '#4b5966',
+  },
+};
+
+const CORE: Art = {
+  rows: [
+    '................',
+    '................',
+    '.....MMMMMM.....',
+    '....MOOOOOOM....',
+    '...MOooooooOM...',
+    '..MOooyyyyooOM..',
+    '..MOoyywwyyoOM..',
+    '..MOoyywwyyoOM..',
+    '..MOooyyyyooOM..',
+    '...MOooooooOM...',
+    '....MOOOOOOM....',
+    '.....MMMMMM.....',
+    '......M..M......',
+    '.....MM..MM.....',
+    '................',
+    '................',
+  ],
+  palette: {
+    M: '#2f3943',
+    O: '#ff7043',
+    o: '#ffb74d',
+    y: '#fff176',
+    w: '#ffffff',
+  },
+};
+
+const MECHA_ROWS = setPixels(ABAKU_ROWS, [
+  [5, 3, 'r'],
+  [5, 4, 'r'],
+  [5, 5, 'r'],
+  [5, 10, 'r'],
+  [5, 11, 'r'],
+  [5, 12, 'r'],
+  [6, 3, 'r'],
+  [6, 4, 'r'],
+  [6, 5, 'r'],
+  [6, 10, 'r'],
+  [6, 11, 'r'],
+  [6, 12, 'r'],
+  [7, 3, 'r'],
+  [7, 4, 'r'],
+  [7, 5, 'r'],
+  [7, 10, 'r'],
+  [7, 11, 'r'],
+  [7, 12, 'r'],
+  [11, 6, 'r'],
+  [11, 7, 'w'],
+  [11, 8, 'w'],
+  [11, 9, 'r'],
+  [12, 6, 'r'],
+  [12, 7, 'r'],
+  [12, 8, 'r'],
+  [12, 9, 'r'],
+]);
+
+const mechaSprite = (core = '#ff4d4d') =>
+  paint(`mecha:${core}`, MECHA_ROWS, {
+    W: '#c7d5e0',
+    H: '#8d99a6',
+    R: '#5c6b7a',
+    D: '#2f3943',
+    S: '#a7b4c0',
+    K: '#11151a',
+    r: core,
+    w: '#fff3b0',
+  });
+
+const WEAPON_ROWS: Record<Cls, string[]> = {
+  damage: ['..g.........', 'hhgLLLLLLLL.', 'hhgBBBBBBBBl', '..g.........'],
+  healer: [
+    '............ooo.',
+    '...........oOwOo',
+    'sssssssssssoOOOo',
+    '...........oOOOo',
+    '............ooo.',
+  ],
+  tank: ['.o.', 'oOo', 'oOo', 'oOo', 'oro', 'oOo', 'oOo', 'oOo', '.o.'],
+};
+
+const weaponSprite = (cls: Cls, rarity: Rarity | null) => {
+  const tint = rarity ? RARITY_COLORS[rarity] : '#cfd8dc';
+  return paint(`weapon:${cls}:${rarity}`, WEAPON_ROWS[cls], {
+    h: '#5c3a1a',
+    s: '#8d5524',
+    g: '#f2c94c',
+    L: shade(tint, 0.35),
+    B: tint,
+    l: '#ffffff',
+    o: shade(tint, -0.35),
+    O: tint,
+    w: '#ffffff',
+    r: '#d1201b',
+  });
+};
+
+const SNOWBALL = ['.ww.', 'wwwl', 'wwll', '.ll.'];
+const mulberry = (seed: number) => () => {
+  seed |= 0;
+  seed = (seed + 0x6d2b79f5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+
+const random = mulberry(1224);
+const TREES = Array.from({ length: 220 }, () => ({
+  x: 420 + random() * (OVERWORLD.w - 440),
+  y: 30 + random() * (OVERWORLD.h - 60),
+  s: 0.7 + random() * 0.6,
+}));
+const SNOW_DOTS = Array.from({ length: 400 }, () => ({
+  x: random() * OVERWORLD.w,
+  y: random() * OVERWORLD.h,
+}));
+const VOID_TREES = Array.from({ length: 1000 }, () => ({
+  x: random() * OVERWORLD.w,
+  y: random() * OVERWORLD.h,
+  s: 0.7 + random() * 1.1,
+}));
+
+type View = {
+  ctx: CanvasRenderingContext2D;
+  scale: number;
+  cx: number;
+  cy: number;
+  w: number;
+  h: number;
+};
+
+const drawTree = (
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  s: number,
+) => {
+  ctx.fillStyle = '#6d4c41';
+  ctx.fillRect(x - 3 * s, y - 4 * s, 6 * s, 10 * s);
+  ctx.fillStyle = '#1f6b3a';
+  [0, 1, 2].forEach((i) => {
+    const w = (26 - i * 7) * s;
+    ctx.beginPath();
+    ctx.moveTo(x - w, y - 4 * s - i * 12 * s);
+    ctx.lineTo(x + w, y - 4 * s - i * 12 * s);
+    ctx.lineTo(x, y - 26 * s - i * 12 * s);
+    ctx.fill();
+  });
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(x - 2 * s, y - 50 * s, 4 * s, 3 * s);
+};
+
+const drawDarkPine = (
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  s: number,
+) => {
+  ctx.fillStyle = '#0e1b17';
+  ctx.fillRect(x - 3 * s, y - 2 * s, 6 * s, 9 * s);
+  [0, 1, 2].forEach((i) => {
+    const w = (23 - i * 6) * s;
+    ctx.beginPath();
+    ctx.moveTo(x - w, y - 2 * s - i * 11 * s);
+    ctx.lineTo(x + w, y - 2 * s - i * 11 * s);
+    ctx.lineTo(x, y - 24 * s - i * 11 * s);
+    ctx.fill();
+  });
+  ctx.fillStyle = 'rgba(200, 230, 230, 0.12)';
+  ctx.fillRect(x - 2 * s, y - 47 * s, 4 * s, 3 * s);
+};
+
+const drawHouse = (
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  wall: string,
+  roof: string,
+) => {
+  ctx.fillStyle = 'rgba(30, 40, 60, 0.18)';
+  ctx.fillRect(x + 8, y + 8, w, h);
+  ctx.fillStyle = wall;
+  ctx.fillRect(x, y, w, h);
+  ctx.fillStyle = roof;
+  ctx.beginPath();
+  ctx.moveTo(x - 12, y);
+  ctx.lineTo(x + w + 12, y);
+  ctx.lineTo(x + w / 2, y - h * 0.8);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#4b2e1a';
+  ctx.fillRect(x + w * 0.42, y + h * 0.5, w * 0.16, h * 0.5);
+  ctx.fillStyle = '#ffe082';
+  ctx.fillRect(x + w * 0.12, y + h * 0.22, w * 0.18, h * 0.2);
+  ctx.fillRect(x + w * 0.7, y + h * 0.22, w * 0.18, h * 0.2);
+};
+
+const drawMechaArena = (
+  ctx: CanvasRenderingContext2D,
+  game: Game,
+  now: number,
+) => {
+  ctx.fillStyle = '#1b2026';
+  ctx.fillRect(0, 0, ARENA.w, ARENA.h);
+  ctx.strokeStyle = 'rgba(120, 145, 170, 0.18)';
+  ctx.lineWidth = 2;
+  for (let x = 0; x <= ARENA.w; x += 80) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, ARENA.h);
+    ctx.stroke();
+  }
+  for (let y = 0; y <= ARENA.h; y += 80) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(ARENA.w, y);
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#252c34';
+  ctx.beginPath();
+  ctx.arc(ARENA.x, ARENA.y, ARENA.r + 18, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#ffb74d';
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.arc(ARENA.x, ARENA.y, ARENA.r, 0, Math.PI * 2);
+  ctx.stroke();
+
+  MECHA_HAZARDS.forEach((hazard, i) => {
+    const pulse = 0.55 + 0.45 * Math.sin(now * 4 + i);
+    const glow = ctx.createRadialGradient(
+      hazard.x,
+      hazard.y,
+      0,
+      hazard.x,
+      hazard.y,
+      hazard.r + 24,
+    );
+    glow.addColorStop(0, `rgba(255, 112, 67, ${0.25 + pulse * 0.25})`);
+    glow.addColorStop(1, 'rgba(255, 112, 67, 0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(hazard.x, hazard.y, hazard.r + 24, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#3d2b22';
+    ctx.beginPath();
+    ctx.arc(hazard.x, hazard.y, hazard.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#ff7043';
+    ctx.lineWidth = 4;
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255, 183, 77, 0.7)';
+    ctx.lineWidth = 3;
+    for (let k = -2; k <= 2; k++) {
+      ctx.beginPath();
+      ctx.moveTo(hazard.x - hazard.r + 10, hazard.y + k * 14);
+      ctx.lineTo(hazard.x + hazard.r - 10, hazard.y + k * 14);
+      ctx.stroke();
+    }
+  });
+
+  game.raid?.toxicZones.forEach((zone) => {
+    const glow = ctx.createRadialGradient(
+      zone.x,
+      zone.y,
+      0,
+      zone.x,
+      zone.y,
+      zone.r,
+    );
+    glow.addColorStop(0, 'rgba(120, 255, 110, 0.38)');
+    glow.addColorStop(0.7, 'rgba(80, 200, 70, 0.22)');
+    glow.addColorStop(1, 'rgba(80, 200, 70, 0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(zone.x, zone.y, zone.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(120, 255, 110, 0.45)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  });
+
+  MECHA_OBSTACLES.forEach((obstacle) => {
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+    ctx.beginPath();
+    ctx.ellipse(
+      obstacle.x + 8,
+      obstacle.y + 10,
+      obstacle.r,
+      obstacle.r * 0.7,
+      0,
+      0,
+      Math.PI * 2,
+    );
+    ctx.fill();
+    ctx.fillStyle = '#3d4651';
+    ctx.beginPath();
+    ctx.arc(obstacle.x, obstacle.y, obstacle.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#56616d';
+    ctx.beginPath();
+    ctx.arc(obstacle.x, obstacle.y, obstacle.r * 0.7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 183, 77, 0.7)';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.arc(obstacle.x, obstacle.y, obstacle.r * 0.72, 0, Math.PI * 2);
+    ctx.stroke();
+  });
+};
+
+const DRAGON_ORDER: DragonKind[] = ['frost', 'ember', 'storm', 'aurora'];
+
+const drawDragonArena = (
+  ctx: CanvasRenderingContext2D,
+  game: Game,
+  now: number,
+) => {
+  ctx.fillStyle = '#08101d';
+  ctx.fillRect(0, 0, ARENA.w, ARENA.h);
+  ctx.fillStyle = '#10283b';
+  ctx.beginPath();
+  ctx.arc(ARENA.x, ARENA.y, ARENA.r + 24, 0, Math.PI * 2);
+  ctx.fill();
+  DRAGON_ORDER.forEach((kind, i) => {
+    const spot = {
+      x: ARENA.x + (i % 2 === 0 ? -300 : 300),
+      y: ARENA.y + (i < 2 ? -220 : 220),
+    };
+    ctx.globalAlpha = 0.16;
+    ctx.fillStyle = DRAGONS[kind].wing;
+    ctx.beginPath();
+    ctx.arc(spot.x, spot.y, 300, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  });
+  ctx.fillStyle = '#1c3a50';
+  ctx.beginPath();
+  ctx.arc(ARENA.x, ARENA.y, ARENA.r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(190, 235, 255, 0.6)';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  // Aurora ribbons
+  ctx.save();
+  ctx.globalAlpha = 0.18;
+  for (let band = 0; band < 4; band++) {
+    ctx.strokeStyle = ['#7fd8ff', '#8e6bff', '#5fe0c0', '#ff8fe0'][band];
+    ctx.lineWidth = 26 - band * 4;
+    ctx.beginPath();
+    for (let x = 0; x <= ARENA.w; x += 20) {
+      const y =
+        ARENA.y -
+        300 +
+        band * 60 +
+        Math.sin(x * 0.006 + now * 0.25 + band) * 46;
+      if (x === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // Ice crystals around the rim
+  for (let i = 0; i < 14; i++) {
+    const angle = (i / 14) * Math.PI * 2 + 0.15;
+    const radius = ARENA.r - 40 - (i % 3) * 24;
+    const x = ARENA.x + Math.cos(angle) * radius;
+    const y = ARENA.y + Math.sin(angle) * radius;
+    ctx.fillStyle = i % 2 ? '#8fd4ff' : '#e8f8ff';
+    ctx.beginPath();
+    ctx.moveTo(x, y - 38);
+    ctx.lineTo(x + 12, y);
+    ctx.lineTo(x, y + 18);
+    ctx.lineTo(x - 12, y);
+    ctx.closePath();
+    ctx.fill();
+    ctx.globalAlpha = 0.18;
+    ctx.fillStyle = '#7fd8ff';
+    ctx.beginPath();
+    ctx.arc(x, y, 34, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+
+  // Snow
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
+  for (let i = 0; i < 60; i++) {
+    const x = (i * 197 + now * 18 * (1 + (i % 3))) % ARENA.w;
+    const y = (i * 83 + now * 24) % ARENA.h;
+    ctx.fillRect(x, y, 2, 2);
+  }
+
+  // World Tree glow
+  const treeGlow = ctx.createRadialGradient(
+    ARENA.x,
+    ARENA.y,
+    10,
+    ARENA.x,
+    ARENA.y,
+    260,
+  );
+  treeGlow.addColorStop(0, 'rgba(255, 240, 150, 0.16)');
+  treeGlow.addColorStop(1, 'rgba(255, 240, 150, 0)');
+  ctx.fillStyle = treeGlow;
+  ctx.beginPath();
+  ctx.arc(ARENA.x, ARENA.y, 260, 0, Math.PI * 2);
+  ctx.fill();
+
+  drawTree(ctx, ARENA.x, ARENA.y + 55, 5.4);
+
+  const f = game.raid?.fimbul;
+  f?.covers.forEach((cover) => {
+    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    ctx.beginPath();
+    ctx.ellipse(cover.x + 8, cover.y + 14, 46, 16, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#4a3423';
+    ctx.fillRect(cover.x - 18, cover.y - 42, 36, 60);
+    ctx.fillStyle = '#6b4a2b';
+    ctx.fillRect(cover.x - 12, cover.y - 36, 24, 50);
+    ctx.strokeStyle = '#3d2a1a';
+    ctx.lineWidth = 5;
+    [-1, 1].forEach((side) => {
+      ctx.beginPath();
+      ctx.moveTo(cover.x + side * 8, cover.y - 10);
+      ctx.quadraticCurveTo(
+        cover.x + side * 42,
+        cover.y + 4,
+        cover.x + side * 58,
+        cover.y + 24,
+      );
+      ctx.stroke();
+    });
+    ctx.fillStyle = '#e8f8ff';
+    ctx.beginPath();
+    ctx.ellipse(cover.x, cover.y - 42, 24, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(127, 216, 255, 0.55)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(cover.x, cover.y - 10, 30 + Math.sin(now * 2) * 3, 0, Math.PI * 2);
+    ctx.stroke();
+  });
+};
+
+const drawFimbulMechanics = (
+  ctx: CanvasRenderingContext2D,
+  game: Game,
+  now: number,
+) => {
+  const f = game.raid?.fimbul;
+  if (!f) return;
+  const players = game.raidPlayers;
+  f.tethers.forEach(({ a, b }) => {
+    const pa = players.find((p) => p.id === a);
+    const pb = players.find((p) => p.id === b);
+    if (!pa || !pb) return;
+    const far = Math.hypot(pa.x - pb.x, pa.y - pb.y) > 280;
+    ctx.strokeStyle = far
+      ? 'rgba(255, 70, 70, 0.9)'
+      : 'rgba(127, 216, 255, 0.9)';
+    ctx.lineWidth = far ? 5 : 3;
+    ctx.setLineDash([10, 6]);
+    ctx.beginPath();
+    ctx.moveTo(pa.x, pa.y - 20);
+    ctx.lineTo(pb.x, pb.y - 20);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  });
+  if (f.ember) {
+    const glow = ctx.createRadialGradient(
+      f.ember.x,
+      f.ember.y,
+      0,
+      f.ember.x,
+      f.ember.y,
+      46,
+    );
+    glow.addColorStop(0, 'rgba(255, 240, 170, 0.95)');
+    glow.addColorStop(0.5, 'rgba(255, 140, 40, 0.7)');
+    glow.addColorStop(1, 'rgba(255, 80, 20, 0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(f.ember.x, f.ember.y, 46, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffcc80';
+    ctx.beginPath();
+    ctx.moveTo(f.ember.x, f.ember.y - 18);
+    ctx.lineTo(f.ember.x + 12, f.ember.y + 12);
+    ctx.lineTo(f.ember.x - 12, f.ember.y + 12);
+    ctx.closePath();
+    ctx.fill();
+  }
+  f.runes.forEach((rune, i) => {
+    ctx.strokeStyle =
+      DRAGON_ORDER[i % DRAGON_ORDER.length] === 'frost'
+        ? '#8fd4ff'
+        : DRAGONS[DRAGON_ORDER[i % DRAGON_ORDER.length]].accent;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(rune.x, rune.y, 46 + Math.sin(now * 4 + i) * 3, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.globalAlpha = 0.18;
+    ctx.fillStyle = ctx.strokeStyle;
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  });
+  if (f.ice) {
+    ctx.fillStyle = 'rgba(127, 216, 255, 0.22)';
+    ctx.strokeStyle = 'rgba(200, 245, 255, 0.9)';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(f.ice.x, f.ice.y, 78, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+  if (f.breathUntil > now) {
+    ctx.strokeStyle = 'rgba(180, 240, 255, 0.8)';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.arc(ARENA.x, ARENA.y, 420 + Math.sin(now * 8) * 8, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+};
+
+const drawTrollArena = (
+  ctx: CanvasRenderingContext2D,
+  game: Game,
+  now: number,
+) => {
+  ctx.fillStyle = '#070b08';
+  ctx.fillRect(0, 0, ARENA.w, ARENA.h);
+
+  const floor = ctx.createRadialGradient(
+    ARENA.x,
+    ARENA.y,
+    60,
+    ARENA.x,
+    ARENA.y,
+    ARENA.r + 30,
+  );
+  floor.addColorStop(0, '#3b5130');
+  floor.addColorStop(0.55, '#263a22');
+  floor.addColorStop(1, '#101a12');
+  ctx.fillStyle = floor;
+  ctx.beginPath();
+  ctx.arc(ARENA.x, ARENA.y, ARENA.r + 28, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#1a2618';
+  for (let i = 0; i < 18; i++) {
+    const a = (i / 18) * Math.PI * 2;
+    const r = ARENA.r + 10 + (i % 4) * 14;
+    const x = ARENA.x + Math.cos(a) * r;
+    const y = ARENA.y + Math.sin(a) * r;
+    const size = 34 + (i % 5) * 10;
+    ctx.beginPath();
+    ctx.moveTo(x - size, y + size * 0.7);
+    ctx.lineTo(x, y - size);
+    ctx.lineTo(x + size, y + size * 0.7);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Stalactites and cave teeth around the rim
+  ctx.fillStyle = '#11180f';
+  for (let i = 0; i < 14; i++) {
+    const a = (i / 14) * Math.PI * 2 + 0.2;
+    const r = ARENA.r - 18;
+    const x = ARENA.x + Math.cos(a) * r;
+    const y = ARENA.y + Math.sin(a) * r;
+    ctx.beginPath();
+    ctx.moveTo(x - 22, y - 8);
+    ctx.lineTo(x, y + 54 + (i % 3) * 16);
+    ctx.lineTo(x + 22, y - 8);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Moss patches
+  ctx.fillStyle = 'rgba(100, 160, 70, 0.18)';
+  [
+    [-320, -190, 110],
+    [300, 120, 140],
+    [-180, 260, 90],
+    [210, -260, 80],
+  ].forEach(([dx, dy, r]) => {
+    ctx.beginPath();
+    ctx.ellipse(ARENA.x + dx, ARENA.y + dy, r, r * 0.55, 0, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  // Central rune circle
+  ctx.strokeStyle = 'rgba(150, 220, 100, 0.5)';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.arc(ARENA.x, ARENA.y, 150, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(150, 220, 100, 0.28)';
+  ctx.lineWidth = 2;
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    const x = ARENA.x + Math.cos(a) * 150;
+    const y = ARENA.y + Math.sin(a) * 150;
+    ctx.beginPath();
+    ctx.moveTo(x - 8, y);
+    ctx.lineTo(x + 8, y);
+    ctx.moveTo(x, y - 8);
+    ctx.lineTo(x, y + 8);
+    ctx.stroke();
+  }
+
+  // Torches
+  [0, Math.PI / 2, Math.PI, (Math.PI * 3) / 2].forEach((a, i) => {
+    const x = ARENA.x + Math.cos(a) * 420;
+    const y = ARENA.y + Math.sin(a) * 420;
+    ctx.fillStyle = '#3a2a1a';
+    ctx.fillRect(x - 5, y - 26, 10, 30);
+    ctx.fillStyle = '#ffb74d';
+    ctx.beginPath();
+    ctx.moveTo(x, y - 44 - Math.sin(now * 6 + i) * 4);
+    ctx.lineTo(x + 11, y - 24);
+    ctx.lineTo(x - 11, y - 24);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255, 170, 60, 0.16)';
+    ctx.beginPath();
+    ctx.arc(x, y - 28, 58, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  // Mushrooms
+  const mushrooms = [
+    [-260, -40],
+    [250, 210],
+    [-190, 210],
+    [320, -150],
+    [40, -330],
+  ];
+  mushrooms.forEach(([dx, dy], i) => {
+    const x = ARENA.x + dx;
+    const y = ARENA.y + dy;
+    ctx.fillStyle = '#d7ecc0';
+    ctx.fillRect(x - 3, y - 8, 6, 12);
+    ctx.fillStyle = i % 2 ? '#8bc34a' : '#7fe0c0';
+    ctx.beginPath();
+    ctx.arc(x, y - 12, 12 + (i % 2) * 4, 0, Math.PI, true);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(140, 230, 150, 0.12)';
+    ctx.beginPath();
+    ctx.arc(x, y - 10, 30, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  // Bones and treasure
+  ctx.strokeStyle = '#c9c2a4';
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(ARENA.x - 390, ARENA.y + 140);
+  ctx.lineTo(ARENA.x - 330, ARENA.y + 100);
+  ctx.moveTo(ARENA.x - 380, ARENA.y + 100);
+  ctx.lineTo(ARENA.x - 340, ARENA.y + 145);
+  ctx.stroke();
+  ctx.fillStyle = '#d8c27a';
+  for (let i = 0; i < 16; i++) {
+    ctx.fillRect(
+      ARENA.x + 330 + ((i * 17) % 50),
+      ARENA.y + 230 + ((i * 13) % 26),
+      8,
+      4,
+    );
+  }
+  ctx.fillStyle = '#2f3b2a';
+  ctx.beginPath();
+  ctx.arc(ARENA.x + 350, ARENA.y + 250, 28, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Mist
+  ctx.fillStyle = 'rgba(150, 200, 140, 0.035)';
+  for (let i = 0; i < 5; i++) {
+    const y = ARENA.y - 300 + i * 150 + Math.sin(now * 0.6 + i) * 20;
+    ctx.beginPath();
+    ctx.ellipse(ARENA.x, y, 380, 36, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  if (game.raid?.boss.enraged) {
+    ctx.fillStyle = 'rgba(255, 40, 30, 0.08)';
+    ctx.beginPath();
+    ctx.arc(ARENA.x, ARENA.y, ARENA.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+};
+
+const pointSegmentDist = (
+  px: number,
+  py: number,
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+) => {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const length = dx * dx + dy * dy;
+  if (length === 0) return Math.hypot(px - x1, py - y1);
+  const t = Math.max(
+    0,
+    Math.min(1, ((px - x1) * dx + (py - y1) * dy) / length),
+  );
+  return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+};
+
+const drawTrollMechanics = (
+  ctx: CanvasRenderingContext2D,
+  game: Game,
+  now: number,
+) => {
+  const troll = game.raid?.troll;
+  const boss = game.raid?.boss;
+  if (!troll || !boss) return;
+  if (troll.conduit) {
+    const conduit = troll.conduit;
+    const pulse = 0.55 + Math.sin(now * 10) * 0.25;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(127, 224, 255, 0.85)';
+    ctx.lineWidth = 9;
+    ctx.setLineDash([18, 10]);
+    ctx.shadowColor = '#7fe0ff';
+    ctx.shadowBlur = 6;
+    ctx.beginPath();
+    ctx.moveTo(conduit.x1, conduit.y1);
+    ctx.lineTo(conduit.x2, conduit.y2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.globalAlpha = pulse;
+    ctx.fillStyle = '#4b4f45';
+    ctx.beginPath();
+    ctx.arc(conduit.x1, conduit.y1, 34, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffd54f';
+    ctx.beginPath();
+    ctx.arc(conduit.x2, conduit.y2, 24, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    game.raidPlayers.forEach((player) => {
+      if (
+        !player.dead &&
+        pointSegmentDist(
+          player.x,
+          player.y,
+          conduit.x1,
+          conduit.y1,
+          conduit.x2,
+          conduit.y2,
+        ) < 80
+      ) {
+        ctx.strokeStyle = '#7fe0ff';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(player.x, player.y - 10, 30, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    });
+  }
+  if (troll.steal) {
+    const victim = game.raidPlayers.find(
+      (player) => player.id === troll.steal!.target,
+    );
+    if (victim) {
+      const pulse = 0.55 + Math.sin(now * 12) * 0.25;
+      ctx.save();
+      ctx.globalAlpha = pulse;
+      ctx.strokeStyle = '#c792ea';
+      ctx.lineWidth = 8;
+      ctx.shadowColor = '#c792ea';
+      ctx.shadowBlur = 6;
+      ctx.beginPath();
+      ctx.moveTo(boss.x, boss.y - 20);
+      ctx.lineTo(victim.x, victim.y - 20);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+  if (troll.stolenUntil > now) {
+    ctx.save();
+    ctx.globalAlpha = 0.24 + Math.sin(now * 5) * 0.08;
+    ctx.fillStyle = '#c792ea';
+    ctx.beginPath();
+    ctx.arc(boss.x, boss.y, 120, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+};
+
+const drawTerrain = (
+  ctx: CanvasRenderingContext2D,
+  game: Game,
+  now: number,
+) => {
+  game.raid?.terrain.forEach((zone) => {
+    const fade = Math.max(0, Math.min(1, (zone.until - now) / 3));
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, fade + 0.25);
+    if (zone.kind === 'steam') {
+      const glow = ctx.createRadialGradient(
+        zone.x,
+        zone.y,
+        0,
+        zone.x,
+        zone.y,
+        zone.r,
+      );
+      glow.addColorStop(0, 'rgba(255,255,255,0.45)');
+      glow.addColorStop(0.7, 'rgba(180,200,210,0.25)');
+      glow.addColorStop(1, 'rgba(180,200,210,0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(zone.x, zone.y, zone.r, 0, Math.PI * 2);
+      ctx.fill();
+      for (let i = 0; i < 3; i++) {
+        const a = now * 0.4 + i * 2.1;
+        ctx.fillStyle = 'rgba(240,250,255,0.18)';
+        ctx.beginPath();
+        ctx.arc(
+          zone.x + Math.cos(a) * zone.r * 0.35,
+          zone.y + Math.sin(a) * zone.r * 0.25 - i * 10,
+          zone.r * 0.42,
+          0,
+          Math.PI * 2,
+        );
+        ctx.fill();
+      }
+    } else {
+      ctx.fillStyle = '#5d5a50';
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2 + zone.x;
+        ctx.beginPath();
+        ctx.ellipse(
+          zone.x + Math.cos(a) * zone.r * 0.35,
+          zone.y + Math.sin(a) * zone.r * 0.25,
+          zone.r * 0.4,
+          zone.r * 0.24,
+          a,
+          0,
+          Math.PI * 2,
+        );
+        ctx.fill();
+      }
+      ctx.fillStyle = '#7d7462';
+      ctx.beginPath();
+      ctx.arc(zone.x, zone.y - 6, zone.r * 0.34, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  });
+};
+
+const drawGround = (
+  ctx: CanvasRenderingContext2D,
+  game: Game,
+  now: number,
+  view: View,
+) => {
+  if (game.raid) {
+    if (game.raid.kind === 'mecha') {
+      drawMechaArena(ctx, game, now);
+      return;
+    }
+    if (isDragonRaid(game.raid.kind)) {
+      drawDragonArena(ctx, game, now);
+      return;
+    }
+    if (game.raid.kind === 'troll') {
+      drawTrollArena(ctx, game, now);
+      return;
+    }
+    ctx.fillStyle = '#0d1426';
+    ctx.fillRect(0, 0, ARENA.w, ARENA.h);
+    const arenaR = game.raid.arenaR;
+    ctx.fillStyle = '#123a5c';
+    ctx.beginPath();
+    ctx.arc(ARENA.x, ARENA.y, ARENA.r + 14, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(207, 231, 245, 0.35)';
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2 + now * 0.05;
+      const r = arenaR + 30 + ((i * 37) % 120);
+      if (r < ARENA.r)
+        ctx.fillRect(
+          ARENA.x + Math.cos(a) * r,
+          ARENA.y + Math.sin(a) * r,
+          18,
+          8,
+        );
+    }
+    ctx.fillStyle = '#9fc7e0';
+    ctx.beginPath();
+    ctx.arc(ARENA.x, ARENA.y, arenaR + 8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#cfe7f5';
+    ctx.beginPath();
+    ctx.arc(ARENA.x, ARENA.y, arenaR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+    ctx.lineWidth = 2;
+    [120, 260, 400]
+      .filter((r) => r < arenaR)
+      .forEach((r) => {
+        ctx.beginPath();
+        ctx.arc(ARENA.x, ARENA.y, r, 0, Math.PI * 2);
+        ctx.stroke();
+      });
+    return;
+  }
+  ctx.fillStyle = '#08111d';
+  ctx.fillRect(0, 0, OVERWORLD.w, OVERWORLD.h);
+  const viewLeft = view.cx - view.w / 2 - 160;
+  const viewRight = view.cx + view.w / 2 + 160;
+  const viewTop = view.cy - view.h / 2 - 160;
+  const viewBottom = view.cy + view.h / 2 + 160;
+  const inView = (x: number, y: number) =>
+    x >= viewLeft && x <= viewRight && y >= viewTop && y <= viewBottom;
+  VOID_TREES.forEach((tree) => {
+    if (inView(tree.x, tree.y) && !isWalkable(tree.x, tree.y)) {
+      drawDarkPine(ctx, tree.x, tree.y, tree.s);
+    }
+  });
+  REGIONS.forEach((region) => {
+    const visible =
+      region.x + region.w >= viewLeft &&
+      region.x <= viewRight &&
+      region.y + region.h >= viewTop &&
+      region.y <= viewBottom;
+    if (!visible) return;
+    for (let x = region.x - 10; x < region.x + region.w + 10; x += 54) {
+      if (x < viewLeft - 40 || x > viewRight + 40) continue;
+      drawDarkPine(ctx, x, region.y - 8, 0.9);
+      drawDarkPine(ctx, x, region.y + region.h + 12, 0.9);
+    }
+  });
+
+  REGIONS.filter((region) => !region.safe).forEach((region) => {
+    const visible =
+      region.x + region.w >= viewLeft &&
+      region.x <= viewRight &&
+      region.y + region.h >= viewTop &&
+      region.y <= viewBottom;
+    if (!visible) return;
+    const cx = region.x + region.w / 2;
+    if (!game.hasSeen(region.id)) {
+      ctx.fillStyle = '#09111d';
+      ctx.fillRect(region.x, region.y, region.w, region.h);
+      ctx.fillStyle = 'rgba(100, 130, 160, 0.08)';
+      for (let i = 0; i < 7; i++) {
+        ctx.beginPath();
+        ctx.ellipse(
+          region.x + 90 + ((i * 173) % (region.w - 180)),
+          region.y + 90 + ((i * 211) % (region.h - 180)),
+          90,
+          34,
+          i * 0.7,
+          0,
+          Math.PI * 2,
+        );
+        ctx.fill();
+      }
+      label(
+        '?',
+        cx,
+        region.y + region.h / 2 + 12,
+        'rgba(205, 225, 245, 0.35)',
+        44,
+      );
+      return;
+    }
+    ctx.fillStyle = region.ground;
+    ctx.fillRect(region.x, region.y, region.w, region.h);
+    ctx.strokeStyle = region.accent;
+    ctx.lineWidth = 8;
+    ctx.strokeRect(region.x + 8, region.y + 8, region.w - 16, region.h - 16);
+
+    if (region.decor === 'trees' || region.decor === 'shadow') {
+      TREES.forEach((tree) => {
+        if (
+          inView(tree.x, tree.y) &&
+          tree.x >= region.x &&
+          tree.x < region.x + region.w &&
+          tree.y >= region.y &&
+          tree.y < region.y + region.h
+        ) {
+          drawTree(
+            ctx,
+            tree.x,
+            tree.y,
+            region.decor === 'shadow' ? 1.2 : tree.s,
+          );
+        }
+      });
+    } else if (region.decor === 'ice') {
+      ctx.fillStyle = 'rgba(180, 220, 245, 0.8)';
+      for (let i = 0; i < 18; i++) {
+        const x = region.x + 120 + ((i * 317) % (region.w - 240));
+        const y = region.y + 120 + ((i * 211) % (region.h - 240));
+        ctx.beginPath();
+        ctx.moveTo(x, y - 26);
+        ctx.lineTo(x + 10, y);
+        ctx.lineTo(x - 10, y);
+        ctx.closePath();
+        ctx.fill();
+      }
+    } else if (region.decor === 'workshop') {
+      ctx.strokeStyle = 'rgba(90, 105, 120, 0.5)';
+      ctx.lineWidth = 4;
+      for (let i = 0; i < 10; i++) {
+        const x = region.x + 150 + ((i * 271) % (region.w - 300));
+        const y = region.y + 150 + ((i * 193) % (region.h - 300));
+        ctx.beginPath();
+        ctx.arc(x, y, 18, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    } else if (region.decor === 'candy') {
+      for (let i = 0; i < 20; i++) {
+        const x = region.x + 100 + ((i * 283) % (region.w - 200));
+        const y = region.y + 100 + ((i * 191) % (region.h - 200));
+        ctx.fillStyle = i % 2 ? '#d96a6a' : '#f2c94c';
+        ctx.beginPath();
+        ctx.arc(x, y, 7, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (region.decor === 'forest') {
+      for (let i = 0; i < 30; i++) {
+        const x = region.x + 70 + ((i * 227) % (region.w - 140));
+        const y = region.y + 70 + ((i * 173) % (region.h - 140));
+        if (!inView(x, y)) continue;
+        drawDarkPine(ctx, x, y + 18, 0.65 + (i % 3) * 0.12);
+      }
+    } else if (region.decor === 'mountain') {
+      for (let i = 0; i < 10; i++) {
+        const x = region.x + 100 + ((i * 317) % (region.w - 200));
+        const y = region.y + region.h - 40 - (i % 2) * 120;
+        if (!inView(x, y)) continue;
+        ctx.fillStyle = i % 2 ? '#8796a3' : '#6e7d8d';
+        ctx.beginPath();
+        ctx.moveTo(x - 120, y + 80);
+        ctx.lineTo(x, y - 90);
+        ctx.lineTo(x + 120, y + 80);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#eef6ff';
+        ctx.beginPath();
+        ctx.moveTo(x - 42, y - 30);
+        ctx.lineTo(x, y - 90);
+        ctx.lineTo(x + 42, y - 30);
+        ctx.closePath();
+        ctx.fill();
+      }
+    } else if (region.decor === 'cave') {
+      ctx.fillStyle = '#4b4f5e';
+      for (let i = 0; i < 16; i++) {
+        const x = region.x + 80 + ((i * 263) % (region.w - 160));
+        const top = i % 2 === 0;
+        const y = top ? region.y + 40 : region.y + region.h - 40;
+        if (!inView(x, y)) continue;
+        ctx.beginPath();
+        ctx.moveTo(x - 24, y);
+        ctx.lineTo(x, top ? y + 100 : y - 100);
+        ctx.lineTo(x + 24, y);
+        ctx.closePath();
+        ctx.fill();
+      }
+    } else if (region.decor === 'aurora') {
+      ctx.save();
+      ctx.globalAlpha = 0.16;
+      for (let band = 0; band < 3; band++) {
+        ctx.strokeStyle = ['#7fd8ff', '#8e6bff', '#5fe0c0'][band];
+        ctx.lineWidth = 18;
+        ctx.beginPath();
+        for (let x = region.x + 20; x <= region.x + region.w - 20; x += 40) {
+          const y =
+            region.y + 90 + band * 42 + Math.sin(x * 0.01 + now * 0.4) * 24;
+          if (x === region.x + 20) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
+      ctx.fillStyle = 'rgba(232, 248, 255, 0.8)';
+      for (let i = 0; i < 14; i++) {
+        const x = region.x + 100 + ((i * 307) % (region.w - 200));
+        const y = region.y + 100 + ((i * 211) % (region.h - 200));
+        if (!inView(x, y)) continue;
+        ctx.beginPath();
+        ctx.moveTo(x, y - 18);
+        ctx.lineTo(x + 8, y);
+        ctx.lineTo(x, y + 12);
+        ctx.lineTo(x - 8, y);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+    if (region.levels) {
+      label(
+        `${region.name} · Nv ${region.levels[0]}-${region.levels[1]}`,
+        cx,
+        region.y + 52,
+        'rgba(255, 255, 255, 0.45)',
+        18,
+      );
+    }
+  });
+
+  SNOW_DOTS.forEach((d) => {
+    if (
+      inView(d.x, d.y) &&
+      isWalkable(d.x, d.y) &&
+      !isTown(d.x, d.y) &&
+      game.hasSeen(regionAt(d.x, d.y).id)
+    ) {
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(d.x, d.y, 4, 2);
+    }
+  });
+
+  ctx.fillStyle = '#c9c2b8';
+  ctx.fillRect(TOWN.x, TOWN.y, TOWN.w, TOWN.h);
+  ctx.strokeStyle = '#b8b0a4';
+  ctx.lineWidth = 2;
+  for (let x = TOWN.x; x <= TOWN.x + TOWN.w; x += 60) {
+    ctx.beginPath();
+    ctx.moveTo(x, TOWN.y);
+    ctx.lineTo(x, TOWN.y + TOWN.h);
+    ctx.stroke();
+  }
+  for (let y = TOWN.y; y <= TOWN.y + TOWN.h; y += 60) {
+    ctx.beginPath();
+    ctx.moveTo(TOWN.x, y);
+    ctx.lineTo(TOWN.x + TOWN.w, y);
+    ctx.stroke();
+  }
+
+  const tx = TOWN.x + TOWN.w / 2;
+  const ty = TOWN.y + TOWN.h / 2;
+
+  drawHouse(ctx, tx - 280, ty + 80, 160, 100, '#8d6e63', '#b71c1c');
+  drawHouse(ctx, tx + 120, ty + 80, 160, 100, '#6d4c41', '#1e6fd9');
+  drawHouse(ctx, tx - 270, ty - 220, 150, 100, '#795548', '#3c9a3c');
+  drawHouse(ctx, tx + 130, ty - 210, 150, 100, '#5d4037', '#c62828');
+
+  drawTree(ctx, tx, ty - 120, 3.4);
+  const lights = ['#ff4d6d', '#f2c94c', '#4fa3ff', '#7bc96f'];
+  for (let i = 0; i < 24; i++) {
+    const blink = Math.floor(now * 2 + i) % 4;
+    ctx.fillStyle = lights[(i + blink) % 4];
+    ctx.fillRect(tx - 55 + ((i * 29) % 110), ty - 160 - ((i * 19) % 110), 5, 5);
+  }
+
+  ctx.fillStyle = '#7a4f2e';
+  ctx.fillRect(tx - 55, ty + 200, 110, 64);
+  ctx.fillStyle = '#d1201b';
+  ctx.fillRect(tx - 65, ty + 180, 130, 22);
+  label('AUKSJON', tx, ty + 196, '#ffffff', 12);
+
+  VILLAGERS.forEach((villager) => {
+    const ang = Math.atan2(game.y - villager.y, game.x - villager.x);
+    const { top } = drawPose(
+      ctx,
+      {
+        id: `villager:${villager.id}`,
+        x: villager.x,
+        y: villager.y,
+        hp: 1,
+        ang,
+        sprite: abakuSprite(villager.color, 'scarf', {}, ang),
+        size: 16 * PX,
+      },
+      now,
+    );
+    label(villager.name, villager.x, top - 6, '#ffe066', 11);
+  });
+
+  label('JULEBYEN', tx, ty + 300, '#ffffff', 22);
+};
+
+type Ui = (ctx: CanvasRenderingContext2D) => void;
+let ui: Ui[] = [];
+const later = (fn: Ui) => ui.push(fn);
+
+const text = (
+  ctx: CanvasRenderingContext2D,
+  value: string,
+  x: number,
+  y: number,
+  color: string,
+  size = 12,
+) => {
+  ctx.font = `bold ${size}px sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.8)';
+  ctx.strokeText(value, x, y);
+  ctx.fillStyle = color;
+  ctx.fillText(value, x, y);
+};
+
+const label = (
+  value: string,
+  x: number,
+  y: number,
+  color = '#ffffff',
+  size = 12,
+) => later((ctx) => text(ctx, value, x, y, color, size));
+
+const nameplate = (
+  name: string,
+  x: number,
+  top: number,
+  frac: number | null,
+  width: number,
+  barColor: string,
+  nameColor = '#ffffff',
+  size = 11,
+) =>
+  later((ctx) => {
+    text(ctx, name, x, top - 7, nameColor, size);
+    if (frac === null) return;
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.65)';
+    ctx.fillRect(x - width / 2 - 1, top - 3, width + 2, 6);
+    ctx.fillStyle = barColor;
+    ctx.fillRect(x - width / 2, top - 2, width * Math.max(0, frac), 4);
+  });
+
+const levelColor = (level: number, own: number) => {
+  const diff = level - own;
+  if (diff >= 5) return '#ff5252';
+  if (diff >= 3) return '#ff9f43';
+  if (diff >= -2) return '#ffe066';
+  if (diff >= -6) return '#7bed9f';
+  return '#b0bec5';
+};
+
+const disc = (
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  rx: number,
+  ry = rx,
+) => {
+  ctx.beginPath();
+  ctx.ellipse(x, y, Math.max(0, rx), Math.max(0, ry), 0, 0, Math.PI * 2);
+};
+
+const glow = (
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  r: number,
+  color: string,
+  alpha: number,
+) => {
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+  const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+  g.addColorStop(0, color);
+  g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = g;
+  disc(ctx, x, y, r);
+  ctx.fill();
+  ctx.restore();
+};
+
+const square = (
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  size: number,
+  color: string,
+) => {
+  ctx.fillStyle = color;
+  ctx.fillRect(snap(x) - size / 2, snap(y) - size / 2, size, size);
+};
+
+const burst = (
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  age: number,
+  count: number,
+  reach: number,
+  colors: string[],
+  seed = 0,
+  gravity = 0,
+) => {
+  if (age < 0 || age > 1) return;
+  ctx.save();
+  ctx.globalAlpha = 1 - age;
+  for (let i = 0; i < count; i++) {
+    const a = (i / count) * Math.PI * 2 + seed + ((i * 7) % 3) * 0.3;
+    const d =
+      reach * (0.5 + ((i * 13 + seed * 10) % 5) / 8) * (1 - (1 - age) ** 2);
+    square(
+      ctx,
+      x + Math.cos(a) * d,
+      y + Math.sin(a) * d * 0.8 + gravity * age * age,
+      PX * (i % 3 === 0 ? 2 : 1),
+      colors[i % colors.length],
+    );
+  }
+  ctx.restore();
+};
+
+type Anim = {
+  x: number;
+  y: number;
+  hp: number;
+  moving: number;
+  bornAt: number;
+  hitAt: number;
+  charging: boolean;
+  releaseAt: number;
+  atk?: number;
+  atkAt: number;
+  atkSk?: string;
+  lvl?: number;
+  levelAt: number;
+  trail: { x: number; y: number }[];
+  seen: number;
+};
+
+const anims = new Map<string, Anim>();
+
+const track = (
+  id: string,
+  x: number,
+  y: number,
+  hp: number,
+  now: number,
+  charging = false,
+) => {
+  let a = anims.get(id);
+  if (!a || now - a.seen > 1) {
+    a = {
+      x,
+      y,
+      hp,
+      moving: 0,
+      bornAt: a ? now : -9,
+      hitAt: -9,
+      charging: false,
+      releaseAt: -9,
+      atkAt: -9,
+      levelAt: -9,
+      trail: [],
+      seen: now,
+    };
+    anims.set(id, a);
+  }
+  const step = Math.hypot(x - a.x, y - a.y);
+  a.moving =
+    step > 0.25 ? Math.min(1, a.moving + 0.2) : Math.max(0, a.moving - 0.1);
+  if (hp < a.hp - 0.5) a.hitAt = now;
+  if (a.charging && !charging) a.releaseAt = now;
+  a.charging = charging;
+  a.trail = [{ x, y }, ...a.trail].slice(0, 6);
+  a.x = x;
+  a.y = y;
+  a.hp = hp;
+  a.seen = now;
+  return a;
+};
+
+type Pose = {
+  id: string;
+  x: number;
+  y: number;
+  hp: number;
+  ang: number;
+  sprite: HTMLCanvasElement;
+  size: number;
+  side?: boolean;
+  hover?: boolean;
+  alpha?: number;
+  lying?: boolean;
+};
+
+const drawPose = (
+  ctx: CanvasRenderingContext2D,
+  p: Pose,
+  now: number,
+  windup = 0,
+  lunge = 0,
+  tracked?: Anim,
+) => {
+  const charging = windup > 0;
+  const a = tracked ?? track(p.id, p.x, p.y, p.hp, now, charging);
+  const tense = Math.max(0, (windup - 0.6) / 0.4);
+  const s = p.size;
+  const phase = (hashId(p.id) % 100) / 10;
+  const grow = Math.min(1, (now - a.bornAt) / 0.3);
+  const feet = p.y + s * 0.45;
+
+  ctx.fillStyle = 'rgba(10, 20, 40, 0.28)';
+  disc(ctx, snap(p.x), snap(feet), s * (p.hover ? 0.22 : 0.3), s * 0.07);
+  ctx.fill();
+
+  let ox = 0;
+  let oy = 0;
+  let sx = 1;
+  let sy = 1;
+  if (p.lying) {
+    sy = 1;
+  } else if (p.hover) {
+    oy -= s * 0.12 + Math.sin(now * 3 + phase) * PX;
+  } else if (a.moving > 0) {
+    const hop = Math.abs(Math.sin(now * 11 + phase));
+    oy -= hop * Math.max(PX, s * 0.05) * a.moving;
+    sy = 1 - (1 - hop) * 0.06 * a.moving;
+    sx = 2 - sy;
+  } else {
+    sy = 1 + Math.sin(now * 2.5 + phase) * 0.025;
+  }
+  if (charging) {
+    sx *= 1 + 0.08 * windup;
+    sy *= 1 - 0.08 * windup;
+    ox += Math.sin(now * 55) * PX * 0.6 * tense;
+  }
+  const release = Math.max(lunge, 1 - (now - a.releaseAt) / 0.22);
+  if (release > 0) {
+    const push = Math.sin(release * Math.PI) * s * 0.14;
+    ox += Math.cos(p.ang) * push;
+    oy += Math.sin(p.ang) * push;
+    sx *= 0.94;
+    sy *= 1.06;
+  }
+  const hit = 1 - (now - a.hitAt) / 0.16;
+  if (hit > 0) ox += Math.sin(now * 80) * PX * hit;
+
+  const w = s * sx * grow;
+  const h = s * sy * grow;
+  ctx.save();
+  ctx.globalAlpha = p.alpha ?? 1;
+  ctx.translate(snap(p.x + ox), snap(feet + oy));
+  if (p.lying) ctx.rotate(-Math.PI / 2);
+  if (p.side && Math.cos(p.ang) < 0) ctx.scale(-1, 1);
+  ctx.drawImage(p.sprite, -w / 2, -h, w, h);
+  if (hit > 0) {
+    ctx.globalAlpha = Math.min(1, hit * 1.2) * (p.alpha ?? 1);
+    ctx.drawImage(silhouette(p.sprite, '#ffffff'), -w / 2, -h, w, h);
+  } else if (tense > 0) {
+    ctx.globalAlpha = tense * (0.12 + 0.1 * Math.sin(now * 16));
+    ctx.drawImage(silhouette(p.sprite, '#ff3b30'), -w / 2, -h, w, h);
+  }
+  ctx.restore();
+  return { a, top: feet + oy - h };
+};
+
+const SPAWN_SNOW = ['#ffffff', '#cfe7f5', '#9fd8f3'];
+
+type Look = {
+  sprite: HTMLCanvasElement;
+  size: number;
+  name: string;
+  barColor: string;
+  barWidth: number;
+  side?: boolean;
+  hover?: boolean;
+  important?: boolean;
+};
+
+const enemyLook = (e: Enemy, game: Game): Look => {
+  const raid = game.raid;
+  const name =
+    e.displayName ?? (e.kind === 'boss' ? 'Boss' : MOB_TYPES[e.kind].name);
+  if (e.bam) {
+    return {
+      sprite: paint(
+        `bam:${e.bam.id}`,
+        BAM_ART[e.bam.id].rows,
+        BAM_ART[e.bam.id].palette,
+      ),
+      size: 16 * 7,
+      name: `${e.bam.name} (${e.lvl})`,
+      barColor: '#f2c94c',
+      barWidth: 120,
+      side: SIDE_VIEW.has(e.bam.id),
+      important: true,
+    };
+  }
+  if (e.variant === 'dragon') {
+    const kind = e.dragon ?? 'frost';
+    return {
+      sprite: dragonSprite(kind),
+      size: 20 * (e.scale ?? 5),
+      name: `${name} (${e.lvl})`,
+      barColor: DRAGONS[kind].accent,
+      barWidth: 100,
+      hover: true,
+      important: true,
+    };
+  }
+  if (e.variant === 'seal') {
+    return {
+      sprite: sealSprite(e.dragon ?? 'frost'),
+      size: 16 * 4,
+      name,
+      barColor: DRAGONS[e.dragon ?? 'frost'].accent,
+      barWidth: 70,
+      hover: true,
+      important: true,
+    };
+  }
+  if (e.variant === 'totem') {
+    return {
+      sprite: paint('totem', TOTEM.rows, TOTEM.palette),
+      size: 16 * 5,
+      name,
+      barColor: '#8bc34a',
+      barWidth: 66,
+      important: true,
+    };
+  }
+  if (e.variant === 'turret') {
+    return {
+      sprite: paint('turret', TURRET.rows, TURRET.palette),
+      size: 16 * 3,
+      name,
+      barColor: '#ffb74d',
+      barWidth: 54,
+      important: true,
+    };
+  }
+  if (e.variant === 'core') {
+    return {
+      sprite: paint('core', CORE.rows, CORE.palette),
+      size: 16 * 3.5,
+      name,
+      barColor: '#ff7043',
+      barWidth: 60,
+      hover: true,
+      important: true,
+    };
+  }
+  if (e.variant === 'mecha-bot') {
+    const core = name.includes('Laser')
+      ? '#ff4d4d'
+      : name.includes('Drill')
+        ? '#ffb74d'
+        : '#4fa3ff';
+    return {
+      sprite: mechaSprite(core),
+      size: 16 * 4.4,
+      name: `${name} (${e.lvl})`,
+      barColor: '#ff4d6d',
+      barWidth: 80,
+      important: true,
+    };
+  }
+  if (e.kind === 'boss' && raid) {
+    const enraged = raid.boss.enraged;
+    if (isDragonRaid(raid.kind)) {
+      return {
+        sprite: vinterdragenSprite(),
+        size: 20 * 7.5,
+        name: `${name} (${e.lvl})`,
+        barColor: enraged ? '#ff4d6d' : '#7fd8ff',
+        barWidth: 160,
+        hover: true,
+        important: true,
+      };
+    }
+    if (raid.kind === 'troll') {
+      return {
+        sprite: paint('trollking', TROLL_KING.rows, TROLL_KING.palette),
+        size: 24 * 5.5,
+        name: `${name} (${e.lvl})`,
+        barColor: enraged ? '#ff4d4d' : '#8bc34a',
+        barWidth: 150,
+        important: true,
+      };
+    }
+    if (raid.kind === 'mecha') {
+      return {
+        sprite: mechaSprite(enraged ? '#ff2a2a' : '#ff4d4d'),
+        size: 16 * 7,
+        name: `${name} (${e.lvl})`,
+        barColor: '#ff7043',
+        barWidth: 140,
+        important: true,
+      };
+    }
+    return {
+      sprite: abakuSprite('#3a0f4f', 'none', {}, e.ang, true),
+      size: 16 * 6.5,
+      name: `${name} (${e.lvl})`,
+      barColor: enraged ? '#ff4d4d' : '#c792ea',
+      barWidth: 140,
+      important: true,
+    };
+  }
+  const kind = e.kind as MobKind;
+  const art = MOB_ART[kind];
+  return {
+    sprite: paint(`mob:${kind}`, art.rows, art.palette),
+    size: 16 * PX * (e.scale ?? 1),
+    name: `${name} (${e.lvl})`,
+    barColor: '#e53935',
+    barWidth: 36 * Math.min(2, e.scale ?? 1),
+    side: SIDE_VIEW.has(kind),
+    hover: HOVERING.has(kind),
+    important: Boolean(e.gate),
+  };
+};
+
+const drawEnemy = (
+  ctx: CanvasRenderingContext2D,
+  e: Enemy,
+  look: Look,
+  game: Game,
+  now: number,
+  windup: number,
+) => {
+  const raid = game.raid;
+  const boss = e.kind === 'boss' && raid ? raid.boss : null;
+  const s = look.size;
+  if (boss?.enraged) {
+    glow(ctx, e.x, e.y, s * 0.7 + Math.sin(now * 6) * 6, '#ff2a2a', 0.45);
+  }
+  if (boss && raid?.kind === 'mecha') {
+    glow(ctx, e.x, e.y, s * 0.75 + Math.sin(now * 5) * 6, '#ff7043', 0.35);
+  }
+  if (e.bam && (e.engagedUntil ?? 0) > now) {
+    glow(ctx, e.x, e.y, s * 0.9, e.bam.color, 0.4);
+  }
+  if (e.variant === 'seal' || e.variant === 'totem' || e.variant === 'core') {
+    glow(
+      ctx,
+      e.x,
+      e.y + s * 0.2,
+      s * 0.8,
+      look.barColor,
+      0.3 + Math.sin(now * 4) * 0.1,
+    );
+  }
+  const { top } = drawPose(
+    ctx,
+    {
+      id: e.id,
+      x: e.x,
+      y: e.y,
+      hp: e.hp,
+      ang: e.ang,
+      sprite: look.sprite,
+      size: s,
+      side: look.side,
+      hover: look.hover,
+      alpha: now < e.stunnedUntil ? 0.7 : 1,
+    },
+    now,
+    windup,
+  );
+  if (now < e.stunnedUntil || (boss && now < boss.staggeredUntil)) {
+    for (let i = 0; i < 3; i++) {
+      const a = now * 5 + (i * Math.PI * 2) / 3;
+      square(
+        ctx,
+        e.x + Math.cos(a) * s * 0.3,
+        top - PX * 2 + Math.sin(a) * PX * 2,
+        PX * 2,
+        '#f2c94c',
+      );
+    }
+  }
+  if (boss?.invuln) {
+    ctx.save();
+    ctx.globalAlpha = 0.25 + Math.sin(now * 6) * 0.08;
+    ctx.fillStyle = raid?.kind === 'troll' ? '#8bc34a' : '#7fd8ff';
+    disc(ctx, e.x, e.y, s * 0.62);
+    ctx.fill();
+    ctx.globalAlpha = 0.8;
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = PX;
+    ctx.stroke();
+    ctx.restore();
+  }
+  if (boss) return;
+  const near = Math.hypot(e.x - game.x, e.y - game.y) < 260;
+  const hurt = e.hp < e.maxHp;
+  if (!look.important && !near && !hurt) return;
+  nameplate(
+    look.name,
+    e.x,
+    top - 2,
+    hurt || look.important ? e.hp / e.maxHp : null,
+    look.barWidth,
+    look.barColor,
+    e.kind === 'boss' ? '#ffffff' : levelColor(e.lvl, game.c.level),
+    look.important ? 13 : 11,
+  );
+};
+
+const upgradeGlow = (upgrade = 0) =>
+  Math.max(0, Math.min(1, (upgrade - 5) / (MAX_UPGRADE - 5)));
+
+const SWING_TIME = 0.24;
+
+const weaponPose = (cls: Cls, a: Anim, now: number, block: boolean) => {
+  const t = (now - a.atkAt) / SWING_TIME;
+  const active = t >= 0 && t < 1;
+  const ease = 1 - (1 - Math.min(1, t)) ** 3;
+  if (cls === 'damage') {
+    if (!active) return { turn: 0.9, reach: 6 };
+    if (a.atkSk === 'secondary')
+      return { turn: 0.9 + ease * Math.PI * 2, reach: 8 };
+    return { turn: -1.4 + ease * 2.6, reach: 8 };
+  }
+  if (cls === 'tank') {
+    const bash = active ? Math.sin(t * Math.PI) * 12 : 0;
+    return { turn: 0, reach: (block ? 18 : 12) + bash };
+  }
+  if (!active) return { turn: 0.6, reach: 2 };
+  return {
+    turn: 0.6 - Math.sin(t * Math.PI) * 0.6,
+    reach: 2 + Math.sin(t * Math.PI) * 8,
+  };
+};
+
+const drawWeapon = (
+  ctx: CanvasRenderingContext2D,
+  p: PlayerView,
+  a: Anim,
+  x: number,
+  y: number,
+  now: number,
+) => {
+  const sprite = weaponSprite(p.cls, p.gear.weapon);
+  const { turn, reach } = weaponPose(p.cls, a, now, p.block);
+  const glowAmount = upgradeGlow(p.weaponUpgrade);
+  const t = (now - a.atkAt) / SWING_TIME;
+  ctx.save();
+  ctx.translate(snap(x), snap(y));
+  ctx.rotate(p.ang + turn);
+  if (p.cls === 'damage' && t >= 0 && t < 1 && a.atkSk !== 'secondary') {
+    ctx.fillStyle = `rgba(255, 255, 255, ${0.5 * (1 - t)})`;
+    ctx.beginPath();
+    ctx.arc(0, 0, reach + sprite.width * PX, -1.2, 0);
+    ctx.arc(0, 0, reach + 8, 0, -1.2, true);
+    ctx.fill();
+  }
+  const w = sprite.width * PX;
+  const h = sprite.height * PX;
+  ctx.drawImage(sprite, reach, -h / 2, w, h);
+  const tipX = reach + w - PX * 2;
+  if (glowAmount > 0) {
+    glow(
+      ctx,
+      tipX,
+      0,
+      10 + glowAmount * 14,
+      'rgba(255, 230, 140, 1)',
+      0.3 + glowAmount * 0.4,
+    );
+  }
+  if (p.cls === 'healer' && t >= 0 && t < 1) {
+    glow(ctx, tipX, 0, 22, '#69f0ae', 1 - t);
+    burst(ctx, tipX, 0, t, 6, 18, ['#ffffff', '#69f0ae'], a.atkAt);
+  }
+  ctx.restore();
+  if (p.block && p.cls === 'tank') {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(159, 216, 243, 0.75)';
+    ctx.lineWidth = PX;
+    ctx.beginPath();
+    ctx.arc(x, y, 34, p.ang - 1.13, p.ang + 1.13);
+    ctx.stroke();
+    ctx.globalAlpha = 0.15;
+    ctx.fillStyle = '#9fd8f3';
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.arc(x, y, 34, p.ang - 1.13, p.ang + 1.13);
+    ctx.fill();
+    ctx.restore();
+  }
+};
+
+const drawPlayer = (
+  ctx: CanvasRenderingContext2D,
+  p: PlayerView,
+  isMe: boolean,
+  now: number,
+) => {
+  const id = `p:${p.id}`;
+  const size = 16 * PX;
+  const sprite = abakuSprite(p.color, p.acc, p.gear, p.ang);
+  const a = track(id, p.x, p.y, p.hp, now);
+  if (p.atk !== undefined && a.atk !== p.atk) {
+    if (a.atk !== undefined) {
+      a.atkAt = now;
+      a.atkSk = p.sk;
+    }
+    a.atk = p.atk;
+  }
+  if (a.lvl !== undefined && p.lvl > a.lvl) a.levelAt = now;
+  a.lvl = p.lvl;
+
+  if (!p.dead && p.dodge) {
+    ctx.save();
+    a.trail.slice(1, 5).forEach((spot, i) => {
+      ctx.globalAlpha = 0.3 - i * 0.07;
+      ctx.drawImage(
+        silhouette(sprite, '#9fd8f3'),
+        snap(spot.x - size / 2),
+        snap(spot.y - size / 2),
+        size,
+        size,
+      );
+    });
+    ctx.restore();
+  }
+  if (p.rage && !p.dead) {
+    glow(ctx, p.x, p.y, 30, '#ff3b1f', 0.45 + Math.sin(now * 10) * 0.1);
+    for (let i = 0; i < 6; i++) {
+      const rise = (now * 1.4 + i / 6) % 1;
+      square(
+        ctx,
+        p.x + Math.sin(i * 2.3) * 14,
+        p.y + 14 - rise * 40,
+        PX,
+        i % 2 ? '#ff7043' : '#ffd54f',
+      );
+    }
+  }
+  const glowAmount = p.dead ? 0 : upgradeGlow(p.weaponUpgrade);
+  if (glowAmount > 0) {
+    glow(
+      ctx,
+      p.x,
+      p.y,
+      24 + glowAmount * 18,
+      'rgba(255, 220, 120, 1)',
+      0.15 + glowAmount * 0.25,
+    );
+  }
+  const lunge = 1 - (now - a.atkAt) / SWING_TIME;
+  const behind = !p.dead && Math.sin(p.ang) < -0.3;
+  if (behind) drawWeapon(ctx, p, a, p.x, p.y + 4, now);
+  const { top } = drawPose(
+    ctx,
+    {
+      id,
+      x: p.x,
+      y: p.y,
+      hp: p.hp,
+      ang: p.ang,
+      sprite,
+      size,
+      alpha: p.dead ? 0.55 : p.dodge ? 0.65 : 1,
+      lying: p.dead,
+    },
+    now,
+    0,
+    lunge > 0 && lunge <= 1 ? lunge : 0,
+    a,
+  );
+  if (!p.dead && !behind) drawWeapon(ctx, p, a, p.x, p.y + 4, now);
+  if (!p.dead && (p.weaponUpgrade ?? 0) >= MAX_UPGRADE) {
+    for (let i = 0; i < 3; i++) {
+      const ang = now * 3.4 + (i * Math.PI * 2) / 3;
+      square(
+        ctx,
+        p.x + Math.cos(ang) * 24,
+        p.y + Math.sin(ang) * 15,
+        PX,
+        '#ffec96',
+      );
+    }
+  }
+  const levelAge = (now - a.levelAt) / 1.6;
+  if (levelAge >= 0 && levelAge < 1) {
+    ctx.save();
+    ctx.globalAlpha = 0.5 * (1 - levelAge);
+    const beam = ctx.createLinearGradient(0, p.y - 120, 0, p.y + 20);
+    beam.addColorStop(0, 'rgba(255, 236, 150, 0)');
+    beam.addColorStop(1, 'rgba(255, 236, 150, 1)');
+    ctx.fillStyle = beam;
+    ctx.fillRect(p.x - 16, p.y - 120, 32, 140);
+    ctx.restore();
+    burst(
+      ctx,
+      p.x,
+      p.y,
+      levelAge,
+      14,
+      60,
+      ['#ffe066', '#ffffff', '#f2c94c'],
+      1,
+      -30,
+    );
+    label(`NIVÅ ${p.lvl}!`, p.x, p.y - 60 - levelAge * 30, '#ffe066', 16);
+  }
+  const color = isMe ? '#fff7a8' : '#ffffff';
+  nameplate(
+    `${p.name} (${p.lvl})`,
+    p.x,
+    top - 2,
+    p.dead ? null : p.hp / p.maxHp,
+    40,
+    '#4caf50',
+    color,
+    12,
+  );
+};
+
+const drawBag = (ctx: CanvasRenderingContext2D, bag: Bag, now: number) => {
+  const bob = Math.abs(Math.sin(now * 3 + bag.x)) * PX * 2;
+  if (bag.item) {
+    glow(
+      ctx,
+      bag.x,
+      bag.y,
+      26,
+      RARITY_COLORS[bag.item.rarity],
+      0.45 + Math.sin(now * 4) * 0.15,
+    );
+  }
+  ctx.fillStyle = 'rgba(10, 20, 40, 0.28)';
+  disc(ctx, bag.x, bag.y + 12, 11, 3);
+  ctx.fill();
+  const y = bag.y - bob;
+  ctx.fillStyle = '#8d5524';
+  disc(ctx, bag.x, y + 2, 11);
+  ctx.fill();
+  ctx.fillRect(bag.x - 4, y - 14, 8, 6);
+  ctx.fillStyle = '#d1201b';
+  ctx.fillRect(bag.x - 6, y - 9, 12, 3);
+  if (bag.gold) square(ctx, bag.x + 8, y + 8, PX * 2, '#f2c94c');
+  if (Math.sin(now * 2 + bag.y) > 0.9)
+    square(ctx, bag.x - 8, y - 6, PX, '#ffffff');
+};
+
+const drawBubble = (x: number, y: number, value: string) =>
+  later((ctx) => {
+    const line = value.length > 42 ? `${value.slice(0, 40)}…` : value;
+    ctx.font = '12px sans-serif';
+    const width = ctx.measureText(line).width + 14;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.6)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(x - width / 2, y - 22, width, 20, 6);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x - 5, y - 2.5);
+    ctx.lineTo(x, y + 4);
+    ctx.lineTo(x + 5, y - 2.5);
+    ctx.fill();
+    ctx.fillStyle = '#222';
+    ctx.textAlign = 'center';
+    ctx.fillText(line, x, y - 8);
+  });
+
+const teleShape = (ctx: CanvasRenderingContext2D, t: Telegraph, grow = 1) => {
+  ctx.beginPath();
+  if (t.shape === 'circle') {
+    ctx.arc(t.x, t.y, t.r * grow, 0, Math.PI * 2);
+  } else if (t.shape === 'square') {
+    ctx.rect(
+      t.x - t.r * grow,
+      t.y - t.r * grow,
+      t.r * 2 * grow,
+      t.r * 2 * grow,
+    );
+  } else if (t.shape === 'ring') {
+    ctx.arc(t.x, t.y, t.r, 0, Math.PI * 2);
+    ctx.arc(t.x, t.y, t.r - (t.r - t.r2) * grow, 0, Math.PI * 2, true);
+  } else if (t.shape === 'line') {
+    const c = Math.cos(t.ang);
+    const s = Math.sin(t.ang);
+    const hw = t.w / 2;
+    const len = t.r * grow;
+    ctx.moveTo(t.x - s * hw, t.y + c * hw);
+    ctx.lineTo(t.x - s * hw + c * len, t.y + c * hw + s * len);
+    ctx.lineTo(t.x + s * hw + c * len, t.y - c * hw + s * len);
+    ctx.lineTo(t.x + s * hw, t.y - c * hw);
+    ctx.closePath();
+  } else {
+    ctx.moveTo(t.x, t.y);
+    ctx.arc(t.x, t.y, t.r * grow, t.ang - t.arc / 2, t.ang + t.arc / 2);
+    ctx.closePath();
+  }
+};
+
+const drawTelegraph = (
+  ctx: CanvasRenderingContext2D,
+  t: Telegraph,
+  now: number,
+) => {
+  if (now < t.start) {
+    if (t.follow !== undefined) {
+      ctx.strokeStyle = 'rgba(140, 255, 120, 0.55)';
+      ctx.lineWidth = PX;
+      ctx.beginPath();
+      ctx.arc(t.x, t.y, t.r * 0.35, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    return;
+  }
+  const p = Math.max(0, Math.min(1, (now - t.start) / (t.end - t.start)));
+  const rgb = t.toxic ? '120, 255, 110' : '255, 40, 40';
+  const flash = p > 0.75 ? 0.25 * Math.abs(Math.sin(now * 30)) : 0;
+  ctx.fillStyle = `rgba(${rgb}, ${0.16 + flash})`;
+  teleShape(ctx, t);
+  ctx.fill('evenodd');
+  ctx.strokeStyle = `rgba(${rgb}, 0.95)`;
+  ctx.lineWidth = PX;
+  ctx.stroke();
+  ctx.fillStyle = `rgba(${rgb}, 0.35)`;
+  teleShape(ctx, t, p);
+  ctx.fill('evenodd');
+};
+
+const drawTeleBurst = (
+  ctx: CanvasRenderingContext2D,
+  t: Telegraph,
+  age: number,
+) => {
+  ctx.save();
+  ctx.globalAlpha = 1 - age;
+  ctx.fillStyle = t.toxic ? '#b6ff9e' : age < 0.3 ? '#fff3e0' : '#ff7043';
+  teleShape(ctx, t);
+  ctx.fill('evenodd');
+  ctx.restore();
+  const cx = t.shape === 'line' ? t.x + Math.cos(t.ang) * t.r * 0.5 : t.x;
+  const cy = t.shape === 'line' ? t.y + Math.sin(t.ang) * t.r * 0.5 : t.y;
+  burst(
+    ctx,
+    cx,
+    cy,
+    age,
+    10,
+    Math.min(t.r, 120),
+    ['#ffffff', '#cfe7f5', '#ff7043'],
+    t.x,
+    20,
+  );
+};
+
+const FX_COLORS: Record<string, string> = {
+  dmg: '#ffffff',
+  crit: '#ff5252',
+  backcrit: '#ff9f1a',
+  hurt: '#ff5252',
+  heal: '#69f0ae',
+  healcrit: '#ffd54f',
+  gold: '#f2c94c',
+  shielded: '#9fd8f3',
+  steal: '#c792ea',
+  slow: '#8fd4ff',
+};
+
+const drawFx = (ctx: CanvasRenderingContext2D, f: Fx, now: number) => {
+  const age = now - f.at;
+  const fade = Math.max(0, 1 - age / 1.2);
+  const seed = (f.at * 1000) % 7;
+  if (f.kind === 'impact') {
+    ctx.save();
+    ctx.globalAlpha = fade * 0.6;
+    ctx.strokeStyle = f.color ?? '#ff7043';
+    ctx.lineWidth = PX * 2;
+    disc(ctx, f.x, f.y, (f.r ?? 18) * (0.4 + age * 2.2));
+    ctx.stroke();
+    ctx.restore();
+    burst(
+      ctx,
+      f.x,
+      f.y,
+      age / 0.5,
+      8,
+      30,
+      [f.color ?? '#ff7043', '#ffffff'],
+      seed,
+    );
+    return;
+  }
+  if (f.kind === 'swing') {
+    const t = age / 0.2;
+    if (t > 1) return;
+    const arc = f.arc ?? 1;
+    const r = f.r ?? 60;
+    const a = f.a ?? 0;
+    ctx.save();
+    ctx.globalAlpha = 0.55 * (1 - t);
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    if (arc >= Math.PI * 2 - 0.01) {
+      ctx.arc(f.x, f.y, r, 0, Math.PI * 2);
+      ctx.arc(f.x, f.y, r * 0.7, 0, Math.PI * 2, true);
+    } else {
+      const from = a - arc / 2;
+      const to = from + arc * Math.min(1, t * 2.5);
+      ctx.arc(f.x, f.y, r, from, to);
+      ctx.arc(f.x, f.y, r * 0.55, to, from, true);
+    }
+    ctx.fill('evenodd');
+    ctx.restore();
+    return;
+  }
+  if (f.kind === 'healzone' || f.kind === 'buff' || f.kind === 'taunt') {
+    const color =
+      f.kind === 'healzone'
+        ? '#69f0ae'
+        : f.kind === 'buff'
+          ? '#ff7043'
+          : '#f2c94c';
+    const r = (f.r ?? 40) * (0.6 + Math.min(1, age * 2) * 0.5);
+    ctx.save();
+    ctx.globalAlpha = fade * 0.25;
+    ctx.fillStyle = color;
+    disc(ctx, f.x, f.y, r);
+    ctx.fill();
+    ctx.globalAlpha = fade;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = PX;
+    ctx.stroke();
+    ctx.restore();
+    if (f.kind === 'healzone') {
+      for (let i = 0; i < 6; i++) {
+        const a = i * 1.7 + seed;
+        const rise = Math.min(1, age * 1.3);
+        const x = f.x + Math.cos(a) * r * 0.6;
+        const y = f.y + Math.sin(a) * r * 0.4 - rise * 30;
+        ctx.globalAlpha = fade;
+        square(ctx, x, y, PX, color);
+        square(ctx, x - PX, y, PX, color);
+        square(ctx, x + PX, y, PX, color);
+        square(ctx, x, y - PX, PX, color);
+        square(ctx, x, y + PX, PX, color);
+        ctx.globalAlpha = 1;
+      }
+    }
+    return;
+  }
+  if (f.kind === 'loot') {
+    const color = RARITY_COLORS[(f.color as Rarity) ?? 'common'];
+    glow(ctx, f.x, f.y - age * 30, 26, color, fade * 0.8);
+    burst(ctx, f.x, f.y - age * 30, age / 1.2, 8, 34, [color, '#ffffff'], seed);
+    label('★', f.x, f.y - age * 40, color, 22);
+    return;
+  }
+  if (f.kind === 'dmg' || f.kind === 'crit' || f.kind === 'backcrit') {
+    const colors =
+      f.kind === 'dmg'
+        ? ['#ffffff', '#ffe0b2']
+        : ['#ff5252', '#ffd54f', '#ffffff'];
+    burst(
+      ctx,
+      f.x,
+      f.y + 34,
+      age / 0.3,
+      f.kind === 'dmg' ? 5 : 9,
+      f.kind === 'dmg' ? 16 : 28,
+      colors,
+      seed,
+    );
+  }
+  if (f.kind === 'hurt') {
+    burst(ctx, f.x, f.y + 24, age / 0.3, 6, 18, ['#ff5252', '#ffffff'], seed);
+  }
+  if (f.kind === 'gold') {
+    for (let i = 0; i < 5; i++) {
+      const t = Math.min(1, age / 0.6);
+      const dx = (i - 2) * 8 * t;
+      const dy = -Math.sin(t * Math.PI) * (16 + i * 3) + t * 10;
+      ctx.globalAlpha = fade;
+      square(
+        ctx,
+        f.x + dx,
+        f.y + 20 + dy,
+        PX * 2,
+        i % 2 ? '#f2c94c' : '#ffe066',
+      );
+      ctx.globalAlpha = 1;
+    }
+  }
+  const value =
+    f.kind === 'miss'
+      ? 'Unnvikt'
+      : f.kind === 'shielded'
+        ? 'Skjermet'
+        : f.kind === 'steal'
+          ? 'SVAK'
+          : f.kind === 'slow'
+            ? `-${f.v}% fart`
+            : f.kind === 'gold'
+              ? `+${f.v} g`
+              : `${f.kind === 'heal' || f.kind === 'healcrit' ? '+' : ''}${f.v}`;
+  const big =
+    f.kind === 'crit' || f.kind === 'backcrit' || f.kind === 'healcrit';
+  const pop = 1 + Math.max(0, 1 - age / 0.12) * 0.6;
+  const drift = (seed - 3) * 3 * age;
+  later((ctx) => {
+    ctx.save();
+    ctx.globalAlpha = fade;
+    text(
+      ctx,
+      big ? `${value}!` : value,
+      f.x + drift,
+      f.y - 34 * (1 - (1 - Math.min(1, age)) ** 2),
+      FX_COLORS[f.kind] ?? '#cfd8dc',
+      Math.round((big ? 20 : 14) * pop),
+    );
+    ctx.restore();
+  });
+};
+
+const drawSnowfall = (
+  ctx: CanvasRenderingContext2D,
+  left: number,
+  top: number,
+  w: number,
+  h: number,
+  now: number,
+) => {
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
+  for (let i = 0; i < 70; i++) {
+    const speed = 22 + (i % 5) * 9;
+    const x =
+      left +
+      ((((i * 97.3 + Math.sin(now * 0.7 + i) * 18 + now * 8) % w) + w) % w);
+    const y = top + ((i * 53.7 + now * speed) % h);
+    ctx.fillRect(
+      snap(x),
+      snap(y),
+      PX * (i % 4 === 0 ? 2 : 1),
+      PX * (i % 4 === 0 ? 2 : 1),
+    );
+  }
+};
+
+type Corpse = {
+  x: number;
+  y: number;
+  sprite: HTMLCanvasElement;
+  size: number;
+  at: number;
+};
+
+let buffer: HTMLCanvasElement | null = null;
+let lastEnemies = new Map<string, Corpse>();
+let lastPlace = '';
+let corpses: Corpse[] = [];
+let lastTele = new Map<string, Telegraph>();
+let bursts: { t: Telegraph; at: number }[] = [];
+let shake = { power: 0, at: 0 };
+let lastHp = 0;
+
+export const draw = (canvas: HTMLCanvasElement, game: Game, now: number) => {
+  const ctx = canvas.getContext('2d')!;
+  const viewW = canvas.width < 700 ? 600 : VIEW_W;
+  const scale = canvas.width / viewW;
+  const viewH = canvas.height / scale;
+  const worldW = game.raid ? ARENA.w : OVERWORLD.w;
+  const worldH = game.raid ? ARENA.h : OVERWORLD.h;
+
+  if (game.hp < lastHp - 1 && !game.dead) {
+    const power = Math.min(9, ((lastHp - game.hp) / game.maxHp) * 50);
+    if (power > 1) shake = { power: Math.max(power, shake.power), at: now };
+  }
+  lastHp = game.hp;
+  const quake = Math.max(0, 1 - (now - shake.at) / 0.3) * shake.power;
+  if (quake === 0) shake.power = 0;
+
+  const cx =
+    Math.max(viewW / 2, Math.min(worldW - viewW / 2, game.x)) +
+    Math.sin(now * 70) * quake;
+  const cy =
+    Math.max(viewH / 2, Math.min(worldH - viewH / 2, game.y)) +
+    Math.cos(now * 63) * quake;
+  const view: View = { ctx, scale, cx, cy, w: viewW, h: viewH };
+  const left = cx - viewW / 2;
+  const top = cy - viewH / 2;
+  const ox = Math.floor(left / PX) * PX;
+  const oy = Math.floor(top / PX) * PX;
+  const bw = Math.ceil(viewW / PX) + 2;
+  const bh = Math.ceil(viewH / PX) + 2;
+
+  buffer ??= document.createElement('canvas');
+  if (buffer.width !== bw || buffer.height !== bh) {
+    buffer.width = bw;
+    buffer.height = bh;
+  }
+  const b = buffer.getContext('2d')!;
+  b.setTransform(1, 0, 0, 1, 0, 0);
+  b.imageSmoothingEnabled = false;
+  b.globalAlpha = 1;
+  b.fillStyle = '#0d1426';
+  b.fillRect(0, 0, bw, bh);
+  b.setTransform(1 / PX, 0, 0, 1 / PX, -ox / PX, -oy / PX);
+  ui = [];
+
+  drawGround(b, game, now, view);
+  if (game.raid?.terrain.length) drawTerrain(b, game, now);
+  if (!game.raid) game.bags.forEach((bag) => drawBag(b, bag, now));
+
+  const tele = new Map(game.tele.map((t) => [t.id, t]));
+  lastTele.forEach((t, id) => {
+    if (!tele.has(id) && now >= t.end - 0.1 && now - t.end < 0.3) {
+      bursts.push({ t, at: now });
+      const near =
+        insideTelegraph(t, game.x, game.y) ||
+        Math.hypot(t.x - game.x, t.y - game.y) < t.r + 60;
+      if (near && t.r > 110)
+        shake = { power: Math.max(3, shake.power), at: now };
+    }
+  });
+  lastTele = tele;
+  bursts = bursts.filter((burst) => now - burst.at < 0.35);
+  game.tele.forEach((t) => drawTelegraph(b, t, now));
+  bursts.forEach(({ t, at }) => drawTeleBurst(b, t, (now - at) / 0.35));
+
+  const mechanic = game.raid?.boss.mechanic;
+  mechanic?.pads.forEach((pad, i) => {
+    const occupied = game.raidPlayers.some(
+      (p) => !p.dead && Math.hypot(p.x - pad.x, p.y - pad.y) < 45,
+    );
+    b.fillStyle = occupied
+      ? 'rgba(105, 240, 174, 0.55)'
+      : 'rgba(79, 163, 255, 0.45)';
+    b.strokeStyle = '#ffffff';
+    b.lineWidth = PX;
+    disc(b, pad.x, pad.y, 45 + (occupied ? 0 : Math.sin(now * 5 + i) * 3));
+    b.fill();
+    b.stroke();
+  });
+
+  const self: PlayerView = {
+    id: game.uid,
+    name: game.name,
+    cls: game.c.cls,
+    color: game.c.color,
+    acc: game.c.accessory,
+    lvl: game.c.level,
+    x: game.x,
+    y: game.y,
+    ang: game.ang,
+    hp: game.hp,
+    maxHp: game.maxHp,
+    dead: game.dead,
+    dodge: now < game.iframesUntil,
+    block: game.block,
+    rage: now < game.rageUntil,
+    gear: Object.fromEntries(
+      Object.entries(game.c.equipment).map(([slot, item]) => [
+        slot,
+        item?.rarity ?? null,
+      ]),
+    ) as PlayerView['gear'],
+    weaponUpgrade: game.c.equipment.weapon?.upgrade ?? 0,
+    atk: game.attacks,
+    sk: game.lastSkill,
+  };
+
+  const windups = new Map<string, number>();
+  game.tele.forEach((t) => {
+    if (now >= t.end) return;
+    const progress = Math.max(0.01, (now - t.start) / (t.end - t.start));
+    windups.set(
+      t.src,
+      Math.max(windups.get(t.src) ?? 0, Math.min(1, progress)),
+    );
+  });
+  const players = [...game.remotes.values()].filter(
+    (r) => r.zone === game.zone,
+  );
+  const place = game.raid ? game.raid.id : `${game.zone}:${game.region.id}`;
+  const seen = new Map<string, Corpse>();
+  const drawables = [
+    ...game.enemies.map((e) => ({
+      y: e.y,
+      paint: () => {
+        const look = enemyLook(e, game);
+        seen.set(e.id, {
+          x: e.x,
+          y: e.y,
+          sprite: look.sprite,
+          size: look.size,
+          at: now,
+        });
+        drawEnemy(b, e, look, game, now, windups.get(e.id) ?? 0);
+      },
+    })),
+    ...players.map((p) => ({
+      y: p.y,
+      paint: () => drawPlayer(b, p, false, now),
+    })),
+    { y: game.y, paint: () => drawPlayer(b, self, true, now) },
+  ].sort((a, c) => a.y - c.y);
+
+  corpses = corpses.filter((corpse) => now - corpse.at < 0.6);
+  corpses.forEach((corpse) => {
+    const t = (now - corpse.at) / 0.6;
+    const w = corpse.size * (1 + t * 0.5);
+    const h = corpse.size * (1 - t);
+    b.save();
+    b.globalAlpha = 1 - t;
+    b.drawImage(
+      silhouette(corpse.sprite, t < 0.25 ? '#ffffff' : '#cfe7f5'),
+      snap(corpse.x - w / 2),
+      snap(corpse.y + corpse.size * 0.45 - h),
+      w,
+      h,
+    );
+    b.restore();
+    burst(
+      b,
+      corpse.x,
+      corpse.y,
+      t,
+      12,
+      corpse.size * 0.8,
+      SPAWN_SNOW,
+      corpse.x,
+      20,
+    );
+  });
+
+  drawables.forEach((d) => d.paint());
+
+  if (place === lastPlace) {
+    lastEnemies.forEach((corpse, id) => {
+      if (!seen.has(id)) corpses.push({ ...corpse, at: now });
+    });
+  }
+  lastEnemies = seen;
+  lastPlace = place;
+
+  if (game.raid?.fimbul) drawFimbulMechanics(b, game, now);
+  if (game.raid?.troll) drawTrollMechanics(b, game, now);
+  if (now < game.slowUntil) {
+    b.strokeStyle = 'rgba(127, 216, 255, 0.75)';
+    b.lineWidth = PX;
+    disc(b, game.x, game.y + 18, 20, 7);
+    b.stroke();
+    square(b, game.x - 14, game.y + 14 - ((now * 20) % 10), PX, '#cfe7f5');
+    square(b, game.x + 12, game.y + 10 - ((now * 16) % 10), PX, '#cfe7f5');
+  }
+
+  game.proj.forEach((p) => {
+    const speed = Math.hypot(p.vx, p.vy) || 1;
+    for (let i = 3; i >= 1; i--) {
+      b.globalAlpha = 0.5 - i * 0.12;
+      square(
+        b,
+        p.x - (p.vx / speed) * i * 7,
+        p.y - (p.vy / speed) * i * 7,
+        PX * (i === 1 ? 2 : 1),
+        '#bfe8fa',
+      );
+    }
+    b.globalAlpha = 1;
+    b.drawImage(
+      paint('snowball', SNOWBALL, { w: '#ffffff', l: '#9fd8f3' }),
+      snap(p.x) - PX * 2,
+      snap(p.y) - PX * 2,
+      PX * 4,
+      PX * 4,
+    );
+  });
+
+  [self, ...players].forEach((p) => {
+    const bubble = game.bubbles.get(p.id);
+    if (bubble && now < bubble.until) drawBubble(p.x, p.y - 58, bubble.text);
+  });
+
+  game.fx.forEach((f) => drawFx(b, f, now));
+
+  const danger = game.tele.some(
+    (t) => now >= t.start && insideTelegraph(t, game.x, game.y),
+  );
+  if (danger && !game.dead) {
+    b.strokeStyle = `rgba(255, 60, 60, ${0.6 + Math.sin(now * 20) * 0.3})`;
+    b.lineWidth = PX;
+    disc(b, game.x, game.y + 18, 22, 8);
+    b.stroke();
+  }
+
+  const kind = game.raid?.kind;
+  if (!kind || kind === 'abakua') drawSnowfall(b, left, top, viewW, viewH, now);
+
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(
+    buffer,
+    (ox - left) * scale,
+    (oy - top) * scale,
+    bw * PX * scale,
+    bh * PX * scale,
+  );
+  ctx.setTransform(scale, 0, 0, scale, -left * scale, -top * scale);
+  ui.forEach((fn) => fn(ctx));
+
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  const low = game.dead ? 0 : 1 - game.hp / game.maxHp;
+  if (low > 0.7) {
+    const pulse = (low - 0.7) / 0.3;
+    const vignette = ctx.createRadialGradient(
+      canvas.width / 2,
+      canvas.height / 2,
+      Math.min(canvas.width, canvas.height) * 0.35,
+      canvas.width / 2,
+      canvas.height / 2,
+      Math.max(canvas.width, canvas.height) * 0.7,
+    );
+    vignette.addColorStop(0, 'rgba(200, 0, 0, 0)');
+    vignette.addColorStop(
+      1,
+      `rgba(200, 0, 0, ${(0.25 + Math.sin(now * 6) * 0.1) * pulse})`,
+    );
+    ctx.fillStyle = vignette;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
+  return view;
+};
+
+export const screenToWorld = (
+  view: View | null,
+  canvas: HTMLCanvasElement,
+  clientX: number,
+  clientY: number,
+) => {
+  if (!view) return null;
+  const rect = canvas.getBoundingClientRect();
+  const px = ((clientX - rect.left) / rect.width) * canvas.width;
+  const py = ((clientY - rect.top) / rect.height) * canvas.height;
+  const viewW = canvas.width / view.scale;
+  const viewH = canvas.height / view.scale;
+  return {
+    x: view.cx - viewW / 2 + px / view.scale,
+    y: view.cy - viewH / 2 + py / view.scale,
+  };
+};
+
+export type { View };

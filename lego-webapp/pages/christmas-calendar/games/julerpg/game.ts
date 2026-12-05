@@ -1,0 +1,4850 @@
+import {
+  attack,
+  critChance,
+  haste,
+  damageTaken,
+  equip,
+  grantXp,
+  maxHp,
+  unequip,
+} from './character';
+import {
+  ARENA,
+  ARMOR_SLOTS,
+  BACK_CRIT_CHANCE,
+  BACK_CRIT_MULT,
+  BAM_TYPES,
+  BLOCK_SPEED,
+  BOSS,
+  CHARM_BREAK,
+  CHARM_DROP_BOSS,
+  CHARM_DROP_MOB,
+  COVER_POSITIONS,
+  DODGE_CD,
+  DRAGONS,
+  DRAGON_POSITIONS,
+  GATES,
+  INVENTORY_SIZE,
+  MAX_LISTINGS,
+  MECHA,
+  MECHA_HAZARDS,
+  MECHA_OBSTACLES,
+  MOB_TYPES,
+  OVERWORLD,
+  PERFECT_BLOCK_WINDOW,
+  RAID_DEFS,
+  RARITY_NAMES,
+  REGIONS,
+  RESPAWN_DELAY,
+  SEAL_POSITIONS,
+  SKILLS,
+  SPAWN,
+  SPEED,
+  TROLL,
+  VILLAGERS,
+  VINTERDRAGEN,
+  applyUpgrade,
+  blockReduction,
+  canUpgrade,
+  isBackAttack,
+  isDragonRaid,
+  isTown,
+  isWalkable,
+  makeCharm,
+  makeSetItem,
+  makeVendorStock,
+  mobStats,
+  mobXp,
+  newId,
+  randomSpotInRegion,
+  regionAt,
+  rollBossLoot,
+  rollMobLoot,
+  setForLevel,
+  shieldPower,
+  upgradeChance,
+  upgradeCost,
+  vendorBuyPrice,
+  vendorSellPrice,
+} from './data';
+import type { Character, Listing } from './character';
+import type {
+  Accessory,
+  BamDef,
+  DragonKind,
+  Item,
+  Cls,
+  MobKind,
+  RaidKind,
+  Rarity,
+  RegionId,
+  SkillKey,
+  Slot,
+} from './data';
+import type { Relay, RelayMessage } from './relay';
+
+export const WORLD = 'world';
+const PRESENCE_EVERY = 0.1;
+const BOSS_SYNC_EVERY = 0.08;
+const STALE_AFTER = 4;
+const PVP_SCALE = 0.6;
+const BAG_TTL = 90;
+const PVP_GOLD_LOSS = 0.2;
+const HEAL_CRIT_MULT = 1.6;
+const DRAGON_LEASH = 190;
+const SOLO_BONUS = 1.25;
+
+const inWild = (x: number, y: number) => !isTown(x, y);
+
+type Vec = { x: number; y: number };
+type Member = {
+  id: number;
+  x: number;
+  y: number;
+  dead: boolean;
+  hp: number;
+  maxHp: number;
+};
+
+export type PlayerView = {
+  id: number;
+  name: string;
+  cls: Cls;
+  color: string;
+  acc: Accessory;
+  lvl: number;
+  x: number;
+  y: number;
+  ang: number;
+  hp: number;
+  maxHp: number;
+  dead: boolean;
+  dodge: boolean;
+  block: boolean;
+  rage: boolean;
+  gear: Record<Slot, Rarity | null>;
+  weaponUpgrade?: number;
+  shieldPower?: number;
+  atk?: number;
+  sk?: SkillKey;
+};
+
+export type Remote = PlayerView & {
+  tx: number;
+  ty: number;
+  seen: number;
+  zone: string;
+};
+
+export type Enemy = {
+  id: string;
+  kind: MobKind | 'boss';
+  lvl: number;
+  x: number;
+  y: number;
+  tx: number;
+  ty: number;
+  ang: number;
+  hp: number;
+  maxHp: number;
+  dead: boolean;
+  respawnAt: number;
+  stunnedUntil: number;
+  busyUntil: number;
+  nextAttack: number;
+  home: Vec;
+  threat: Map<number, number>;
+  taunt: { uid: number; until: number } | null;
+  region?: RegionId;
+  variant?: 'core' | 'mecha-bot' | 'turret' | 'dragon' | 'seal' | 'totem';
+  dragon?: DragonKind;
+  gate?: string;
+  bam?: BamDef;
+  displayName?: string;
+  scale?: number;
+  engagedUntil?: number;
+};
+
+type Boss = Enemy & {
+  invuln: boolean;
+  staggeredUntil: number;
+  mechanicsDone: number[];
+  mechanic: { pads: Vec[]; until: number } | null;
+  enraged: boolean;
+  nextAdds: number;
+  lastPattern: string | null;
+  nextSwing: number;
+};
+
+export type Telegraph = {
+  id: string;
+  shape: 'circle' | 'cone' | 'ring' | 'line' | 'square';
+  x: number;
+  y: number;
+  r: number;
+  r2: number;
+  w: number;
+  ang: number;
+  arc: number;
+  start: number;
+  end: number;
+  dmg: number;
+  src: string;
+  follow?: number;
+  followEnd?: boolean;
+  toxic?: boolean;
+  slow?: number;
+  slowFactor?: number;
+};
+
+type Projectile = {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  until: number;
+  mult: number;
+};
+
+export type Fx = {
+  kind: string;
+  x: number;
+  y: number;
+  at: number;
+  v?: number;
+  a?: number;
+  r?: number;
+  arc?: number;
+  color?: string;
+};
+
+export type ClearRecord = { time: number; names: string[] };
+
+export type TerrainZone = {
+  x: number;
+  y: number;
+  r: number;
+  until: number;
+  kind: 'steam' | 'rubble';
+};
+
+export type FimbulState = {
+  phase: 'dragons' | 'merge';
+  mergeUntil: number;
+  meter: number;
+  pair: number;
+  firstDeath: number;
+  heartUntil: number;
+  nextBreath: number;
+  breathUntil: number;
+  nextMechanic: number;
+  covers: { x: number; y: number }[];
+  tethers: { a: number; b: number; until: number }[];
+  ember: { x: number; y: number; carrier: number | null; until: number } | null;
+  runes: { x: number; y: number }[];
+  runesUntil: number;
+  ice: { target: number; x: number; y: number; until: number } | null;
+  killed: DragonKind[];
+  finalStorm: boolean;
+};
+
+export type Raid = {
+  id: string;
+  kind: RaidKind;
+  members: number[];
+  host: number;
+  state: 'countdown' | 'fight' | 'won' | 'wiped';
+  countdownUntil: number;
+  started: number;
+  endAt: number;
+  boss: Boss;
+  adds: Enemy[];
+  rewarded: boolean;
+  arenaR: number;
+  shrinksDone: number[];
+  toxicZones: { x: number; y: number; r: number }[];
+  terrain: TerrainZone[];
+  damage: Record<number, number>;
+  fimbul?: FimbulState;
+  troll?: {
+    nextSlam: number;
+    nextBoulders: number;
+    nextSummon: number;
+    nextSteal: number;
+    nextConduit: number;
+    totemsUntil: number;
+    steal: { target: number; x: number; y: number; until: number } | null;
+    stolenUntil: number;
+    conduit: {
+      x1: number;
+      y1: number;
+      x2: number;
+      y2: number;
+      until: number;
+    } | null;
+  };
+  mecha?: {
+    nextTurrets: number;
+    turretsUntil: number;
+    checksDone: number[];
+    coresUntil: number;
+    split: boolean;
+    splitUntil: number;
+    firstBotDeath: number;
+  };
+};
+
+export type Bag = {
+  id: string;
+  owner: number;
+  x: number;
+  y: number;
+  gold: number;
+  item: Item | null;
+  expires: number;
+};
+
+export type Toast = {
+  text: string;
+  rarity: Rarity | null;
+  kind?: 'success' | 'fail';
+  until: number;
+};
+export type Popup = {
+  text: string;
+  kind: 'block' | 'perfect';
+  until: number;
+};
+
+export type PartyMember = { id: number; name: string; cls: Cls };
+export type Party = { id: string; leader: number; members: PartyMember[] };
+export type Invite = { from: number; name: string; partyId: string };
+
+export const PARTY_SIZE = 20;
+
+export type ChatChannel = 'world' | 'party';
+export type ChatLine = { from: number; name: string; text: string };
+export type ChatMessage = {
+  id: string;
+  ch: ChatChannel;
+  from: number;
+  name: string;
+  text: string;
+  at: number;
+};
+
+const CHAT_MAX = 200;
+const CHAT_HISTORY = 50;
+const CHAT_COOLDOWN = 0.6;
+
+const dist = (ax: number, ay: number, bx: number, by: number) =>
+  Math.hypot(ax - bx, ay - by);
+const clamp = (v: number, lo: number, hi: number) =>
+  Math.max(lo, Math.min(hi, v));
+const angleDiff = (a: number, b: number) =>
+  ((((a - b + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) -
+  Math.PI;
+const rad = (deg: number) => (deg * Math.PI) / 180;
+const rand = (lo: number, hi: number) => lo + Math.random() * (hi - lo);
+const pickArmorSlot = () =>
+  ARMOR_SLOTS[Math.floor(Math.random() * ARMOR_SLOTS.length)];
+const num = (v: unknown, fallback = 0) =>
+  typeof v === 'number' && Number.isFinite(v) ? v : fallback;
+
+export const inCone = (
+  px: number,
+  py: number,
+  ox: number,
+  oy: number,
+  ang: number,
+  range: number,
+  arc: number,
+) => {
+  const d = dist(px, py, ox, oy);
+  if (d > range) return false;
+  return (
+    d < 1 || Math.abs(angleDiff(Math.atan2(py - oy, px - ox), ang)) <= arc / 2
+  );
+};
+
+const segmentDist = (
+  px: number,
+  py: number,
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+) => {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const len = dx * dx + dy * dy;
+  const t =
+    len === 0 ? 0 : clamp(((px - ax) * dx + (py - ay) * dy) / len, 0, 1);
+  return dist(px, py, ax + t * dx, ay + t * dy);
+};
+
+export const insideTelegraph = (t: Telegraph, x: number, y: number) => {
+  if (t.shape === 'circle') return dist(x, y, t.x, t.y) <= t.r;
+  if (t.shape === 'square')
+    return Math.abs(x - t.x) <= t.r && Math.abs(y - t.y) <= t.r;
+  if (t.shape === 'ring') {
+    const d = dist(x, y, t.x, t.y);
+    return d >= t.r2 && d <= t.r;
+  }
+  if (t.shape === 'line') {
+    const dx = x - t.x;
+    const dy = y - t.y;
+    const along = dx * Math.cos(t.ang) + dy * Math.sin(t.ang);
+    const across = -dx * Math.sin(t.ang) + dy * Math.cos(t.ang);
+    return along >= 0 && along <= t.r && Math.abs(across) <= t.w / 2;
+  }
+  return inCone(x, y, t.x, t.y, t.ang, t.r, t.arc);
+};
+
+const makeEnemy = (
+  kind: MobKind | 'boss',
+  x: number,
+  y: number,
+  hp: number,
+  lvl = 20,
+  region?: RegionId,
+): Enemy => ({
+  id: newId(),
+  kind,
+  lvl,
+  x,
+  y,
+  tx: x,
+  ty: y,
+  ang: 0,
+  hp,
+  maxHp: hp,
+  dead: false,
+  respawnAt: 0,
+  stunnedUntil: 0,
+  busyUntil: 0,
+  nextAttack: 0,
+  home: { x, y },
+  threat: new Map(),
+  taunt: null,
+  region,
+});
+
+const makeBoss = (kind: RaidKind): Boss => {
+  const def = RAID_DEFS[kind];
+  return {
+    ...makeEnemy('boss', ARENA.x, ARENA.y - 150, def.hp, def.level),
+    id: 'boss',
+    displayName: def.name,
+    invuln: false,
+    staggeredUntil: 0,
+    mechanicsDone: [],
+    mechanic: null,
+    enraged: false,
+    nextAdds: 0,
+    lastPattern: null,
+    nextSwing: 0,
+  };
+};
+
+export class Game {
+  readonly uid: number;
+  readonly name: string;
+  readonly c: Character;
+  private relay: Relay;
+
+  x = SPAWN.x;
+  y = SPAWN.y;
+  ang = 0;
+  hp: number;
+  dead = false;
+  respawnAt = 0;
+  dash: { vx: number; vy: number; until: number } | null = null;
+  weakUntil = 0;
+  slowUntil = 0;
+  slowFactor = 1;
+  iframesUntil = 0;
+  rageUntil = 0;
+  lastHurt = 0;
+  private nextHazard = 0;
+  private nextPoison = 0;
+  private nextTerrainTick = 0;
+  cds: Partial<Record<SkillKey, number>> = {};
+  attacks = 0;
+  lastSkill: SkillKey = 'primary';
+
+  move: Vec = { x: 0, y: 0 };
+  aim: Vec = { x: SPAWN.x + 1, y: SPAWN.y };
+  block = false;
+  blockStartedAt = 0;
+  holdPrimary = false;
+  keyboardAim = false;
+  popup: Popup | null = null;
+  areaPopup: { text: string; until: number } | null = null;
+  private lastRegion: RegionId = regionAt(SPAWN.x, SPAWN.y).id;
+
+  zone = WORLD;
+  remotes = new Map<number, Remote>();
+  mobs: Enemy[] = [];
+  bams: Enemy[] = [];
+  tele: Telegraph[] = [];
+  proj: Projectile[] = [];
+  fx: Fx[] = [];
+  raid: Raid | null = null;
+  bestTimes: Partial<Record<RaidKind, ClearRecord>> = {};
+  seenRegions = new Set<RegionId>(['town']);
+  party: Party | null = null;
+  invites: Invite[] = [];
+  market = new Map<number, { name: string; listings: Listing[] }>();
+  private vendorStocks = new Map<string, Item[]>();
+  private vendorLevels = new Map<string, number>();
+  pendingBuy: string | null = null;
+  log: { text: string; at: number }[] = [];
+  chat: ChatMessage[] = [];
+  bubbles = new Map<number, { text: string; until: number }>();
+  private nextChat = 0;
+  toasts: Toast[] = [];
+  upgradeResult: {
+    text: string;
+    kind: 'success' | 'fail';
+    itemId: string;
+    until: number;
+  } | null = null;
+  bags = new Map<string, Bag>();
+  disconnectedSince = performance.now() / 1000;
+  private grabbing = new Map<string, number>();
+  private scheduled: { at: number; run: () => void }[] = [];
+  shout: { text: string; until: number } | null = null;
+  connected = false;
+
+  private nextPresence = 0;
+  private nextBossSync = 0;
+  private nextBamSync = 0;
+  private saveTimer: number | undefined;
+
+  constructor(
+    uid: number,
+    name: string,
+    character: Character,
+    relay: Relay,
+    chatHistory: ChatLine[] = [],
+    clears: Partial<Record<RaidKind, ClearRecord>> = {},
+  ) {
+    this.uid = uid;
+    this.name = name;
+    this.c = character;
+    this.relay = relay;
+    this.bestTimes = clears;
+    this.seenRegions = new Set(character.seenRegions ?? ['town']);
+    this.seenRegions.add(this.region.id);
+    if (!isWalkable(this.x, this.y)) {
+      this.x = SPAWN.x;
+      this.y = SPAWN.y;
+    }
+    this.hp = maxHp(character);
+    GATES.forEach((gate) => {
+      if (character.gates?.includes(gate.id)) return;
+      const guardian = makeEnemy(
+        gate.kind,
+        gate.spawn.x,
+        gate.spawn.y,
+        gate.hp,
+        gate.level,
+        gate.region,
+      );
+      guardian.gate = gate.id;
+      guardian.displayName = gate.guardianName;
+      this.mobs.push(guardian);
+    });
+    REGIONS.forEach((region) => {
+      const spawns = region.mobs.flatMap((spawn) => {
+        const [lo, hi] = spawn.levels;
+        return Array.from({ length: spawn.count }, () => ({
+          kind: spawn.kind,
+          lvl: lo + Math.floor(Math.random() * (hi - lo + 1)),
+        }));
+      });
+      spawns.sort((a, b) => a.lvl - b.lvl);
+      const cols = Math.max(
+        1,
+        Math.ceil(Math.sqrt(spawns.length * (region.w / region.h))),
+      );
+      const rows = Math.max(1, Math.ceil(spawns.length / cols));
+      spawns.forEach((spawn, i) => {
+        const col = i % cols;
+        const row = Math.floor(i / cols);
+        const x = region.x + ((col + 0.5) / cols) * region.w + rand(-22, 22);
+        const y = region.y + ((row + 0.5) / rows) * region.h + rand(-22, 22);
+        this.mobs.push(
+          makeEnemy(
+            spawn.kind,
+            x,
+            y,
+            mobStats(spawn.kind, spawn.lvl).hp,
+            spawn.lvl,
+            region.id,
+          ),
+        );
+      });
+    });
+    BAM_TYPES.forEach((def) => {
+      const region = REGIONS.find((r) => r.id === def.region);
+      if (!region) return;
+      const spot = randomSpotInRegion(region);
+      const bam = makeEnemy(
+        'soldat',
+        spot.x,
+        spot.y,
+        def.hp,
+        def.level,
+        def.region,
+      );
+      bam.id = `bam:${def.id}`;
+      bam.bam = def;
+      bam.displayName = def.name;
+      this.bams.push(bam);
+    });
+    relay.onMessage = (message) => this.receive(message);
+    relay.onStatus = (connected) => {
+      this.connected = connected;
+      if (connected) this.announce();
+      else this.disconnectedSince = performance.now() / 1000;
+    };
+    this.chat = chatHistory.map((line) => ({
+      ...line,
+      id: newId(),
+      ch: 'world' as const,
+      at: 0,
+    }));
+    relay.join(WORLD);
+    this.connected = relay.connected;
+    if (this.connected) this.announce();
+  }
+
+  private announce() {
+    this.persist();
+    this.relay.send(WORLD, { t: 'ah_hello' });
+    this.sendListings();
+    this.shareParty();
+  }
+
+  destroy() {
+    window.clearTimeout(this.saveTimer);
+    this.persist();
+  }
+
+  // Persistence and log ----------------------------------------------------
+
+  private persist() {
+    this.relay.set(this.c);
+  }
+
+  save() {
+    window.clearTimeout(this.saveTimer);
+    this.saveTimer = window.setTimeout(() => this.persist(), 500);
+  }
+
+  say(text: string, now = performance.now() / 1000) {
+    this.log = [...this.log.slice(-5), { text, at: now }];
+  }
+
+  gain(item: Item, now: number) {
+    if (this.c.inventory.length >= INVENTORY_SIZE) {
+      this.say(`Ryggsekken er full, ${item.name} ble liggende.`, now);
+      return;
+    }
+    this.c.inventory.push(item);
+    this.toasts = [
+      ...this.toasts.slice(-2),
+      {
+        text: `Du fikk: ${item.name} · ${RARITY_NAMES[item.rarity]}`,
+        rarity: item.rarity,
+        until: now + 4,
+      },
+    ];
+    this.say(`Du fikk ${item.name}!`, now);
+  }
+
+  private toastGold(gold: number, now: number) {
+    this.toasts = [
+      ...this.toasts.slice(-2),
+      { text: `+${gold} gull`, rarity: null, until: now + 3 },
+    ];
+  }
+
+  get maxHp() {
+    return maxHp(this.c);
+  }
+
+  get region() {
+    return regionAt(this.x, this.y);
+  }
+
+  hasSeen(regionId: RegionId) {
+    return this.seenRegions.has(regionId);
+  }
+
+  isGateOpen(gateId: string) {
+    return this.c.gates?.includes(gateId) ?? false;
+  }
+
+  private canWalk(x: number, y: number) {
+    return isWalkable(x, y);
+  }
+
+  get currentBam() {
+    return this.bams.find((bam) => bam.region === this.region.id) ?? null;
+  }
+
+  get nearbyVillager() {
+    if (this.raid) return null;
+    return (
+      VILLAGERS.find(
+        (villager) => dist(this.x, this.y, villager.x, villager.y) < 110,
+      ) ?? null
+    );
+  }
+
+  private bamHostId(def: BamDef) {
+    const ids = [
+      ...(this.region.id === def.region ? [this.uid] : []),
+      ...[...this.remotes.values()]
+        .filter(
+          (remote) =>
+            remote.zone === WORLD &&
+            regionAt(remote.x, remote.y).id === def.region,
+        )
+        .map((remote) => remote.id),
+    ];
+    return ids.length > 0 ? Math.min(...ids) : null;
+  }
+
+  protectedByBam(x: number, y: number) {
+    const now = performance.now() / 1000;
+    return this.bams.some(
+      (bam) =>
+        bam.bam &&
+        !bam.dead &&
+        (bam.engagedUntil ?? 0) > now &&
+        dist(x, y, bam.x, bam.y) <= bam.bam.radius,
+    );
+  }
+
+  setBlock(down: boolean, now: number) {
+    if (down && !this.block) this.blockStartedAt = now;
+    this.block = down;
+  }
+
+  get inRaid() {
+    return this.raid !== null;
+  }
+
+  ready(skill: SkillKey, now: number) {
+    return now >= (this.cds[skill] ?? 0);
+  }
+
+  // Character actions --------------------------------------------------------
+
+  equip(itemId: string) {
+    if (equip(this.c, itemId)) {
+      this.hp = Math.min(this.hp, this.maxHp);
+      this.save();
+    }
+  }
+
+  upgrade(item: Item, now = performance.now() / 1000) {
+    if (!canUpgrade(item)) return;
+    const cost = upgradeCost(item);
+    if (this.c.gold < cost) {
+      this.say('Du har ikke nok gull.', now);
+      return;
+    }
+    const chance = upgradeChance(item);
+    this.c.gold -= cost;
+    if (Math.random() * 100 < chance) {
+      applyUpgrade(item);
+      const text = `${item.name} → +${item.upgrade}`;
+      this.upgradeResult = {
+        text,
+        kind: 'success',
+        itemId: item.id,
+        until: now + 4,
+      };
+      this.toasts = [
+        ...this.toasts.slice(-2),
+        { text, rarity: item.rarity, kind: 'success', until: now + 4 },
+      ];
+      this.say(text, now);
+    } else {
+      const text = `${item.name} feilet (${chance}%). Fortsatt +${item.upgrade}.`;
+      this.upgradeResult = {
+        text,
+        kind: 'fail',
+        itemId: item.id,
+        until: now + 4,
+      };
+      this.toasts = [
+        ...this.toasts.slice(-2),
+        { text, rarity: null, kind: 'fail', until: now + 4 },
+      ];
+      this.say(text, now);
+    }
+    this.save();
+  }
+
+  discard(itemId: string) {
+    const item = this.c.inventory.find((i) => i.id === itemId);
+    if (!item) return;
+    this.c.inventory = this.c.inventory.filter((i) => i.id !== itemId);
+    this.say(`Du kastet ${item.name}.`);
+    this.save();
+  }
+
+  unequip(slot: Exclude<Slot, 'weapon'>) {
+    if (unequip(this.c, slot)) {
+      this.hp = Math.min(this.hp, this.maxHp);
+      this.save();
+    } else {
+      this.say('Ryggsekken er full.');
+    }
+  }
+
+  customize(color: string, accessory: Accessory) {
+    this.c.color = color;
+    this.c.accessory = accessory;
+    this.save();
+  }
+
+  refreshVendor(villagerId?: string) {
+    const villagers = villagerId
+      ? VILLAGERS.filter((villager) => villager.id === villagerId)
+      : VILLAGERS;
+    villagers.forEach((villager) => {
+      if (villager.role === 'raids') return;
+      const stock = this.vendorStocks.get(villager.id);
+      if (
+        this.vendorLevels.get(villager.id) === this.c.level &&
+        stock?.length
+      ) {
+        return;
+      }
+      this.vendorStocks.set(
+        villager.id,
+        makeVendorStock(this.c.level, this.c.cls, villager.role),
+      );
+      this.vendorLevels.set(villager.id, this.c.level);
+    });
+  }
+
+  getVendorStock(villagerId: string) {
+    this.refreshVendor(villagerId);
+    return this.vendorStocks.get(villagerId) ?? [];
+  }
+
+  buyVendor(villagerId: string, itemId: string) {
+    const stock = this.getVendorStock(villagerId);
+    const item = stock.find((i) => i.id === itemId);
+    if (!item) return;
+    if (item.level > this.c.level) {
+      this.say('Du er for lav level for denne varen.');
+      return;
+    }
+    const price = vendorBuyPrice(item);
+    if (this.c.gold < price) {
+      this.say('Du har ikke nok gull.');
+      return;
+    }
+    if (this.c.inventory.length >= INVENTORY_SIZE) {
+      this.say('Ryggsekken er full.');
+      return;
+    }
+    this.c.gold -= price;
+    this.c.inventory.push(item);
+    this.vendorStocks.set(
+      villagerId,
+      stock.filter((i) => i.id !== itemId),
+    );
+    this.say(`Du kjøpte ${item.name} for ${price} gull.`);
+    this.save();
+  }
+
+  sellVendor(itemId: string) {
+    const item = this.c.inventory.find((i) => i.id === itemId);
+    if (!item) return;
+    const price = vendorSellPrice(item);
+    this.c.gold += price;
+    this.c.inventory = this.c.inventory.filter((i) => i.id !== itemId);
+    this.toastGold(price, performance.now() / 1000);
+    this.say(`Du solgte ${item.name} for ${price} gull.`);
+    this.save();
+  }
+
+  sellAllVendor() {
+    if (this.c.inventory.length === 0) return;
+    const total = this.c.inventory.reduce(
+      (sum, item) => sum + vendorSellPrice(item),
+      0,
+    );
+    const count = this.c.inventory.length;
+    this.c.gold += total;
+    this.c.inventory = [];
+    this.toastGold(total, performance.now() / 1000);
+    this.say(`Du solgte ${count} gjenstander for ${total} gull.`);
+    this.save();
+  }
+
+  // Auction house -------------------------------------------------------------
+
+  private sendListings() {
+    this.relay.send(WORLD, { t: 'ah_have', listings: this.c.listings });
+  }
+
+  listItem(itemId: string, price: number) {
+    const item = this.c.inventory.find((i) => i.id === itemId);
+    if (!item || !Number.isInteger(price) || price < 1 || price > 99999) return;
+    if (this.c.listings.length >= MAX_LISTINGS) {
+      this.say(`Du kan ha maks ${MAX_LISTINGS} ting ute samtidig.`);
+      return;
+    }
+    this.c.inventory = this.c.inventory.filter((i) => i.id !== itemId);
+    this.c.listings.push({ id: newId(), item, price });
+    this.save();
+    this.sendListings();
+  }
+
+  cancelListing(listingId: string) {
+    const listing = this.c.listings.find((l) => l.id === listingId);
+    if (!listing) return;
+    if (this.c.inventory.length >= INVENTORY_SIZE) {
+      this.say('Ryggsekken er full.');
+      return;
+    }
+    this.c.listings = this.c.listings.filter((l) => l.id !== listingId);
+    this.c.inventory.push(listing.item);
+    this.save();
+    this.sendListings();
+  }
+
+  buy(sellerId: number, listingId: string) {
+    const listing = this.market
+      .get(sellerId)
+      ?.listings.find((l) => l.id === listingId);
+    if (!listing || this.pendingBuy) return;
+    if (this.c.gold < listing.price) {
+      this.say('Du har ikke nok gull.');
+      return;
+    }
+    if (this.c.inventory.length >= INVENTORY_SIZE) {
+      this.say('Ryggsekken er full.');
+      return;
+    }
+    this.pendingBuy = listingId;
+    window.setTimeout(() => {
+      if (this.pendingBuy === listingId) this.pendingBuy = null;
+    }, 4000);
+    this.relay.send(WORLD, { t: 'ah_buy', to: sellerId, id: listingId });
+  }
+
+  private onBuyRequest(from: number, fromName: string, listingId: string) {
+    const listing = this.c.listings.find((l) => l.id === listingId);
+    if (!listing) return;
+    this.c.listings = this.c.listings.filter((l) => l.id !== listingId);
+    this.c.gold += listing.price;
+    this.save();
+    this.say(
+      `${fromName} kjøpte ${listing.item.name} for ${listing.price} gull!`,
+    );
+    this.relay.send(WORLD, { t: 'ah_sold', buyer: from, listing });
+    this.sendListings();
+  }
+
+  private onSold(from: number, listing: Listing) {
+    const seller = this.market.get(from);
+    if (seller)
+      seller.listings = seller.listings.filter((l) => l.id !== listing.id);
+    if (this.pendingBuy !== listing.id) return;
+    this.pendingBuy = null;
+    this.c.gold = Math.max(0, this.c.gold - listing.price);
+    this.gain(listing.item, performance.now() / 1000);
+    this.save();
+  }
+
+  // Party -----------------------------------------------------------------
+
+  private get me(): PartyMember {
+    return { id: this.uid, name: this.name, cls: this.c.cls };
+  }
+
+  private shareParty() {
+    if (this.party && this.party.leader === this.uid) {
+      this.relay.send(WORLD, { t: 'party', party: this.party });
+    }
+  }
+
+  invite(uid: number) {
+    if (this.party && this.party.leader !== this.uid) {
+      this.say('Bare gruppelederen kan invitere.');
+      return;
+    }
+    if (this.party && this.party.members.length >= PARTY_SIZE) {
+      this.say('Gruppen er full.');
+      return;
+    }
+    if (!this.party) {
+      this.party = {
+        id: `party-${newId()}`,
+        leader: this.uid,
+        members: [this.me],
+      };
+    }
+    this.relay.send(WORLD, { t: 'invite', to: uid, party: this.party.id });
+    this.say(
+      `Invitasjon sendt til ${this.remotes.get(uid)?.name ?? 'spilleren'}.`,
+    );
+  }
+
+  acceptInvite(invite: Invite) {
+    this.invites = this.invites.filter((i) => i !== invite);
+    if (this.party) return;
+    this.relay.send(WORLD, {
+      t: 'party_join',
+      to: invite.from,
+      party: invite.partyId,
+      cls: this.c.cls,
+    });
+  }
+
+  declineInvite(invite: Invite) {
+    this.invites = this.invites.filter((i) => i !== invite);
+    this.relay.send(WORLD, { t: 'invite_no', to: invite.from });
+  }
+
+  leaveParty() {
+    const party = this.party;
+    if (!party) return;
+    this.party = null;
+    const rest = party.members.filter((m) => m.id !== this.uid);
+    if (party.leader !== this.uid) {
+      this.relay.send(WORLD, { t: 'party_leave', to: party.leader });
+    } else if (rest.length) {
+      this.relay.send(WORLD, {
+        t: 'party',
+        party: { ...party, leader: rest[0].id, members: rest },
+      });
+    }
+    this.say('Du forlot gruppen.');
+  }
+
+  private removeFromParty(uid: number) {
+    const party = this.party;
+    if (!party || !party.members.some((m) => m.id === uid)) return;
+    const rest = party.members.filter((m) => m.id !== uid);
+    if (uid === party.leader) {
+      this.party =
+        rest.length > 1
+          ? { ...party, leader: rest[0].id, members: rest }
+          : null;
+    } else {
+      this.party = rest.length > 1 ? { ...party, members: rest } : null;
+    }
+    this.shareParty();
+  }
+
+  get raidGroup() {
+    return this.party
+      ? this.party.members
+          .map((m) => m.id)
+          .filter(
+            (id) => id === this.uid || this.remotes.get(id)?.zone === WORLD,
+          )
+      : [this.uid];
+  }
+
+  canStartRaid(kind: RaidKind) {
+    return (
+      !this.raid &&
+      (!this.party || this.party.leader === this.uid) &&
+      this.raidGroup.length <= RAID_DEFS[kind].maxPlayers
+    );
+  }
+
+  startRaid(now: number, kind: RaidKind = 'abakua') {
+    if (!this.canStartRaid(kind)) return;
+    const members = this.raidGroup;
+    const raidId = `raid-${newId()}`;
+    if (members.length > 1) {
+      this.relay.send(WORLD, { t: 'match', raid: raidId, members, kind });
+    }
+    this.onMatch(raidId, members, now, kind);
+  }
+
+  private onMatch(
+    raidId: string,
+    members: number[],
+    now: number,
+    kind: RaidKind = 'abakua',
+  ) {
+    if (!members.includes(this.uid) || this.raid) return;
+    if (members.length > RAID_DEFS[kind].maxPlayers) return;
+    this.relay.send(WORLD, { t: 'away' });
+    this.relay.join(raidId);
+    this.zone = raidId;
+    const slot = [...members].sort((a, b) => a - b).indexOf(this.uid);
+    const rowWidth = Math.min(900, 60 * members.length);
+    const spacing = rowWidth / Math.max(1, members.length - 1);
+    this.x = ARENA.x - rowWidth / 2 + slot * spacing;
+    this.y = ARENA.y + 330;
+    this.hp = this.maxHp;
+    this.dead = false;
+    this.slowUntil = 0;
+    this.dash = null;
+    this.tele = [];
+    this.proj = [];
+    this.raid = {
+      id: raidId,
+      kind,
+      members,
+      host: Math.min(...members),
+      state: 'countdown',
+      countdownUntil: now + 8,
+      started: 0,
+      endAt: 0,
+      boss: makeBoss(kind),
+      adds: [],
+      rewarded: false,
+      arenaR: ARENA.r,
+      shrinksDone: [],
+      toxicZones: [],
+      terrain: [],
+      damage: {},
+      fimbul: isDragonRaid(kind)
+        ? {
+            phase: 'dragons',
+            mergeUntil: 0,
+            meter: 0,
+            pair: 0,
+            firstDeath: 0,
+            heartUntil: 0,
+            nextBreath: 0,
+            breathUntil: 0,
+            nextMechanic: now + 12,
+            covers: [],
+            tethers: [],
+            ember: null,
+            runes: [],
+            runesUntil: 0,
+            ice: null,
+            killed: [],
+            finalStorm: false,
+          }
+        : undefined,
+      troll:
+        kind === 'troll'
+          ? {
+              nextSlam: now + 5,
+              nextBoulders: now + 8,
+              nextSummon: now + 16,
+              nextSteal: now + 22,
+              nextConduit: now + 18,
+              totemsUntil: 0,
+              steal: null,
+              stolenUntil: 0,
+              conduit: null,
+            }
+          : undefined,
+      mecha:
+        kind === 'mecha'
+          ? {
+              nextTurrets: now + 14,
+              turretsUntil: 0,
+              checksDone: [],
+              coresUntil: 0,
+              split: false,
+              splitUntil: 0,
+              firstBotDeath: 0,
+            }
+          : undefined,
+    };
+    if (isDragonRaid(kind)) {
+      this.raid.boss.dead = true;
+      this.raid.boss.hp = this.raid.boss.maxHp;
+      this.spawnDragons(
+        this.raid,
+        kind === 'dragon20'
+          ? ['frost', 'ember', 'storm', 'aurora']
+          : ['frost', 'ember'],
+        now,
+      );
+    }
+    this.areaPopup = null;
+    this.say(
+      isDragonRaid(kind)
+        ? 'Fire drager våkner! Del dere og følg mekanikkene!'
+        : kind === 'mecha'
+          ? 'Mecha-Abakua aktiveres… Del dere og følg instruksene!'
+          : kind === 'troll'
+            ? 'Trollkongen våkner i hulen… Ødelegg totemene hans!'
+            : 'Gruppen er klar! Ond Abakua venter…',
+      now,
+    );
+  }
+
+  leaveRaid() {
+    if (!this.raid) return;
+    this.scheduled = [];
+    this.relay.leave(this.raid.id);
+    this.raid = null;
+    this.zone = WORLD;
+    this.x = SPAWN.x;
+    this.y = SPAWN.y;
+    this.lastRegion = this.region.id;
+    this.areaPopup = null;
+    this.hp = this.maxHp;
+    this.dead = false;
+    this.slowUntil = 0;
+    this.dash = null;
+    this.tele = [];
+    this.proj = [];
+    [...this.remotes.values()]
+      .filter((r) => r.zone !== WORLD)
+      .forEach((r) => this.remotes.delete(r.id));
+    this.announce();
+  }
+
+  // Networking ----------------------------------------------------------------
+
+  sendChat(ch: ChatChannel, text: string) {
+    const now = performance.now() / 1000;
+    const clean = text.trim().slice(0, CHAT_MAX);
+    if (!clean || now < this.nextChat) return;
+    if (ch === 'party' && !this.party) {
+      this.say('Du er ikke i en gruppe.', now);
+      return;
+    }
+    this.nextChat = now + CHAT_COOLDOWN;
+    if (ch === 'world') this.relay.push('chat', { text: clean });
+    this.relay.send(WORLD, {
+      t: 'chat',
+      ch,
+      text: clean,
+      party: this.party?.id,
+    });
+    this.addChat(ch, this.uid, this.name, clean, now);
+  }
+
+  private addChat(
+    ch: ChatChannel,
+    from: number,
+    name: string,
+    text: string,
+    now: number,
+  ) {
+    this.chat = [
+      ...this.chat.slice(-(CHAT_HISTORY - 1)),
+      { id: newId(), ch, from, name, text, at: now },
+    ];
+    this.bubbles.set(from, { text, until: now + 5 });
+  }
+
+  private receive({ room, from, name, data }: RelayMessage) {
+    const now = performance.now() / 1000;
+    if (data.t === 'chat' && room === WORLD) {
+      const ch: ChatChannel = data.ch === 'party' ? 'party' : 'world';
+      const text = String(data.text ?? '').slice(0, CHAT_MAX);
+      const party = this.party;
+      const inMyParty =
+        party !== null &&
+        party.id === data.party &&
+        party.members.some((m) => m.id === from);
+      if (text && (ch === 'world' || inMyParty))
+        this.addChat(ch, from, name, text, now);
+      return;
+    }
+    switch (data.t) {
+      case 'p': {
+        const view = data.v as PlayerView;
+        const existing = this.remotes.get(from);
+        const zone = room === WORLD ? WORLD : room;
+        this.remotes.set(from, {
+          ...view,
+          id: from,
+          name,
+          x: existing?.zone === zone ? existing.x : num(view.x),
+          y: existing?.zone === zone ? existing.y : num(view.y),
+          tx: num(view.x),
+          ty: num(view.y),
+          seen: now,
+          zone,
+        });
+        break;
+      }
+      case 'away':
+      case 'bye':
+        if (room === WORLD) {
+          if (data.t === 'bye') {
+            this.removeFromParty(from);
+            this.invites = this.invites.filter((i) => i.from !== from);
+            this.market.delete(from);
+            [...this.bags.values()]
+              .filter((bag) => bag.owner === from)
+              .forEach((bag) => this.bags.delete(bag.id));
+          }
+        }
+        if (this.remotes.get(from)?.zone === room) this.remotes.delete(from);
+        break;
+      case 'ah_hello':
+        this.sendListings();
+        this.shareParty();
+        this.bags.forEach((bag) => {
+          if (bag.owner === this.uid) {
+            this.relay.send(WORLD, { t: 'bag', bag, ttl: bag.expires - now });
+          }
+        });
+        break;
+      case 'pvp':
+        if (
+          data.to === this.uid &&
+          !this.raid &&
+          inWild(this.x, this.y) &&
+          !this.protectedByBam(this.x, this.y)
+        ) {
+          const attacker = this.remotes.get(from);
+          this.hurtMe(
+            num(data.v),
+            attacker?.x ?? this.x,
+            attacker?.y ?? this.y,
+            now,
+            false,
+            { id: from, name },
+            attacker?.lvl ?? this.c.level,
+          );
+        }
+        break;
+      case 'killed':
+        if (data.to === this.uid) this.say(`Du slo ut ${name}!`, now);
+        break;
+      case 'bag': {
+        const bag = data.bag as Bag;
+        this.bags.set(bag.id, {
+          ...bag,
+          owner: from,
+          expires: now + num(data.ttl),
+        });
+        break;
+      }
+      case 'bag_gone':
+        this.bags.delete(String(data.id));
+        break;
+      case 'grab': {
+        const bag = this.bags.get(String(data.id));
+        if (data.to === this.uid && bag && bag.owner === this.uid) {
+          this.bags.delete(bag.id);
+          this.relay.send(WORLD, { t: 'bag_taken', id: bag.id, by: from });
+        }
+        break;
+      }
+      case 'bag_taken': {
+        const bag = this.bags.get(String(data.id));
+        this.bags.delete(String(data.id));
+        if (bag && data.by === this.uid) this.claimBag(bag, now);
+        break;
+      }
+      case 'ah_have':
+        this.market.set(from, {
+          name,
+          listings: Array.isArray(data.listings)
+            ? (data.listings as Listing[])
+            : [],
+        });
+        break;
+      case 'ah_buy':
+        if (data.to === this.uid)
+          this.onBuyRequest(from, name, String(data.id));
+        break;
+      case 'ah_sold':
+        if (data.buyer === this.uid) this.onSold(from, data.listing as Listing);
+        else {
+          const seller = this.market.get(from);
+          const sold = data.listing as Listing;
+          if (seller)
+            seller.listings = seller.listings.filter((l) => l.id !== sold.id);
+        }
+        break;
+      case 'invite':
+        if (data.to !== this.uid) break;
+        if (this.party) {
+          this.relay.send(WORLD, { t: 'invite_no', to: from, busy: true });
+        } else if (!this.invites.some((i) => i.from === from)) {
+          this.invites = [
+            ...this.invites,
+            { from, name, partyId: String(data.party) },
+          ];
+        }
+        break;
+      case 'invite_no':
+        if (data.to === this.uid) {
+          this.say(
+            data.busy
+              ? `${name} er allerede i en gruppe.`
+              : `${name} takket nei.`,
+            now,
+          );
+        }
+        break;
+      case 'party_join': {
+        const party = this.party;
+        if (data.to !== this.uid || !party || party.leader !== this.uid) break;
+        if (party.id !== data.party || party.members.length >= PARTY_SIZE)
+          break;
+        if (!party.members.some((m) => m.id === from)) {
+          this.party = {
+            ...party,
+            members: [
+              ...party.members,
+              { id: from, name, cls: data.cls as Cls },
+            ],
+          };
+          this.say(`${name} ble med i gruppen.`, now);
+          this.shareParty();
+        }
+        break;
+      }
+      case 'party_leave':
+        if (data.to === this.uid) {
+          this.removeFromParty(from);
+          this.say(`${name} forlot gruppen.`, now);
+        }
+        break;
+      case 'party': {
+        const party = data.party as Party;
+        if (party.members.some((m) => m.id === this.uid)) {
+          this.party = party.members.length > 1 ? party : null;
+        } else if (this.party?.id === party.id) {
+          this.party = null;
+          this.say('Du er ikke lenger i gruppen.', now);
+        }
+        break;
+      }
+      case 'match':
+        if (Array.isArray(data.members)) {
+          this.onMatch(
+            String(data.raid),
+            data.members as number[],
+            now,
+            data.kind === 'mecha' ? 'mecha' : 'abakua',
+          );
+        }
+        break;
+      case 'bam_state': {
+        if (from === this.uid) break;
+        const bam = this.bams.find((b) => b.id === String(data.id));
+        if (!bam) break;
+        bam.x = num(data.x, bam.x);
+        bam.y = num(data.y, bam.y);
+        bam.tx = bam.x;
+        bam.ty = bam.y;
+        bam.ang = num(data.ang, bam.ang);
+        bam.hp = num(data.hp, bam.hp);
+        bam.maxHp = num(data.maxHp, bam.maxHp);
+        bam.dead = Boolean(data.dead);
+        bam.respawnAt = now + num(data.respawnIn);
+        bam.engagedUntil = now + num(data.engagedIn);
+        break;
+      }
+      case 'bam_hit': {
+        if (from === this.uid) break;
+        const bam = this.bams.find((b) => b.id === String(data.id));
+        if (!bam?.bam || bam.dead) break;
+        if (this.bamHostId(bam.bam) !== this.uid) break;
+        bam.hp -= num(data.v);
+        bam.threat.set(from, (bam.threat.get(from) ?? 0) + num(data.v));
+        bam.engagedUntil = now + 5;
+        if (bam.hp <= 0) this.killBam(bam, now);
+        break;
+      }
+      case 'bam_tele':
+        if (from === this.uid) break;
+        this.tele.push({
+          ...(data.tele as Telegraph),
+          start: now + num(data.delay),
+          end: now + num(data.delay) + num(data.windup),
+        });
+        break;
+      case 'bam_died': {
+        if (from === this.uid) break;
+        const bam = this.bams.find((b) => b.id === String(data.id));
+        if (!bam?.bam) break;
+        bam.dead = true;
+        bam.hp = 0;
+        bam.respawnAt = now + num(data.respawnIn);
+        bam.engagedUntil = 0;
+        const contributors = Array.isArray(data.contributors)
+          ? (data.contributors as number[])
+          : [];
+        if (contributors.includes(this.uid)) this.rewardBam(bam.bam, now);
+        break;
+      }
+      default:
+        if (this.raid && room === this.raid.id)
+          this.receiveRaid(from, data, now);
+    }
+  }
+
+  private receiveRaid(from: number, data: RelayMessage['data'], now: number) {
+    const raid = this.raid!;
+    const isHost = raid.host === this.uid;
+    switch (data.t) {
+      case 'b':
+        if (from === raid.host && !isHost) this.applyBossSync(raid, data, now);
+        break;
+      case 'tele':
+        this.tele.push({
+          ...(data.tele as Telegraph),
+          start: now + num(data.delay),
+          end: now + num(data.delay) + num(data.windup),
+        });
+        break;
+      case 'hit':
+        if (isHost)
+          this.applyRaidHit(
+            String(data.id),
+            num(data.v),
+            num(data.threat),
+            from,
+            now,
+          );
+        break;
+      case 'taunt':
+        if (isHost) {
+          [raid.boss, ...raid.adds].forEach((e) => {
+            e.taunt = { uid: from, until: now + 6 };
+            e.threat.set(from, Math.max(0, ...e.threat.values()) + 100);
+          });
+        }
+        break;
+      case 'heal':
+        if (data.to === this.uid && !this.dead) {
+          this.hp = Math.min(this.maxHp, this.hp + num(data.v));
+          this.fx.push({
+            kind: data.crit === true ? 'healcrit' : 'heal',
+            x: this.x,
+            y: this.y - 30,
+            at: now,
+            v: num(data.v),
+          });
+        }
+        break;
+      case 'hurt':
+        if (data.to === this.uid) {
+          this.hurtMe(num(data.v), this.x, this.y, now, true);
+        }
+        break;
+      case 'steal':
+        if (data.to === this.uid) {
+          this.weakUntil = now + num(data.duration);
+          this.fx.push({
+            kind: 'steal',
+            x: this.x,
+            y: this.y - 30,
+            at: now,
+            v: Math.round(num(data.duration)),
+          });
+        }
+        break;
+      case 'revive':
+        if (data.to === this.uid && this.dead) {
+          this.dead = false;
+          this.hp = this.maxHp * 0.5;
+          this.slowUntil = 0;
+          this.say('Du ble gjenopplivet!', now);
+        }
+        break;
+      case 'pull':
+        this.pulled(num(data.x), num(data.y), now);
+        break;
+      case 'blast':
+        this.hurtMe(
+          num(data.dmg),
+          raid.boss.x,
+          raid.boss.y,
+          now,
+          true,
+          undefined,
+          raid.boss.lvl,
+        );
+        break;
+      case 'shout':
+        this.shout = { text: String(data.text), until: now + 3.5 };
+        break;
+      case 'end':
+        this.endRaid(data.result === 'won' ? 'won' : 'wiped', now);
+        break;
+    }
+  }
+
+  private applyBossSync(raid: Raid, data: RelayMessage['data'], now: number) {
+    const b = raid.boss;
+    b.tx = num(data.x, b.x);
+    b.ty = num(data.y, b.y);
+    b.ang = num(data.ang, b.ang);
+    b.hp = num(data.hp, b.hp);
+    b.dead = Boolean(data.dead);
+    b.invuln = Boolean(data.invuln);
+    b.enraged = Boolean(data.enraged);
+    b.staggeredUntil = now + num(data.stag);
+    b.mechanicsDone = Array.isArray(data.done)
+      ? (data.done as number[])
+      : b.mechanicsDone;
+    b.mechanic = Array.isArray(data.pads)
+      ? { pads: data.pads as Vec[], until: now + num(data.padsIn) }
+      : null;
+    if (raid.state === 'countdown' && data.state === 'fight') {
+      raid.state = 'fight';
+      raid.started = now - num(data.time);
+    }
+    raid.countdownUntil = now + num(data.cd);
+    raid.arenaR = num(data.ar, raid.arenaR);
+    raid.shrinksDone = Array.isArray(data.sd)
+      ? (data.sd as number[])
+      : raid.shrinksDone;
+    if (data.mecha && typeof data.mecha === 'object' && raid.mecha) {
+      const state = data.mecha as Record<string, unknown>;
+      raid.mecha.nextTurrets = now + num(state.nextTurrets);
+      raid.mecha.turretsUntil = now + num(state.turretsUntil);
+      raid.mecha.coresUntil = now + num(state.coresUntil);
+      raid.mecha.split = Boolean(state.split);
+      raid.mecha.splitUntil = now + num(state.splitUntil);
+      raid.mecha.checksDone = Array.isArray(state.checksDone)
+        ? (state.checksDone as number[])
+        : raid.mecha.checksDone;
+    }
+    if (data.fimbul && typeof data.fimbul === 'object' && raid.fimbul) {
+      const state = data.fimbul as Record<string, unknown>;
+      raid.fimbul.phase = state.phase === 'merge' ? 'merge' : 'dragons';
+      raid.fimbul.meter = num(state.meter);
+      raid.fimbul.pair = num(state.pair);
+      raid.fimbul.heartUntil = now + num(state.heartIn);
+      raid.fimbul.nextBreath = now + num(state.nextBreathIn);
+      raid.fimbul.breathUntil = now + num(state.breathIn);
+      raid.fimbul.nextMechanic = now + num(state.nextMechanicIn);
+      raid.fimbul.covers = Array.isArray(state.covers)
+        ? (state.covers as FimbulState['covers'])
+        : [];
+      raid.fimbul.tethers = Array.isArray(state.tethers)
+        ? (state.tethers as FimbulState['tethers']).map((tether) => ({
+            ...tether,
+            until: now + num(tether.until),
+          }))
+        : [];
+      raid.fimbul.ember =
+        state.ember && typeof state.ember === 'object'
+          ? {
+              ...(state.ember as NonNullable<FimbulState['ember']>),
+              until: now + num((state.ember as { until?: unknown }).until),
+            }
+          : null;
+      raid.fimbul.runes = Array.isArray(state.runes)
+        ? (state.runes as FimbulState['runes'])
+        : [];
+      raid.fimbul.runesUntil = now + num(state.runesIn);
+      raid.fimbul.ice =
+        state.ice && typeof state.ice === 'object'
+          ? {
+              ...(state.ice as NonNullable<FimbulState['ice']>),
+              until: now + num((state.ice as { until?: unknown }).until),
+            }
+          : null;
+      raid.fimbul.killed = Array.isArray(state.killed)
+        ? (state.killed as DragonKind[])
+        : [];
+      raid.fimbul.finalStorm = Boolean(state.finalStorm);
+    }
+    if (data.troll && typeof data.troll === 'object' && raid.troll) {
+      const state = data.troll as Record<string, unknown>;
+      raid.troll.totemsUntil = now + num(state.totemsIn);
+      raid.troll.steal =
+        state.steal && typeof state.steal === 'object'
+          ? {
+              ...(state.steal as {
+                target: number;
+                x: number;
+                y: number;
+                until: number;
+              }),
+              until: now + num((state.steal as { until?: unknown }).until),
+            }
+          : null;
+      raid.troll.stolenUntil = now + num(state.stolenIn);
+      raid.troll.conduit =
+        state.conduit && typeof state.conduit === 'object'
+          ? {
+              ...(state.conduit as {
+                x1: number;
+                y1: number;
+                x2: number;
+                y2: number;
+                until: number;
+              }),
+              until: now + num((state.conduit as { until?: unknown }).until),
+            }
+          : null;
+    }
+    raid.toxicZones = Array.isArray(data.toxicZones)
+      ? (data.toxicZones as Raid['toxicZones'])
+      : raid.toxicZones;
+    raid.terrain = Array.isArray(data.terrain)
+      ? (data.terrain as TerrainZone[]).map((zone) => ({
+          ...zone,
+          until: now + num(zone.until),
+        }))
+      : raid.terrain;
+    if (data.damage && typeof data.damage === 'object') {
+      raid.damage = data.damage as Record<number, number>;
+    }
+    const adds = Array.isArray(data.adds) ? (data.adds as Enemy[]) : [];
+    raid.adds = adds.map((a) => {
+      const old = raid.adds.find((o) => o.id === a.id);
+      return {
+        ...makeEnemy('soldat', old?.x ?? a.x, old?.y ?? a.y, a.maxHp, a.lvl),
+        id: a.id,
+        hp: a.hp,
+        tx: a.x,
+        ty: a.y,
+        ang: a.ang,
+        variant: a.variant,
+        dragon: a.dragon,
+        displayName: a.displayName,
+      };
+    });
+  }
+
+  private bossSync(raid: Raid, now: number) {
+    const b = raid.boss;
+    this.relay.send(raid.id, {
+      t: 'b',
+      x: Math.round(b.x),
+      y: Math.round(b.y),
+      ang: Math.round(b.ang * 100) / 100,
+      hp: Math.round(b.hp),
+      dead: b.dead,
+      state: raid.state,
+      cd: Math.max(0, raid.countdownUntil - now),
+      time: raid.state === 'fight' ? now - raid.started : 0,
+      invuln: b.invuln,
+      enraged: b.enraged,
+      stag: Math.max(0, b.staggeredUntil - now),
+      done: b.mechanicsDone,
+      pads: b.mechanic?.pads ?? null,
+      padsIn: b.mechanic ? b.mechanic.until - now : 0,
+      ar: raid.arenaR,
+      sd: raid.shrinksDone,
+      toxicZones: raid.toxicZones,
+      terrain: raid.terrain.map((zone) => ({
+        ...zone,
+        until: Math.max(0, zone.until - now),
+      })),
+      damage: raid.damage,
+      mecha: raid.mecha
+        ? {
+            nextTurrets: Math.max(0, raid.mecha.nextTurrets - now),
+            turretsUntil: Math.max(0, raid.mecha.turretsUntil - now),
+            coresUntil: Math.max(0, raid.mecha.coresUntil - now),
+            split: raid.mecha.split,
+            splitUntil: Math.max(0, raid.mecha.splitUntil - now),
+            checksDone: raid.mecha.checksDone,
+          }
+        : null,
+      fimbul: raid.fimbul
+        ? {
+            phase: raid.fimbul.phase,
+            meter: raid.fimbul.meter,
+            pair: raid.fimbul.pair,
+            heartIn: Math.max(0, raid.fimbul.heartUntil - now),
+            nextBreathIn: Math.max(0, raid.fimbul.nextBreath - now),
+            breathIn: Math.max(0, raid.fimbul.breathUntil - now),
+            nextMechanicIn: Math.max(0, raid.fimbul.nextMechanic - now),
+            covers: raid.fimbul.covers,
+            tethers: raid.fimbul.tethers.map((tether) => ({
+              ...tether,
+              until: Math.max(0, tether.until - now),
+            })),
+            ember: raid.fimbul.ember
+              ? {
+                  ...raid.fimbul.ember,
+                  until: Math.max(0, raid.fimbul.ember.until - now),
+                }
+              : null,
+            runes: raid.fimbul.runes,
+            runesIn: Math.max(0, raid.fimbul.runesUntil - now),
+            ice: raid.fimbul.ice
+              ? {
+                  ...raid.fimbul.ice,
+                  until: Math.max(0, raid.fimbul.ice.until - now),
+                }
+              : null,
+            killed: raid.fimbul.killed,
+            finalStorm: raid.fimbul.finalStorm,
+          }
+        : null,
+      troll: raid.troll
+        ? {
+            totemsIn: Math.max(0, raid.troll.totemsUntil - now),
+            steal: raid.troll.steal
+              ? {
+                  ...raid.troll.steal,
+                  until: Math.max(0, raid.troll.steal.until - now),
+                }
+              : null,
+            stolenIn: Math.max(0, raid.troll.stolenUntil - now),
+            conduit: raid.troll.conduit
+              ? {
+                  ...raid.troll.conduit,
+                  until: Math.max(0, raid.troll.conduit.until - now),
+                }
+              : null,
+          }
+        : null,
+      adds: raid.adds
+        .filter((a) => !a.dead)
+        .map((a) => ({
+          id: a.id,
+          x: Math.round(a.x),
+          y: Math.round(a.y),
+          ang: a.ang,
+          hp: Math.round(a.hp),
+          maxHp: a.maxHp,
+          lvl: a.lvl,
+          variant: a.variant,
+          dragon: a.dragon,
+          displayName: a.displayName,
+        })),
+    });
+  }
+
+  private presence(now: number) {
+    const view: Omit<PlayerView, 'id' | 'name'> = {
+      cls: this.c.cls,
+      color: this.c.color,
+      acc: this.c.accessory,
+      lvl: this.c.level,
+      x: Math.round(this.x),
+      y: Math.round(this.y),
+      ang: Math.round(this.ang * 100) / 100,
+      hp: Math.round(this.hp),
+      maxHp: this.maxHp,
+      dead: this.dead,
+      dodge: now < this.iframesUntil,
+      block: this.block,
+      rage: now < this.rageUntil,
+      gear: Object.fromEntries(
+        Object.entries(this.c.equipment).map(([slot, item]) => [
+          slot,
+          item?.rarity ?? null,
+        ]),
+      ) as Record<Slot, Rarity | null>,
+      weaponUpgrade: this.c.equipment.weapon?.upgrade ?? 0,
+      shieldPower: shieldPower(this.c.equipment.weapon),
+      atk: this.attacks,
+      sk: this.lastSkill,
+    };
+    this.relay.send(this.zone, { t: 'p', v: view });
+  }
+
+  // Combat --------------------------------------------------------------------
+
+  get enemies(): Enemy[] {
+    if (this.raid) {
+      const b = this.raid.boss;
+      return [...(b.dead ? [] : [b]), ...this.raid.adds.filter((a) => !a.dead)];
+    }
+    const region = this.region.id;
+    return [
+      ...this.mobs.filter((m) => !m.dead && m.region === region),
+      ...this.bams.filter((b) => !b.dead && b.region === region),
+    ];
+  }
+
+  get raidPlayers(): Member[] {
+    const others = [...this.remotes.values()].filter(
+      (r) => r.zone === this.zone,
+    );
+    return [
+      {
+        id: this.uid,
+        x: this.x,
+        y: this.y,
+        dead: this.dead,
+        hp: this.hp,
+        maxHp: this.maxHp,
+      },
+      ...others,
+    ];
+  }
+
+  private hurtMe(
+    dmg: number,
+    sx: number,
+    sy: number,
+    now: number,
+    unavoidable = false,
+    killer?: { id: number; name: string },
+    attackerLevel = this.raid?.boss.lvl ?? this.c.level,
+    ignoreMitigation = false,
+  ) {
+    if (this.dead) return;
+    if (!unavoidable && now < this.iframesUntil) {
+      this.fx.push({ kind: 'miss', x: this.x, y: this.y - 30, at: now });
+      return;
+    }
+    let taken = dmg;
+    if (!ignoreMitigation) {
+      let blocked = false;
+      if (
+        this.block &&
+        inCone(sx, sy, this.x, this.y, this.ang, 99999, rad(130))
+      ) {
+        let reduction = blockReduction(
+          this.c.equipment.weapon,
+          attackerLevel,
+          dmg,
+        );
+        if (reduction > 0) {
+          const perfect = now - this.blockStartedAt <= PERFECT_BLOCK_WINDOW;
+          if (perfect) reduction = Math.min(0.95, reduction + 0.25);
+          taken *= 1 - reduction;
+          blocked = true;
+          this.popup = {
+            text: perfect
+              ? 'PERFEKT BLOKK!'
+              : `BLOKK -${Math.round(reduction * 100)}%`,
+            kind: perfect ? 'perfect' : 'block',
+            until: now + 1.3,
+          };
+        }
+      }
+      if (!blocked) {
+        const allyReduction = this.shieldedBy(sx, sy, attackerLevel, dmg);
+        if (allyReduction > 0) {
+          taken *= 1 - allyReduction;
+          this.fx.push({
+            kind: 'shielded',
+            x: this.x,
+            y: this.y - 46,
+            at: now,
+          });
+        }
+      }
+      taken *= damageTaken(this.c, attackerLevel);
+    }
+    this.hp -= taken;
+    this.lastHurt = now;
+    this.fx.push({
+      kind: 'hurt',
+      x: this.x,
+      y: this.y - 30,
+      at: now,
+      v: Math.round(taken),
+    });
+    if (this.hp <= 0) {
+      this.hp = 0;
+      this.dead = true;
+      this.dash = null;
+      this.respawnAt = now + RESPAWN_DELAY;
+      const charm = this.c.equipment.charm;
+      if (charm && Math.random() < CHARM_BREAK) {
+        this.c.equipment.charm = null;
+        this.toasts = [
+          ...this.toasts.slice(-2),
+          {
+            text: `Sjarmen ${charm.name} knuste!`,
+            rarity: null,
+            until: now + 5,
+          },
+        ];
+        this.say(`Sjarmen ${charm.name} knuste da du falt.`, now);
+        this.save();
+      }
+      if (killer) this.pvpDeath(killer, now);
+      else if (this.raid)
+        this.say('Du ble slått ut! En helbreder kan reise deg.', now);
+      else this.say('Du ble slått ut! Du våkner i Julebyen.', now);
+    }
+  }
+
+  private shieldedBy(
+    sx: number,
+    sy: number,
+    attackerLevel: number,
+    dmg: number,
+  ) {
+    if (!this.raid) return 0;
+    return [...this.remotes.values()].reduce((best, tank) => {
+      if (
+        tank.zone !== this.zone ||
+        tank.cls !== 'tank' ||
+        !tank.block ||
+        tank.dead
+      ) {
+        return best;
+      }
+      const facesAttack = inCone(
+        sx,
+        sy,
+        tank.x,
+        tank.y,
+        tank.ang,
+        99999,
+        rad(130),
+      );
+      const behindTank = inCone(
+        this.x,
+        this.y,
+        tank.x,
+        tank.y,
+        tank.ang + Math.PI,
+        220,
+        rad(100),
+      );
+      if (!facesAttack || !behindTank) return best;
+      const power = tank.shieldPower ?? 0;
+      if (power <= 0) return best;
+      const attack = attackerLevel + dmg / 40;
+      const reduction = Math.max(
+        0,
+        Math.min(0.92, 0.08 + 0.95 * (power / (power + attack))),
+      );
+      return Math.max(best, reduction);
+    }, 0);
+  }
+
+  private pvpDeath(killer: { id: number; name: string }, now: number) {
+    const gold = Math.floor(this.c.gold * PVP_GOLD_LOSS);
+    const index = Math.floor(Math.random() * this.c.inventory.length);
+    const item = this.c.inventory[index] ?? null;
+    this.c.gold -= gold;
+    if (item) this.c.inventory.splice(index, 1);
+    this.save();
+    this.relay.send(WORLD, { t: 'killed', to: killer.id });
+    const lost = [gold && `${gold} gull`, item?.name]
+      .filter(Boolean)
+      .join(' og ');
+    this.say(
+      lost
+        ? `${killer.name} slo deg ut! Du mistet ${lost} i en sekk der du falt.`
+        : `${killer.name} slo deg ut!`,
+      now,
+    );
+    if (!gold && !item) return;
+    const bag: Bag = {
+      id: newId(),
+      owner: this.uid,
+      x: this.x,
+      y: this.y,
+      gold,
+      item,
+      expires: now + BAG_TTL,
+    };
+    this.bags.set(bag.id, bag);
+    this.relay.send(WORLD, { t: 'bag', bag, ttl: BAG_TTL });
+  }
+
+  private claimBag(bag: Bag, now: number) {
+    if (bag.gold) {
+      this.c.gold += bag.gold;
+      this.toastGold(bag.gold, now);
+    }
+    if (bag.item) this.gain(bag.item, now);
+    this.save();
+  }
+
+  private stepBags(now: number) {
+    for (const bag of [...this.bags.values()]) {
+      if (bag.owner === this.uid && now > bag.expires) {
+        this.bags.delete(bag.id);
+        this.relay.send(WORLD, { t: 'bag_gone', id: bag.id });
+        continue;
+      }
+      if (this.dead || this.raid || dist(bag.x, bag.y, this.x, this.y) > 30)
+        continue;
+      if (bag.owner === this.uid) {
+        this.bags.delete(bag.id);
+        this.relay.send(WORLD, { t: 'bag_gone', id: bag.id });
+        this.claimBag(bag, now);
+      } else if (now > (this.grabbing.get(bag.id) ?? 0)) {
+        this.grabbing.set(bag.id, now + 1);
+        this.relay.send(WORLD, { t: 'grab', id: bag.id, to: bag.owner });
+      }
+    }
+  }
+
+  get pvpTargets(): Remote[] {
+    if (this.raid || !inWild(this.x, this.y)) return [];
+    if (this.protectedByBam(this.x, this.y)) return [];
+    return [...this.remotes.values()].filter(
+      (r) =>
+        r.zone === WORLD &&
+        !r.dead &&
+        inWild(r.x, r.y) &&
+        !this.protectedByBam(r.x, r.y),
+    );
+  }
+
+  private strikePlayer(target: Remote, mult: number, now: number) {
+    let dmg = mult * attack(this.c) * rand(0.9, 1.1) * PVP_SCALE;
+    if (now < this.rageUntil) dmg *= 1.5;
+    if (now < this.weakUntil) dmg *= 0.75;
+    const back = isBackAttack(this.x, this.y, target.x, target.y, target.ang);
+    const crit =
+      Math.random() * 100 < critChance(this.c) + (back ? BACK_CRIT_CHANCE : 0);
+    if (crit) dmg *= back ? BACK_CRIT_MULT : 1.6;
+    this.fx.push({
+      kind: crit ? (back ? 'backcrit' : 'crit') : 'dmg',
+      x: target.x,
+      y: target.y - 40,
+      at: now,
+      v: Math.round(dmg),
+    });
+    this.relay.send(WORLD, { t: 'pvp', to: target.id, v: dmg });
+  }
+
+  private strike(enemy: Enemy, mult: number, now: number) {
+    if (
+      enemy.dead ||
+      (this.raid && enemy === this.raid.boss && this.raid.boss.invuln)
+    )
+      return;
+    let dmg = mult * attack(this.c) * rand(0.9, 1.1);
+    if (!this.raid && this.c.cls !== 'damage') dmg *= SOLO_BONUS;
+    if (now < this.rageUntil) dmg *= 1.5;
+    if (now < this.weakUntil) dmg *= 0.75;
+    const back = isBackAttack(this.x, this.y, enemy.x, enemy.y, enemy.ang);
+    const crit =
+      Math.random() * 100 < critChance(this.c) + (back ? BACK_CRIT_CHANCE : 0);
+    if (crit) dmg *= back ? BACK_CRIT_MULT : 1.6;
+    if (
+      this.raid &&
+      enemy === this.raid.boss &&
+      now < this.raid.boss.staggeredUntil
+    ) {
+      dmg *= 1.5;
+    }
+    const threat = dmg * (this.c.cls === 'tank' ? 3 : 1);
+    this.fx.push({
+      kind: crit ? (back ? 'backcrit' : 'crit') : 'dmg',
+      x: enemy.x,
+      y: enemy.y - 40,
+      at: now,
+      v: Math.round(dmg),
+    });
+    if (!this.raid) {
+      if (enemy.bam) {
+        enemy.engagedUntil = now + 5;
+        if (this.bamHostId(enemy.bam) === this.uid) {
+          enemy.hp -= dmg;
+          enemy.threat.set(
+            this.uid,
+            (enemy.threat.get(this.uid) ?? 0) + threat,
+          );
+          if (enemy.hp <= 0) this.killBam(enemy, now);
+        } else {
+          this.relay.send(WORLD, { t: 'bam_hit', id: enemy.id, v: dmg });
+        }
+      } else {
+        enemy.hp -= dmg;
+        enemy.threat.set(this.uid, (enemy.threat.get(this.uid) ?? 0) + threat);
+        if (enemy.hp <= 0) this.killMob(enemy, now);
+      }
+    } else if (this.raid.host === this.uid) {
+      this.applyRaidHit(enemy.id, dmg, threat, this.uid, now);
+    } else {
+      this.relay.send(this.raid.id, { t: 'hit', id: enemy.id, v: dmg, threat });
+    }
+  }
+
+  private killBam(enemy: Enemy, now: number) {
+    const def = enemy.bam!;
+    enemy.dead = true;
+    enemy.hp = 0;
+    enemy.respawnAt = now + def.respawn;
+    enemy.engagedUntil = 0;
+    const threshold = Math.max(1, enemy.maxHp * 0.03);
+    const contributors = [...enemy.threat.entries()]
+      .filter(([id, damage]) => id === this.uid || damage >= threshold)
+      .map(([id]) => id);
+    if (!contributors.includes(this.uid)) contributors.push(this.uid);
+    this.relay.send(WORLD, {
+      t: 'bam_died',
+      id: enemy.id,
+      contributors,
+      respawnIn: def.respawn,
+    });
+    if (contributors.includes(this.uid)) this.rewardBam(def, now);
+  }
+
+  private rewardBam(def: BamDef, now: number) {
+    const first = !(this.c.bamKills[def.id] > 0);
+    this.c.bamKills[def.id] = (this.c.bamKills[def.id] ?? 0) + 1;
+    const gold = def.level * 25;
+    this.c.gold += gold;
+    this.toastGold(gold, now);
+    // A BAM is worth ~6 normal mobs of its level, scaled by level difference.
+    if (grantXp(this.c, mobXp(def.level, this.c.level) * 6)) {
+      this.hp = this.maxHp;
+      this.say(`Nivå ${this.c.level}!`, now);
+    }
+    const item = makeSetItem(
+      setForLevel(def.level),
+      pickArmorSlot(),
+      def.level,
+    );
+    if (first || Math.random() < 0.35) this.gain(item, now);
+    if (Math.random() < 0.45) this.gain(rollMobLoot(def.level), now);
+    this.say(`${def.name} er beseiret!`, now);
+    this.shout = { text: `${def.name} er beseiret!`, until: now + 5 };
+    this.fx.push({
+      kind: 'loot',
+      x: this.x,
+      y: this.y,
+      at: now,
+      color: item.rarity,
+    });
+    this.save();
+  }
+
+  private killMob(enemy: Enemy, now: number) {
+    const spec = mobStats(enemy.kind as MobKind, enemy.lvl);
+    enemy.dead = true;
+    enemy.hp = 0;
+    enemy.respawnAt = now + 15;
+    enemy.threat.clear();
+    if (enemy.gate) {
+      enemy.respawnAt = Number.POSITIVE_INFINITY;
+      this.c.gates ??= [];
+      if (!this.c.gates.includes(enemy.gate)) {
+        this.c.gates.push(enemy.gate);
+        const gate = GATES.find((item) => item.id === enemy.gate);
+        this.areaPopup = {
+          text: `${gate?.guardianName ?? 'Vokteren'} er beseiret!`,
+          until: now + 3,
+        };
+        this.save();
+      }
+    }
+    const gold = Math.round(rand(spec.gold[0], spec.gold[1]));
+    this.c.gold += gold;
+    if (grantXp(this.c, mobXp(enemy.lvl, this.c.level))) {
+      this.hp = this.maxHp;
+      this.say(`Nivå ${this.c.level}!`, now);
+    }
+    this.fx.push({
+      kind: 'gold',
+      x: enemy.x,
+      y: enemy.y - 20,
+      at: now,
+      v: gold,
+    });
+    if (Math.random() < CHARM_DROP_MOB) this.gain(makeCharm(enemy.lvl), now);
+    if (Math.random() < 0.35) {
+      const item = rollMobLoot(enemy.lvl);
+      this.gain(item, now);
+      this.fx.push({
+        kind: 'loot',
+        x: enemy.x,
+        y: enemy.y,
+        at: now,
+        color: item.rarity,
+      });
+    }
+    this.save();
+  }
+
+  private applyRaidHit(
+    id: string,
+    dmg: number,
+    threat: number,
+    from: number,
+    now: number,
+  ) {
+    const raid = this.raid;
+    if (!raid || raid.state !== 'fight') return;
+    const enemy = [raid.boss, ...raid.adds].find((e) => e.id === id && !e.dead);
+    if (!enemy || (enemy === raid.boss && raid.boss.invuln)) return;
+    raid.damage[from] = (raid.damage[from] ?? 0) + dmg;
+    enemy.hp -= dmg;
+    enemy.threat.set(from, (enemy.threat.get(from) ?? 0) + threat);
+    if (enemy.hp > 0) return;
+    enemy.hp = 0;
+    enemy.dead = true;
+    if (raid.fimbul) {
+      if (enemy.variant === 'dragon' && enemy.dragon) {
+        if (!raid.fimbul.killed.includes(enemy.dragon)) {
+          raid.fimbul.killed.push(enemy.dragon);
+        }
+        if (!raid.fimbul.firstDeath) {
+          raid.fimbul.firstDeath = now;
+          const window = raid.kind === 'dragon20' ? 30 : 20;
+          this.raidShout(
+            `${enemy.displayName ?? 'Dragen'} falt! Drep de andre innen ${window} s!`,
+            now,
+          );
+        } else {
+          this.raidShout(`${enemy.displayName ?? 'Dragen'} er beseiret!`, now);
+        }
+      } else if (enemy.variant === 'seal') {
+        raid.fimbul.heartUntil = now + 10;
+        raid.boss.invuln = false;
+        const remaining = raid.adds.filter(
+          (add) => add.variant === 'seal' && !add.dead,
+        ).length;
+        this.raidShout(
+          remaining
+            ? 'Seglet brister! Angrip Vinterdragen nå!'
+            : 'Alle seglene er brutt! Full skade!',
+          now,
+        );
+      }
+    }
+    if (enemy === raid.boss) {
+      if (raid.kind === 'mecha' && !raid.mecha?.split) {
+        this.startMechaSplit(raid, now);
+        return;
+      }
+      this.relay.send(raid.id, { t: 'end', result: 'won' });
+      this.endRaid('won', now);
+    }
+  }
+
+  private endRaid(result: 'won' | 'wiped', now: number) {
+    const raid = this.raid;
+    if (!raid || raid.state === 'won' || raid.state === 'wiped') return;
+    raid.state = result;
+    raid.endAt = now + 12;
+    this.tele = [];
+    this.scheduled = [];
+    if (result === 'wiped') {
+      this.shout = {
+        text: `Gruppen ble utslettet av ${RAID_DEFS[raid.kind].name}…`,
+        until: now + 5,
+      };
+      return;
+    }
+    const def = RAID_DEFS[raid.kind];
+    raid.boss.dead = true;
+    this.shout = { text: `${def.name} er beseiret! God jul!`, until: now + 6 };
+    if (raid.rewarded) return;
+    raid.rewarded = true;
+    const time = raid.started ? now - raid.started : 0;
+    const names = this.party
+      ? this.party.members.map((member) => member.name)
+      : [this.name];
+    const previous = this.bestTimes[raid.kind];
+    if (!previous || time < previous.time) {
+      this.bestTimes[raid.kind] = { time, names };
+      if (raid.host === this.uid) {
+        this.relay.push('clear', { kind: raid.kind, time, names });
+      }
+    }
+    const first = !(this.c.bossClears[raid.kind] > 0);
+    this.c.bossClears[raid.kind] = (this.c.bossClears[raid.kind] ?? 0) + 1;
+    rollBossLoot(raid.kind, first).forEach((item) => this.gain(item, now));
+    if (Math.random() < CHARM_DROP_BOSS) this.gain(makeCharm(def.level), now);
+    const gold =
+      raid.kind === 'dragon20'
+        ? 60000
+        : raid.kind === 'dragon6'
+          ? 24000
+          : raid.kind === 'mecha'
+            ? 10000
+            : raid.kind === 'troll'
+              ? 12000
+              : 3000;
+    const xp =
+      raid.kind === 'dragon20'
+        ? 75000
+        : raid.kind === 'dragon6'
+          ? 30000
+          : raid.kind === 'mecha'
+            ? 10000
+            : raid.kind === 'troll'
+              ? 15000
+              : 3000;
+    this.c.gold += gold;
+    this.toastGold(gold, now);
+    if (grantXp(this.c, xp)) this.say(`Nivå ${this.c.level}!`, now);
+    this.save();
+  }
+
+  useSkill(skill: SkillKey, now: number) {
+    if (this.dead || (this.raid && this.raid.state !== 'fight')) return;
+    if (skill === 'dodge') {
+      if (!this.ready('dodge', now)) return;
+      const moving = this.move.x || this.move.y;
+      const ang = moving ? Math.atan2(this.move.y, this.move.x) : this.ang;
+      this.cds.dodge = now + DODGE_CD;
+      this.iframesUntil = now + 0.35;
+      this.dash = {
+        vx: Math.cos(ang) * 720,
+        vy: Math.sin(ang) * 720,
+        until: now + 0.25,
+      };
+      return;
+    }
+    if (!this.ready(skill, now)) return;
+    const moving = this.move.x || this.move.y;
+    const ang =
+      this.c.cls === 'damage' && skill === 'q' && moving
+        ? Math.atan2(this.move.y, this.move.x)
+        : Math.atan2(this.aim.y - this.y, this.aim.x - this.x);
+    this.ang = ang;
+    const used = this.cast(skill, ang, now);
+    if (used !== false) {
+      this.attacks += 1;
+      this.lastSkill = skill;
+      this.cds[skill] =
+        now + SKILLS[this.c.cls][skill][1] / (1 + haste(this.c) / 100);
+    }
+  }
+
+  private coneHit(
+    ang: number,
+    range: number,
+    arc: number,
+    mult: number,
+    now: number,
+  ) {
+    this.fx.push({
+      kind: 'swing',
+      x: this.x,
+      y: this.y,
+      at: now,
+      a: ang,
+      r: range,
+      arc,
+    });
+    this.enemies
+      .filter((e) => inCone(e.x, e.y, this.x, this.y, ang, range + 20, arc))
+      .forEach((e) => this.strike(e, mult, now));
+    this.pvpTargets
+      .filter((r) => inCone(r.x, r.y, this.x, this.y, ang, range + 20, arc))
+      .forEach((r) => this.strikePlayer(r, mult, now));
+  }
+
+  private dashHit(
+    ang: number,
+    length: number,
+    mult: number,
+    now: number,
+    stun = 0,
+  ) {
+    const ex = this.x + Math.cos(ang) * length;
+    const ey = this.y + Math.sin(ang) * length;
+    this.enemies
+      .filter((e) => segmentDist(e.x, e.y, this.x, this.y, ex, ey) < 50)
+      .forEach((e) => {
+        this.strike(e, mult, now);
+        if (stun && e.kind !== 'boss') e.stunnedUntil = now + stun;
+      });
+    this.pvpTargets
+      .filter((r) => segmentDist(r.x, r.y, this.x, this.y, ex, ey) < 50)
+      .forEach((r) => this.strikePlayer(r, mult, now));
+    this.dash = {
+      vx: (Math.cos(ang) * length) / 0.2,
+      vy: (Math.sin(ang) * length) / 0.2,
+      until: now + 0.2,
+    };
+    this.iframesUntil = Math.max(this.iframesUntil, now + 0.2);
+  }
+
+  private healAlly(id: number, amount: number, now: number) {
+    const crit = Math.random() * 100 < critChance(this.c);
+    const value = amount * (crit ? HEAL_CRIT_MULT : 1);
+    const kind = crit ? 'healcrit' : 'heal';
+    if (id === this.uid) {
+      if (this.dead) return;
+      this.hp = Math.min(this.maxHp, this.hp + value);
+      this.fx.push({
+        kind,
+        x: this.x,
+        y: this.y - 30,
+        at: now,
+        v: Math.round(value),
+      });
+    } else if (this.raid) {
+      this.relay.send(this.raid.id, { t: 'heal', to: id, v: value, crit });
+      const ally = this.remotes.get(id);
+      if (ally) {
+        this.fx.push({
+          kind,
+          x: ally.x,
+          y: ally.y - 30,
+          at: now,
+          v: Math.round(value),
+        });
+      }
+    }
+  }
+
+  private cast(
+    skill: Exclude<SkillKey, 'dodge'>,
+    ang: number,
+    now: number,
+  ): boolean | void {
+    const atk = attack(this.c);
+    const key = `${this.c.cls}:${skill}`;
+    switch (key) {
+      case 'damage:primary':
+        return this.coneHit(ang, 75, rad(100), 1.0, now);
+      case 'damage:secondary':
+        return this.coneHit(ang, 95, Math.PI * 2, 1.6, now);
+      case 'damage:q':
+        return this.dashHit(ang, 220, 1.5, now);
+      case 'damage:e':
+        this.rageUntil = now + 6;
+        this.fx.push({ kind: 'buff', x: this.x, y: this.y, at: now });
+        return;
+      case 'tank:primary':
+        return this.coneHit(ang, 75, rad(120), 1.1, now);
+      case 'tank:secondary':
+        return false;
+      case 'tank:q':
+        this.fx.push({ kind: 'taunt', x: this.x, y: this.y, at: now, r: 160 });
+        if (this.raid) this.relay.send(this.raid.id, { t: 'taunt' });
+        this.enemies
+          .filter((e) => dist(e.x, e.y, this.x, this.y) < 450)
+          .forEach((e) => {
+            e.taunt = { uid: this.uid, until: now + 6 };
+            e.threat.set(this.uid, Math.max(0, ...e.threat.values()) + 100);
+            if (dist(e.x, e.y, this.x, this.y) < 160) this.strike(e, 0.8, now);
+          });
+        return;
+      case 'tank:e':
+        return this.dashHit(ang, 150, 1.8, now, 1.5);
+      case 'healer:primary':
+        this.proj.push({
+          x: this.x,
+          y: this.y,
+          vx: Math.cos(ang) * 520,
+          vy: Math.sin(ang) * 520,
+          until: now + 0.95,
+          mult: 1.15,
+        });
+        return;
+      case 'healer:secondary': {
+        const reach = Math.min(
+          dist(this.aim.x, this.aim.y, this.x, this.y),
+          320,
+        );
+        const tx = this.x + Math.cos(ang) * reach;
+        const ty = this.y + Math.sin(ang) * reach;
+        this.fx.push({ kind: 'healzone', x: tx, y: ty, at: now, r: 75 });
+        this.raidPlayers
+          .filter((p) => !p.dead && dist(p.x, p.y, tx, ty) < 75)
+          .forEach((p) => this.healAlly(p.id, 3 * atk, now));
+        return;
+      }
+      case 'healer:q':
+        this.fx.push({
+          kind: 'healzone',
+          x: this.x,
+          y: this.y,
+          at: now,
+          r: 160,
+        });
+        this.raidPlayers
+          .filter((p) => !p.dead && dist(p.x, p.y, this.x, this.y) < 160)
+          .forEach((p) => this.healAlly(p.id, 2 * atk, now));
+        this.fx.push({
+          kind: 'impact',
+          x: this.x,
+          y: this.y,
+          at: now,
+          r: 70,
+          color: '#9fd8f3',
+        });
+        this.enemies
+          .filter((e) => dist(e.x, e.y, this.x, this.y) < 160)
+          .forEach((e) => {
+            this.strike(e, 1.4, now);
+            if (e.kind !== 'boss') e.stunnedUntil = now + 1;
+          });
+        this.pvpTargets
+          .filter((r) => dist(r.x, r.y, this.x, this.y) < 160)
+          .forEach((r) => this.strikePlayer(r, 1.4, now));
+        return;
+      case 'healer:e': {
+        const fallen = this.raidPlayers.find(
+          (p) =>
+            p.id !== this.uid && p.dead && dist(p.x, p.y, this.x, this.y) < 140,
+        );
+        if (!fallen || !this.raid) {
+          this.say('Ingen i nærheten å gjenopplive.', now);
+          return false;
+        }
+        this.relay.send(this.raid.id, { t: 'revive', to: fallen.id });
+        this.fx.push({
+          kind: 'healzone',
+          x: fallen.x,
+          y: fallen.y,
+          at: now,
+          r: 50,
+        });
+        return;
+      }
+    }
+  }
+
+  // Simulation -----------------------------------------------------------------
+
+  update(dt: number, now: number) {
+    if (this.holdPrimary) {
+      if (this.keyboardAim) this.autoAim('primary');
+      this.useSkill('primary', now);
+    }
+    this.stepSelf(dt, now);
+    if (!this.raid) {
+      const region = this.region;
+      if (region.id !== this.lastRegion) {
+        this.lastRegion = region.id;
+        if (!this.seenRegions.has(region.id)) {
+          this.seenRegions.add(region.id);
+          this.c.seenRegions = [...this.seenRegions];
+          this.save();
+        }
+        this.areaPopup = {
+          text: `${region.name}${region.levels ? ` · Nivå ${region.levels[0]}–${region.levels[1]}` : ' · Trygg sone'}`,
+          until: now + 2.8,
+        };
+      }
+    }
+    this.stepProjectiles(dt, now);
+    this.resolveTelegraphs(now);
+    this.stepRemotes(dt, now);
+    if (this.raid) {
+      this.stepRaid(dt, now);
+      if (this.raid.kind === 'mecha' && this.raid.state === 'fight')
+        this.stepMechaHazards(now);
+    } else {
+      const region = this.region.id;
+      this.stepMobs(
+        this.mobs.filter((mob) => mob.region === region),
+        dt,
+        now,
+        false,
+      );
+      this.stepBams(dt, now);
+      this.syncBams(now);
+    }
+    if (!this.raid) this.stepBags(now);
+    this.fx = this.fx.filter((f) => now - f.at < 1.2);
+    this.toasts = this.toasts.filter((t) => now < t.until);
+    if (this.popup && now > this.popup.until) this.popup = null;
+    if (this.areaPopup && now > this.areaPopup.until) this.areaPopup = null;
+    if (this.upgradeResult && now > this.upgradeResult.until) {
+      this.upgradeResult = null;
+    }
+    if (this.shout && now > this.shout.until) this.shout = null;
+    if (now >= this.nextPresence) {
+      this.nextPresence = now + PRESENCE_EVERY;
+      this.presence(now);
+    }
+  }
+
+  private stepSelf(dt: number, now: number) {
+    if (this.dead) {
+      if (!this.raid && now >= this.respawnAt) {
+        this.dead = false;
+        this.hp = this.maxHp;
+        this.slowUntil = 0;
+        this.x = SPAWN.x;
+        this.y = SPAWN.y;
+      }
+      return;
+    }
+    let vx: number;
+    let vy: number;
+    if (this.dash && now < this.dash.until) {
+      vx = this.dash.vx;
+      vy = this.dash.vy;
+    } else {
+      this.dash = null;
+      const baseSpeed = this.block ? BLOCK_SPEED : SPEED;
+      const speed = baseSpeed * (now < this.slowUntil ? this.slowFactor : 1);
+      const len = Math.hypot(this.move.x, this.move.y);
+      const scale = len > 1 ? 1 / len : 1;
+      vx = this.move.x * scale * speed;
+      vy = this.move.y * scale * speed;
+      this.ang = Math.atan2(this.aim.y - this.y, this.aim.x - this.x);
+    }
+    const nextX = this.x + vx * dt;
+    const nextY = this.y + vy * dt;
+    if (this.raid) {
+      this.x = nextX;
+      this.y = nextY;
+      this.clampToArena(this);
+      if (this.raid.kind === 'mecha') this.resolveMechaObstacles();
+    } else {
+      if (this.canWalk(nextX, nextY)) {
+        this.x = nextX;
+        this.y = nextY;
+      } else {
+        if (this.canWalk(nextX, this.y)) this.x = nextX;
+        else if (this.canWalk(this.x, nextY)) this.y = nextY;
+      }
+      if (now - this.lastHurt > 5 && this.hp < this.maxHp) {
+        this.hp = Math.min(this.maxHp, this.hp + this.maxHp * 0.03 * dt);
+      }
+    }
+  }
+
+  private resolveMechaObstacles() {
+    MECHA_OBSTACLES.forEach((obstacle) => {
+      const d = dist(this.x, this.y, obstacle.x, obstacle.y);
+      const min = obstacle.r + 14;
+      if (d < min && d > 0) {
+        this.x = obstacle.x + ((this.x - obstacle.x) * min) / d;
+        this.y = obstacle.y + ((this.y - obstacle.y) * min) / d;
+      }
+    });
+  }
+
+  private stepMechaHazards(now: number) {
+    if (this.dead) return;
+    if (now >= this.nextHazard) {
+      const hazard = MECHA_HAZARDS.find(
+        (h) => dist(this.x, this.y, h.x, h.y) < h.r,
+      );
+      if (hazard) {
+        this.nextHazard = now + 0.9;
+        this.hurtMe(
+          MECHA.level * 1.1,
+          hazard.x,
+          hazard.y,
+          now,
+          true,
+          undefined,
+          MECHA.level,
+        );
+      }
+    }
+    if (now >= this.nextPoison) {
+      const toxic = this.raid?.toxicZones.find(
+        (zone) => dist(this.x, this.y, zone.x, zone.y) < zone.r,
+      );
+      if (toxic) {
+        this.nextPoison = now + 1;
+        // Poison drains a flat 8% max HP per second, ignoring armor.
+        this.hurtMe(
+          this.maxHp * 0.08,
+          toxic.x,
+          toxic.y,
+          now,
+          true,
+          undefined,
+          MECHA.level,
+          true,
+        );
+      }
+    }
+  }
+
+  private stepProjectiles(dt: number, now: number) {
+    this.proj = this.proj.filter((p) => {
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      const hit = this.enemies.find((e) => dist(e.x, e.y, p.x, p.y) < 28);
+      if (hit) {
+        this.strike(hit, p.mult, now);
+        return false;
+      }
+      const player = this.pvpTargets.find((r) => dist(r.x, r.y, p.x, p.y) < 24);
+      if (player) {
+        this.strikePlayer(player, p.mult, now);
+        return false;
+      }
+      return now < p.until;
+    });
+  }
+
+  private resolveTelegraphs(now: number) {
+    this.tele = this.tele.filter((t) => {
+      if (t.follow !== undefined && (now < t.start || t.followEnd)) {
+        const target = this.raidPlayers.find((p) => p.id === t.follow);
+        if (target) {
+          t.x = target.x;
+          t.y = target.y;
+        }
+      }
+      if (now < t.end) return true;
+      const src = [
+        ...this.mobs,
+        ...this.bams,
+        ...(this.raid ? [this.raid.boss, ...this.raid.adds] : []),
+      ].find((e) => e.id === t.src);
+      if (
+        src &&
+        !src.dead &&
+        (!src.bam || this.region.id === src.bam.region) &&
+        t.dmg > 0 &&
+        insideTelegraph(t, this.x, this.y)
+      ) {
+        this.hurtMe(t.dmg, src.x, src.y, now, false, undefined, src.lvl);
+        this.fx.push({
+          kind: 'impact',
+          x: this.x,
+          y: this.y - 24,
+          at: now,
+          r: 18,
+          color:
+            this.bams.find((bam) => bam.id === t.src)?.bam?.color ?? '#ff7043',
+        });
+        if (t.slow) {
+          this.slowUntil = now + t.slow;
+          this.slowFactor = t.slowFactor ?? 0.6;
+          this.fx.push({
+            kind: 'slow',
+            x: this.x,
+            y: this.y - 40,
+            at: now,
+            v: Math.round((1 - this.slowFactor) * 100),
+          });
+        }
+      }
+      if (t.toxic && this.raid?.host === this.uid) {
+        this.raid.toxicZones.push({ x: t.x, y: t.y, r: t.r * 0.9 });
+      }
+      return false;
+    });
+  }
+
+  private stepRemotes(dt: number, now: number) {
+    const follow = Math.min(1, dt * 12);
+    for (const [uid, r] of this.remotes) {
+      if (now - r.seen > STALE_AFTER) {
+        this.remotes.delete(uid);
+        continue;
+      }
+      r.x += (r.tx - r.x) * follow;
+      r.y += (r.ty - r.y) * follow;
+    }
+  }
+
+  private addTelegraph(
+    shape: Telegraph['shape'],
+    now: number,
+    windup: number,
+    dmg: number,
+    src: string,
+    geo: {
+      x: number;
+      y: number;
+      r: number;
+      r2?: number;
+      ang?: number;
+      arc?: number;
+      w?: number;
+    },
+    delay = 0,
+    options: {
+      follow?: number;
+      followEnd?: boolean;
+      toxic?: boolean;
+      slow?: number;
+      slowFactor?: number;
+    } = {},
+  ) {
+    const dragonRaid = this.raid && isDragonRaid(this.raid.kind);
+    const dragonScale = dragonRaid
+      ? this.raid!.kind === 'dragon20'
+        ? VINTERDRAGEN.dmgScale20
+        : VINTERDRAGEN.dmgScale6
+      : 1;
+    const bossScale =
+      this.raid?.kind === 'mecha'
+        ? MECHA.dmgScale
+        : this.raid?.kind === 'troll'
+          ? TROLL.dmgScale
+          : dragonRaid
+            ? dragonScale
+            : BOSS.dmgScale;
+    const stolenBuff =
+      this.raid?.kind === 'troll' &&
+      this.raid.troll &&
+      this.raid.troll.stolenUntil > now
+        ? 1.25
+        : 1;
+    const tele: Telegraph = {
+      id: newId(),
+      shape,
+      start: now + delay,
+      end: now + delay + windup,
+      dmg:
+        src === 'boss'
+          ? dmg * bossScale * stolenBuff
+          : src.startsWith('dragon:')
+            ? dmg * dragonScale
+            : dmg,
+      src,
+      follow: options.follow,
+      followEnd: options.followEnd,
+      toxic: options.toxic,
+      slow: options.slow,
+      slowFactor: options.slowFactor,
+      r2: 0,
+      ang: 0,
+      arc: 0,
+      w: 0,
+      ...geo,
+    };
+    this.tele.push(tele);
+    if (src.startsWith('bam:')) {
+      this.relay.send(WORLD, { t: 'bam_tele', tele, windup, delay });
+    } else if (this.raid && this.raid.host === this.uid) {
+      this.relay.send(this.raid.id, { t: 'tele', tele, windup, delay });
+    }
+  }
+
+  private pulled(x: number, y: number, now: number) {
+    if (this.dead) return;
+    const length = Math.min(Math.max(0, dist(x, y, this.x, this.y) - 90), 260);
+    if (length < 5) return;
+    const ang = Math.atan2(y - this.y, x - this.x);
+    this.dash = {
+      vx: (Math.cos(ang) * length) / 0.35,
+      vy: (Math.sin(ang) * length) / 0.35,
+      until: now + 0.35,
+    };
+  }
+
+  private schedule(at: number, run: () => void) {
+    this.scheduled.push({ at, run });
+  }
+
+  private clampToArena(e: { x: number; y: number }, margin = 0) {
+    const r = (this.raid?.arenaR ?? ARENA.r) - margin;
+    const d = dist(e.x, e.y, ARENA.x, ARENA.y);
+    if (d > r) {
+      e.x = ARENA.x + ((e.x - ARENA.x) * r) / d;
+      e.y = ARENA.y + ((e.y - ARENA.y) * r) / d;
+    }
+  }
+
+  private pickTarget(e: Enemy, now: number, aggro: number, players: Member[]) {
+    const alive = players.filter((p) => !p.dead);
+    if (e.taunt && now < e.taunt.until) {
+      const taunter = alive.find((p) => p.id === e.taunt!.uid);
+      if (taunter) return taunter;
+    }
+    const known = alive.filter((p) => e.threat.has(p.id));
+    if (known.length) {
+      return known.reduce((a, b) =>
+        e.threat.get(a.id)! >= e.threat.get(b.id)! ? a : b,
+      );
+    }
+    const near = alive.filter(
+      (p) =>
+        dist(p.x, p.y, e.x, e.y) < aggro &&
+        (this.raid !== null || inWild(p.x, p.y)),
+    );
+    return near.sort(
+      (a, b) => dist(a.x, a.y, e.x, e.y) - dist(b.x, b.y, e.x, e.y),
+    )[0];
+  }
+
+  private stepToward(
+    e: Enemy,
+    tx: number,
+    ty: number,
+    speed: number,
+    dt: number,
+  ) {
+    const d = dist(e.x, e.y, tx, ty);
+    if (d < 1) return;
+    e.ang = Math.atan2(ty - e.y, tx - e.x);
+    const step = Math.min(d, speed * dt);
+    e.x += Math.cos(e.ang) * step;
+    e.y += Math.sin(e.ang) * step;
+  }
+
+  private stepBams(dt: number, now: number) {
+    for (const bam of this.bams) {
+      if (!bam.bam) continue;
+      const def = bam.bam;
+      if (this.bamHostId(def) !== this.uid) continue;
+      if (bam.dead) {
+        if (now >= bam.respawnAt) {
+          const spawnRegion = REGIONS.find((r) => r.id === def.region);
+          if (!spawnRegion) continue;
+          const spot = randomSpotInRegion(spawnRegion);
+          Object.assign(bam, {
+            x: spot.x,
+            y: spot.y,
+            home: spot,
+            hp: def.hp,
+            maxHp: def.hp,
+            dead: false,
+            engagedUntil: 0,
+            nextAttack: now + 2,
+          });
+          bam.threat.clear();
+        }
+        continue;
+      }
+      if (now < bam.busyUntil) continue;
+      const players: Member[] = [
+        ...(this.region.id === def.region
+          ? [
+              {
+                id: this.uid,
+                x: this.x,
+                y: this.y,
+                dead: this.dead,
+                hp: this.hp,
+                maxHp: this.maxHp,
+              },
+            ]
+          : []),
+        ...[...this.remotes.values()]
+          .filter(
+            (remote) =>
+              remote.zone === WORLD &&
+              regionAt(remote.x, remote.y).id === def.region,
+          )
+          .map((remote) => ({
+            id: remote.id,
+            x: remote.x,
+            y: remote.y,
+            dead: remote.dead,
+            hp: remote.hp,
+            maxHp: remote.maxHp,
+          })),
+      ];
+      const target = this.pickTarget(bam, now, 900, players);
+      if (!target) {
+        bam.engagedUntil = 0;
+        if (dist(bam.x, bam.y, bam.home.x, bam.home.y) > 10)
+          this.stepToward(bam, bam.home.x, bam.home.y, def.speed, dt);
+        else if (bam.hp < bam.maxHp)
+          bam.hp = Math.min(bam.maxHp, bam.hp + bam.maxHp * 0.05 * dt);
+        continue;
+      }
+      const d = dist(bam.x, bam.y, target.x, target.y);
+      if (d < 900) bam.engagedUntil = Math.max(bam.engagedUntil ?? 0, now + 3);
+      if (d > 120) {
+        this.stepToward(bam, target.x, target.y, def.speed, dt);
+      } else if (now >= bam.nextAttack) {
+        this.bamAttack(bam, target, now);
+        bam.busyUntil = now + (def.id === 'nordlysjotnen' ? 2.2 : 1.6);
+        bam.nextAttack =
+          now +
+          (def.id === 'pepperkakekonge'
+            ? 2.8
+            : def.id === 'isdrage'
+              ? 3.0
+              : def.id === 'nordlysjotnen'
+                ? 3.4
+                : 2.4);
+      }
+    }
+  }
+
+  private bamAttack(bam: Enemy, target: Member, now: number) {
+    const def = bam.bam!;
+    const ang = Math.atan2(target.y - bam.y, target.x - bam.x);
+    bam.ang = ang;
+    bam.engagedUntil = now + 8;
+    if (def.id === 'frostbjorn') {
+      this.addTelegraph('line', now, 0.9, def.dmg, bam.id, {
+        x: bam.x,
+        y: bam.y,
+        r: 460,
+        w: 90,
+        ang,
+      });
+      [0, 1, 2].forEach((i) => {
+        const a = ang + (i - 1) * 0.45;
+        this.addTelegraph(
+          'square',
+          now,
+          1,
+          def.dmg * 0.7,
+          bam.id,
+          {
+            x: bam.x + Math.cos(a) * 260,
+            y: bam.y + Math.sin(a) * 260,
+            r: 48,
+          },
+          0.35 + i * 0.12,
+        );
+      });
+      return;
+    }
+    if (def.id === 'pepperkakekonge') {
+      const spots = [
+        target,
+        ...Array.from({ length: 5 }, () => ({
+          x: target.x + rand(-260, 260),
+          y: target.y + rand(-220, 220),
+        })),
+      ];
+      spots.forEach((spot, i) =>
+        this.addTelegraph(
+          'square',
+          now,
+          1.1,
+          def.dmg * 0.8,
+          bam.id,
+          { x: spot.x, y: spot.y, r: 56 },
+          i * 0.12,
+        ),
+      );
+      return;
+    }
+    if (def.id === 'isdrage') {
+      this.addTelegraph('cone', now, 1, def.dmg, bam.id, {
+        x: bam.x,
+        y: bam.y,
+        r: 300,
+        ang,
+        arc: rad(80),
+      });
+      this.addTelegraph(
+        'ring',
+        now,
+        1.3,
+        def.dmg * 0.8,
+        bam.id,
+        { x: bam.x, y: bam.y, r: 360, r2: 130 },
+        0.45,
+      );
+      return;
+    }
+    this.addTelegraph('line', now, 1, def.dmg * 0.9, bam.id, {
+      x: target.x,
+      y: target.y,
+      r: 620,
+      w: 72,
+      ang: ang + Math.PI / 3,
+    });
+    this.addTelegraph('line', now, 1, def.dmg * 0.9, bam.id, {
+      x: target.x,
+      y: target.y,
+      r: 620,
+      w: 72,
+      ang: ang - Math.PI / 3,
+    });
+    this.addTelegraph(
+      'ring',
+      now,
+      1.4,
+      def.dmg * 0.7,
+      bam.id,
+      { x: bam.x, y: bam.y, r: 420, r2: 170 },
+      0.5,
+    );
+  }
+
+  private syncBams(now: number) {
+    if (now < this.nextBamSync) return;
+    this.nextBamSync = now + 0.15;
+    this.bams.forEach((bam) => {
+      if (!bam.bam || this.bamHostId(bam.bam!) !== this.uid) return;
+      this.relay.send(WORLD, {
+        t: 'bam_state',
+        id: bam.id,
+        x: Math.round(bam.x),
+        y: Math.round(bam.y),
+        ang: bam.ang,
+        hp: Math.round(bam.hp),
+        maxHp: bam.maxHp,
+        dead: bam.dead,
+        respawnIn: Math.max(0, bam.respawnAt - now),
+        engagedIn: Math.max(0, (bam.engagedUntil ?? 0) - now),
+      });
+    });
+  }
+
+  private mobRangedAttack(e: Enemy, target: Member, now: number) {
+    const damage = mobStats(e.kind as MobKind, e.lvl).dmg;
+    const ang = Math.atan2(target.y - e.y, target.x - e.x);
+    const radius = e.lvl >= 55 ? 130 : e.lvl >= 35 ? 95 : 72;
+    const magic =
+      e.kind === 'mekadrone' || e.kind === 'nordlys' || e.kind === 'isnisse';
+    if (magic && e.lvl >= 50) {
+      this.addTelegraph(
+        'circle',
+        now,
+        1.15,
+        damage * 0.9,
+        e.id,
+        { x: target.x, y: target.y, r: radius * 0.65 },
+        0,
+        { follow: target.id, followEnd: true, slow: 1.5, slowFactor: 0.55 },
+      );
+      return;
+    }
+    if (e.kind === 'frostvarg') {
+      this.addTelegraph(
+        'line',
+        now,
+        1.0,
+        damage,
+        e.id,
+        { x: e.x, y: e.y, r: 520, w: e.lvl >= 50 ? 82 : 58, ang },
+        0,
+        { slow: 2.5, slowFactor: 0.55 },
+      );
+    } else if (e.kind === 'julegolem' || e.kind === 'troll') {
+      this.addTelegraph(
+        'circle',
+        now,
+        1.3,
+        damage * 1.1,
+        e.id,
+        { x: target.x, y: target.y, r: radius },
+        0,
+        { slow: 1.5, slowFactor: 0.7 },
+      );
+    } else if (magic) {
+      this.addTelegraph(
+        'circle',
+        now,
+        1.0,
+        damage * 0.85,
+        e.id,
+        { x: target.x, y: target.y, r: radius * 0.8 },
+        0,
+        { slow: 2.5, slowFactor: 0.6 },
+      );
+    } else {
+      this.addTelegraph('circle', now, 1.1, damage * 0.85, e.id, {
+        x: target.x,
+        y: target.y,
+        r: radius * 0.7,
+      });
+    }
+  }
+
+  private stepMobs(mobs: Enemy[], dt: number, now: number, inRaid: boolean) {
+    const players = inRaid
+      ? this.raidPlayers
+      : [
+          {
+            id: this.uid,
+            x: this.x,
+            y: this.y,
+            dead: this.dead,
+            hp: this.hp,
+            maxHp: this.maxHp,
+          },
+        ];
+    for (const e of mobs) {
+      const spec = MOB_TYPES[e.kind as MobKind];
+      if (e.dead) {
+        if (e.region && now >= e.respawnAt) {
+          const region = REGIONS.find((r) => r.id === e.region);
+          if (!region) continue;
+          const spawn = region.mobs.find((m) => m.kind === e.kind);
+          const [lo, hi] = spawn?.levels ?? [e.lvl, e.lvl];
+          const lvl = lo + Math.floor(Math.random() * (hi - lo + 1));
+          const spot = randomSpotInRegion(region, spawn?.band);
+          const maxHp = mobStats(e.kind as MobKind, lvl).hp;
+          Object.assign(e, {
+            x: spot.x,
+            y: spot.y,
+            home: spot,
+            lvl,
+            maxHp,
+            hp: maxHp,
+            dead: false,
+            taunt: null,
+          });
+          e.threat.clear();
+        }
+        continue;
+      }
+      if (now < e.stunnedUntil || now < e.busyUntil) continue;
+      const target = this.pickTarget(e, now, 130, players);
+      const anchored = !inRaid && e.region !== undefined;
+      const strayed = anchored && dist(e.x, e.y, e.home.x, e.home.y) > 700;
+      if (!target || strayed || (anchored && isTown(target.x, target.y))) {
+        e.threat.clear();
+        e.taunt = null;
+        if (dist(e.x, e.y, e.home.x, e.home.y) > 10) {
+          this.stepToward(e, e.home.x, e.home.y, spec.speed, dt);
+          e.hp = Math.min(e.maxHp, e.hp + e.maxHp * 0.2 * dt);
+        } else if (Math.random() < 0.01) {
+          const region = e.region
+            ? REGIONS.find((r) => r.id === e.region)
+            : undefined;
+          if (region) {
+            e.home = randomSpotInRegion(region);
+          } else {
+            e.home = {
+              x: clamp(e.x + rand(-80, 80), 40, OVERWORLD.w - 40),
+              y: clamp(e.y + rand(-80, 80), 40, OVERWORLD.h - 40),
+            };
+          }
+        }
+        continue;
+      }
+      const d = dist(e.x, e.y, target.x, target.y);
+      if (d > 55) {
+        this.stepToward(e, target.x, target.y, spec.speed, dt);
+        if (now >= e.nextAttack && d < 560) {
+          e.ang = Math.atan2(target.y - e.y, target.x - e.x);
+          this.mobRangedAttack(e, target, now);
+          e.busyUntil = now + 1.2;
+          e.nextAttack = now + (d > 260 ? 2.4 : 2.8);
+        }
+      } else if (now >= e.nextAttack) {
+        e.ang = Math.atan2(target.y - e.y, target.x - e.x);
+        this.addTelegraph(
+          'circle',
+          now,
+          0.8,
+          mobStats(e.kind as MobKind, e.lvl).dmg,
+          e.id,
+          {
+            x: e.x + Math.cos(e.ang) * 35,
+            y: e.y + Math.sin(e.ang) * 35,
+            r: 60,
+          },
+        );
+        e.busyUntil = now + 0.8;
+        e.nextAttack = now + 2.2;
+      }
+    }
+  }
+
+  // Raid ---------------------------------------------------------------------
+
+  private presentMembers(raid: Raid, now: number) {
+    return raid.members.filter((uid) => {
+      if (uid === this.uid) return true;
+      const r = this.remotes.get(uid);
+      return r !== undefined && r.zone === raid.id && now - r.seen < 3;
+    });
+  }
+
+  private stepRaid(dt: number, now: number) {
+    const raid = this.raid!;
+    const present = this.presentMembers(raid, now);
+    const host = Math.min(...present);
+    if (host !== raid.host) {
+      raid.host = host;
+      if (host === this.uid) {
+        raid.boss.x = raid.boss.tx;
+        raid.boss.y = raid.boss.ty;
+        raid.boss.busyUntil = 0;
+        raid.boss.nextAttack = now + 1;
+      }
+    }
+    if (raid.state === 'won' || raid.state === 'wiped') {
+      if (now >= raid.endAt) this.leaveRaid();
+      return;
+    }
+    if (raid.host !== this.uid) {
+      const follow = Math.min(1, dt * 10);
+      [raid.boss, ...raid.adds].forEach((e) => {
+        e.x += (e.tx - e.x) * follow;
+        e.y += (e.ty - e.y) * follow;
+      });
+      return;
+    }
+    if (raid.state === 'countdown') {
+      if (now >= raid.countdownUntil) {
+        raid.state = 'fight';
+        raid.started = now;
+        raid.boss.nextAttack = now + 2;
+        if (isDragonRaid(raid.kind)) {
+          this.raidShout(
+            'Fire drager! Håndter mekanikkene og hold Vinterkraft lav!',
+            now,
+          );
+        } else if (raid.kind === 'troll') {
+          this.raidShout('Trollkongen: drep totemene og sprei DPS!', now);
+        }
+      }
+    } else {
+      const everyone = this.raidPlayers.filter((p) => present.includes(p.id));
+      if (everyone.every((p) => p.dead)) {
+        this.relay.send(raid.id, { t: 'end', result: 'wiped' });
+        this.endRaid('wiped', now);
+        return;
+      }
+      const due = this.scheduled.filter((s) => now >= s.at);
+      this.scheduled = this.scheduled.filter((s) => now < s.at);
+      due.forEach((s) => s.run());
+      if (raid.kind === 'mecha') this.stepMecha(raid, dt, now);
+      else if (isDragonRaid(raid.kind)) this.stepDragonRaid(raid, dt, now);
+      else if (raid.kind === 'troll') this.stepTroll(raid, dt, now);
+      else this.stepBoss(raid, dt, now);
+      this.stepMobs(
+        raid.adds.filter(
+          (a) =>
+            a.variant !== 'dragon' &&
+            a.variant !== 'seal' &&
+            a.variant !== 'totem',
+        ),
+        dt,
+        now,
+        true,
+      );
+      [raid.boss, ...raid.adds].forEach((e) => this.clampToArena(e, 30));
+      raid.adds = raid.adds.filter((a) => !a.dead);
+      raid.terrain = raid.terrain.filter((zone) => now < zone.until);
+      if (now >= this.nextTerrainTick && raid.terrain.length) {
+        this.nextTerrainTick = now + 1;
+        raid.terrain.forEach((zone) => {
+          this.raidPlayers.forEach((player) => {
+            if (
+              !player.dead &&
+              dist(player.x, player.y, zone.x, zone.y) < zone.r
+            ) {
+              this.hurtPlayer(
+                raid,
+                player.id,
+                zone.kind === 'steam' ? 18 : 30,
+                now,
+              );
+            }
+          });
+        });
+      }
+    }
+    if (now >= this.nextBossSync) {
+      this.nextBossSync = now + BOSS_SYNC_EVERY;
+      this.bossSync(raid, now);
+    }
+  }
+
+  private raidShout(text: string, now: number) {
+    this.shout = { text, until: now + 3.5 };
+    this.relay.send(this.raid!.id, { t: 'shout', text });
+  }
+
+  private raidBlast(dmg: number, now: number) {
+    this.relay.send(this.raid!.id, { t: 'blast', dmg });
+    this.hurtMe(
+      dmg,
+      this.raid!.boss.x,
+      this.raid!.boss.y,
+      now,
+      true,
+      undefined,
+      this.raid!.boss.lvl,
+    );
+  }
+
+  private spawnDragons(raid: Raid, kinds: DragonKind[], now: number) {
+    const hp =
+      raid.kind === 'dragon20'
+        ? VINTERDRAGEN.dragonHp20
+        : VINTERDRAGEN.dragonHp6;
+    kinds.forEach((kind) => {
+      if (raid.adds.some((add) => add.dragon === kind && !add.dead)) return;
+      const spot = DRAGON_POSITIONS[kind];
+      const dragon = makeEnemy('boss', spot.x, spot.y, hp, VINTERDRAGEN.level);
+      dragon.id = `dragon:${kind}`;
+      dragon.variant = 'dragon';
+      dragon.dragon = kind;
+      dragon.displayName = DRAGONS[kind].name;
+      dragon.scale = 5;
+      dragon.nextAttack = now + 3;
+      raid.adds.push(dragon);
+    });
+  }
+
+  private activeDragons(raid: Raid) {
+    return raid.adds.filter((add) => add.variant === 'dragon' && !add.dead);
+  }
+
+  private dragonScale(raid: Raid) {
+    return raid.kind === 'dragon20'
+      ? VINTERDRAGEN.dmgScale20
+      : VINTERDRAGEN.dmgScale6;
+  }
+
+  private hurtPlayer(raid: Raid, id: number, dmg: number, now: number) {
+    if (id === this.uid) this.hurtMe(dmg, this.x, this.y, now, true);
+    else this.relay.send(raid.id, { t: 'hurt', to: id, v: dmg });
+  }
+
+  private stepDragonRaid(raid: Raid, dt: number, now: number) {
+    const f = raid.fimbul;
+    if (!f) return;
+    if (now - raid.started > RAID_DEFS[raid.kind].timeLimit) {
+      this.raidShout('Vinterdragen sluker hele arenaen!', now);
+      this.raidBlast(99999, now);
+      return;
+    }
+    f.meter = Math.min(100, f.meter + dt * 0.04);
+    if (f.meter >= 100) {
+      this.raidShout('Vinterdragen sluker dere!', now);
+      this.raidBlast(99999, now);
+      return;
+    }
+    if (f.phase === 'dragons') this.stepDragons(raid, dt, now);
+    else this.stepFimbul(raid, dt, now);
+  }
+
+  private stepDragons(raid: Raid, dt: number, now: number) {
+    const f = raid.fimbul;
+    if (!f) return;
+    const dragons = this.activeDragons(raid);
+
+    dragons.forEach((dragon) => {
+      if (now < dragon.busyUntil) return;
+      const target = this.pickTarget(dragon, now, 9999, this.raidPlayers);
+      if (!target) return;
+      const home = dragon.home;
+      const strayed = dist(dragon.x, dragon.y, home.x, home.y) > DRAGON_LEASH;
+      const targetAway =
+        dist(target.x, target.y, home.x, home.y) > DRAGON_LEASH + 80;
+      if (strayed || targetAway) {
+        this.stepToward(dragon, home.x, home.y, 120, dt);
+        return;
+      }
+      const d = dist(dragon.x, dragon.y, target.x, target.y);
+      if (d > 170) {
+        this.stepToward(dragon, target.x, target.y, 85, dt);
+        return;
+      }
+      if (now >= dragon.nextAttack) this.dragonAttack(raid, dragon, now);
+    });
+
+    if (f.ice && now >= f.ice.until) {
+      const target = this.raidPlayers.find((p) => p.id === f.ice!.target);
+      const helpers = this.raidPlayers.filter(
+        (p) =>
+          !p.dead &&
+          p.id !== f.ice!.target &&
+          dist(p.x, p.y, f.ice!.x, f.ice!.y) < 100,
+      ).length;
+      if (target && !target.dead && helpers === 0) {
+        this.hurtPlayer(raid, target.id, target.maxHp * 0.25, now);
+        f.meter = Math.min(100, f.meter + 10);
+        this.raidShout('Den fangede tok skade!', now);
+      } else {
+        f.meter = Math.max(0, f.meter - 8);
+        this.raidShout('Fellen ble brutt!', now);
+      }
+      f.ice = null;
+    }
+
+    if (f.ember) {
+      if (!f.ember.carrier) {
+        const carrier = this.raidPlayers.find(
+          (p) => !p.dead && dist(p.x, p.y, f.ember!.x, f.ember!.y) < 32,
+        );
+        if (carrier) {
+          f.ember.carrier = carrier.id;
+          this.raidShout('Gløden er plukket opp! Bær den til midten!', now);
+        }
+      } else {
+        const carrier = this.raidPlayers.find(
+          (p) => p.id === f.ember!.carrier && !p.dead,
+        );
+        if (!carrier) f.ember.carrier = null;
+        else {
+          f.ember.x = carrier.x;
+          f.ember.y = carrier.y;
+          if (dist(carrier.x, carrier.y, ARENA.x, ARENA.y) < 95) {
+            f.meter = Math.max(0, f.meter - 10);
+            this.raidShout('Gløden er levert!', now);
+            f.ember = null;
+          }
+        }
+      }
+      if (f.ember && now >= f.ember.until) {
+        f.meter = Math.min(100, f.meter + 10);
+        this.raidBlast(55 * this.dragonScale(raid), now);
+        f.ember = null;
+        this.raidShout('Gløden sluknet!', now);
+      }
+    }
+
+    if (f.tethers.length && now >= f.tethers[0].until) {
+      let failed = 0;
+      f.tethers.forEach(({ a, b }) => {
+        const pa = this.raidPlayers.find((p) => p.id === a);
+        const pb = this.raidPlayers.find((p) => p.id === b);
+        if (!pa || !pb || pa.dead || pb.dead) return;
+        if (dist(pa.x, pa.y, pb.x, pb.y) > 280) {
+          failed++;
+          this.hurtPlayer(raid, a, pa.maxHp * 0.15, now);
+          this.hurtPlayer(raid, b, pb.maxHp * 0.15, now);
+        }
+      });
+      f.meter = Math.max(0, Math.min(100, f.meter + (failed ? 8 : -4)));
+      f.tethers = [];
+      this.raidShout(
+        failed ? 'For langt unna! Båndene brast.' : 'Dere holdt sammen!',
+        now,
+      );
+    }
+
+    if (f.runes.length && now >= f.runesUntil) {
+      const covered = f.runes.filter((rune) =>
+        this.raidPlayers.some(
+          (p) => !p.dead && dist(p.x, p.y, rune.x, rune.y) < 50,
+        ),
+      ).length;
+      if (covered === f.runes.length) {
+        f.meter = Math.max(0, f.meter - 10);
+        dragons.forEach((dragon) => {
+          dragon.stunnedUntil = now + 3;
+          dragon.busyUntil = now + 3;
+        });
+        this.raidShout('Alle runene er aktivert!', now);
+      } else {
+        f.meter = Math.min(100, f.meter + 10);
+        this.raidBlast(50 * this.dragonScale(raid), now);
+        this.raidShout('Dere dekket ikke alle runene!', now);
+      }
+      f.runes = [];
+    }
+
+    if (
+      f.firstDeath &&
+      now - f.firstDeath > (raid.kind === 'dragon20' ? 30 : 20) &&
+      dragons.length
+    ) {
+      dragons.forEach((dragon) => {
+        dragon.hp = Math.min(dragon.maxHp, dragon.hp + dragon.maxHp * 0.2);
+      });
+      f.meter = Math.min(100, f.meter + 15);
+      f.firstDeath = 0;
+      this.raidShout('De gjenlevende dragene heles!', now);
+    }
+
+    if (f.killed.length >= 4) {
+      this.startMerge(raid, now);
+      return;
+    }
+    if (raid.kind === 'dragon6' && f.pair === 0 && f.killed.length >= 2) {
+      f.pair = 1;
+      f.firstDeath = 0;
+      this.spawnDragons(raid, ['storm', 'aurora'], now);
+      this.raidShout(
+        'Stormdragen og Nordlysdragen våkner! Drep begge innen 20 s!',
+        now,
+      );
+    }
+
+    if (
+      now >= f.nextMechanic &&
+      !f.ice &&
+      !f.ember &&
+      f.tethers.length === 0 &&
+      f.runes.length === 0
+    ) {
+      this.dragonMechanic(raid, now);
+      f.nextMechanic = now + (raid.kind === 'dragon20' ? 14 : 18);
+    }
+  }
+
+  private dragonAttack(raid: Raid, dragon: Enemy, now: number) {
+    const target = this.pickTarget(dragon, now, 9999, this.raidPlayers);
+    if (!target) return;
+    dragon.ang = Math.atan2(target.y - dragon.y, target.x - dragon.x);
+    const kind = dragon.dragon ?? 'frost';
+    if (kind === 'frost') {
+      this.addTelegraph('cone', now, 0.8, 160, dragon.id, {
+        x: dragon.x,
+        y: dragon.y,
+        r: 210,
+        ang: dragon.ang,
+        arc: rad(110),
+      });
+    } else if (kind === 'ember') {
+      this.addTelegraph('circle', now, 0.9, 150, dragon.id, {
+        x: target.x,
+        y: target.y,
+        r: 90,
+      });
+    } else if (kind === 'storm') {
+      this.addTelegraph('line', now, 0.8, 150, dragon.id, {
+        x: dragon.x,
+        y: dragon.y,
+        r: 620,
+        w: 70,
+        ang: dragon.ang,
+      });
+    } else {
+      this.addTelegraph('ring', now, 1, 140, dragon.id, {
+        x: dragon.x,
+        y: dragon.y,
+        r: 270,
+        r2: 100,
+      });
+    }
+    dragon.busyUntil = now + 0.9;
+    dragon.nextAttack = now + 3.4;
+  }
+
+  private dragonMechanic(raid: Raid, now: number) {
+    const f = raid.fimbul;
+    const dragons = this.activeDragons(raid);
+    if (!f || !dragons.length) return;
+    const dragon = dragons[Math.floor(Math.random() * dragons.length)];
+    const kind = dragon.dragon ?? 'frost';
+    if (kind === 'frost') {
+      const target = this.pickTarget(dragon, now, 9999, this.raidPlayers);
+      if (!target) return;
+      f.ice = { target: target.id, x: target.x, y: target.y, until: now + 3 };
+      this.addTelegraph('circle', now, 3, 0, dragon.id, {
+        x: target.x,
+        y: target.y,
+        r: 100,
+      });
+      this.raidShout('En alliert er fanget! Gå inn i sirkelen!', now);
+      return;
+    }
+    if (kind === 'ember') {
+      const angle = Math.random() * Math.PI * 2;
+      const radius = 260;
+      f.ember = {
+        x: ARENA.x + Math.cos(angle) * radius,
+        y: ARENA.y + Math.sin(angle) * radius,
+        carrier: null,
+        until: now + 10,
+      };
+      this.raidShout(
+        'Glødebærer! Plukk opp gløden og bær den til midten!',
+        now,
+      );
+      return;
+    }
+    if (kind === 'storm') {
+      const players = this.raidPlayers
+        .filter((p) => !p.dead)
+        .sort(() => Math.random() - 0.5)
+        .slice(0, raid.kind === 'dragon20' ? 8 : 6);
+      f.tethers = [];
+      for (let i = 0; i + 1 < players.length; i += 2) {
+        f.tethers.push({
+          a: players[i].id,
+          b: players[i + 1].id,
+          until: now + 7,
+        });
+      }
+      if (f.tethers.length) this.raidShout('Hold dere nær partneren!', now);
+      return;
+    }
+    const count = raid.kind === 'dragon20' ? 5 : 3;
+    const start = Math.random() * Math.PI * 2;
+    f.runes = Array.from({ length: count }, (_, i) => ({
+      x: ARENA.x + Math.cos(start + (i * Math.PI * 2) / count) * 250,
+      y: ARENA.y + Math.sin(start + (i * Math.PI * 2) / count) * 250,
+    }));
+    f.runesUntil = now + 6;
+    this.raidShout('Stå på alle runene samtidig!', now);
+  }
+
+  private startMerge(raid: Raid, now: number) {
+    const f = raid.fimbul;
+    if (!f) return;
+    f.phase = 'merge';
+    f.mergeUntil = now + 2.5;
+    f.firstDeath = 0;
+    f.tethers = [];
+    f.ember = null;
+    f.runes = [];
+    f.ice = null;
+    raid.adds = [];
+    const boss = raid.boss;
+    boss.dead = false;
+    boss.hp = boss.maxHp;
+    boss.x = ARENA.x;
+    boss.y = ARENA.y;
+    boss.invuln = true;
+    boss.enraged = false;
+    boss.busyUntil = now + 3;
+    boss.nextAttack = now + 3.5;
+    boss.nextSwing = now + 3;
+    boss.lastPattern = null;
+    f.covers = COVER_POSITIONS.slice(0, raid.kind === 'dragon20' ? 6 : 4);
+    f.nextBreath = now + 14;
+    f.heartUntil = 0;
+    f.finalStorm = false;
+    this.raidShout('Dragonene smelter sammen! Vinterdragen våkner!', now);
+    this.schedule(now + 2.5, () => this.startSeals(raid, now + 2.5));
+  }
+
+  private startSeals(raid: Raid, now: number) {
+    const f = raid.fimbul;
+    if (!f || f.phase !== 'merge' || raid.boss.dead) return;
+    const hp =
+      raid.kind === 'dragon20' ? VINTERDRAGEN.sealHp20 : VINTERDRAGEN.sealHp6;
+    (Object.keys(SEAL_POSITIONS) as DragonKind[]).forEach((kind) => {
+      const spot = SEAL_POSITIONS[kind];
+      const seal = makeEnemy('boss', spot.x, spot.y, hp, VINTERDRAGEN.level);
+      seal.id = `seal:${kind}`;
+      seal.variant = 'seal';
+      seal.dragon = kind;
+      seal.displayName = `${DRAGONS[kind].name}s segl`;
+      seal.busyUntil = now + 999;
+      seal.nextAttack = now + 999;
+      raid.adds.push(seal);
+    });
+    raid.boss.invuln = true;
+    this.raidShout(
+      'Bryt seglene! Hvert segl gir 10 sekunder med full skade!',
+      now,
+    );
+  }
+
+  private stepFimbul(raid: Raid, dt: number, now: number) {
+    const f = raid.fimbul;
+    const boss = raid.boss;
+    if (!f || boss.dead) return;
+    if (f.mergeUntil) {
+      if (now < f.mergeUntil) {
+        boss.invuln = true;
+        return;
+      }
+      f.mergeUntil = 0;
+    }
+    const seals = raid.adds.filter(
+      (add) => add.variant === 'seal' && !add.dead,
+    );
+    if (f.heartUntil && now >= f.heartUntil) f.heartUntil = 0;
+    boss.invuln = seals.length > 0 && f.heartUntil === 0;
+    if (!seals.length) {
+      boss.invuln = false;
+      if (!f.finalStorm && boss.hp / boss.maxHp <= 0.15) {
+        f.finalStorm = true;
+        boss.enraged = true;
+        f.covers = COVER_POSITIONS.slice(0, 2);
+        this.raidShout('Vinterstormen raser! Overlev og avslutt!', now);
+      }
+    }
+
+    if (!f.breathUntil && now >= f.nextBreath) {
+      f.breathUntil = now + 3;
+      f.nextBreath = now + 24;
+      this.raidShout('Vinterånde! Gjem dere bak røttene!', now);
+    }
+    if (f.breathUntil && now >= f.breathUntil) {
+      f.breathUntil = 0;
+      this.raidPlayers.forEach((player) => {
+        if (
+          !player.dead &&
+          !f.covers.some(
+            (cover) => dist(player.x, player.y, cover.x, cover.y) < 115,
+          )
+        ) {
+          this.hurtPlayer(raid, player.id, player.maxHp * 0.35, now);
+        }
+      });
+      if (f.covers.length) f.covers.pop();
+      this.raidShout('Vinterånde!', now);
+    }
+
+    if (now < boss.staggeredUntil || now < boss.busyUntil) return;
+    const target = this.pickTarget(boss, now, 9999, this.raidPlayers);
+    if (!target) return;
+    const d = dist(boss.x, boss.y, target.x, target.y);
+    if (d > 170) this.stepToward(boss, target.x, target.y, 75, dt);
+    if (now >= boss.nextAttack) {
+      this.fimbulAttack(raid, boss, now);
+    } else if (now >= boss.nextSwing && d < 220) {
+      boss.ang = Math.atan2(target.y - boss.y, target.x - boss.x);
+      this.addTelegraph('cone', now, 0.5, 120, boss.id, {
+        x: boss.x,
+        y: boss.y,
+        r: 180,
+        ang: boss.ang,
+        arc: rad(100),
+      });
+      boss.busyUntil = now + 0.6;
+      boss.nextSwing = now + (boss.enraged ? 0.9 : 1.35);
+    }
+  }
+
+  private fimbulAttack(raid: Raid, boss: Boss, now: number) {
+    const patterns = ['frost', 'ember', 'storm', 'aurora'].filter(
+      (pattern) => pattern !== boss.lastPattern,
+    );
+    const pattern = patterns[Math.floor(Math.random() * patterns.length)];
+    boss.lastPattern = pattern;
+    const pace = boss.enraged ? 0.8 : 1;
+    if (pattern === 'frost') {
+      boss.ang = Math.atan2(
+        this.raidPlayers[0]?.y - boss.y || 1,
+        this.raidPlayers[0]?.x - boss.x || 1,
+      );
+      this.addTelegraph('cone', now, 0.9 * pace, 180, boss.id, {
+        x: boss.x,
+        y: boss.y,
+        r: 240,
+        ang: boss.ang,
+        arc: rad(120),
+      });
+    } else if (pattern === 'ember') {
+      this.raidPlayers
+        .filter((player) => !player.dead)
+        .slice(0, raid.kind === 'dragon20' ? 6 : 3)
+        .forEach((player, i) =>
+          this.addTelegraph(
+            'circle',
+            now,
+            1.1 * pace,
+            160,
+            boss.id,
+            { x: player.x, y: player.y, r: 82 },
+            i * 0.12,
+          ),
+        );
+    } else if (pattern === 'storm') {
+      const base = Math.random() * Math.PI;
+      [0, 1, 2, 3].forEach((i) =>
+        this.addTelegraph('line', now, 1 * pace, 150, boss.id, {
+          x: boss.x,
+          y: boss.y,
+          r: 650,
+          w: 70,
+          ang: base + (i * Math.PI) / 4,
+        }),
+      );
+    } else {
+      this.addTelegraph('ring', now, 1.2 * pace, 160, boss.id, {
+        x: boss.x,
+        y: boss.y,
+        r: 320,
+        r2: 130,
+      });
+      [0, 1, 2, 3].forEach((i) =>
+        this.addTelegraph(
+          'circle',
+          now,
+          0.8 * pace,
+          120,
+          boss.id,
+          {
+            x: boss.x + Math.cos((i * Math.PI) / 2) * 260,
+            y: boss.y + Math.sin((i * Math.PI) / 2) * 260,
+            r: 70,
+          },
+          0.5 * pace,
+        ),
+      );
+    }
+    boss.busyUntil = now + 2.4 * pace;
+    boss.nextAttack = now + 3.4 * pace;
+  }
+
+  private startTrollTotems(raid: Raid, now: number) {
+    const troll = raid.troll;
+    const boss = raid.boss;
+    if (!troll) return;
+    boss.invuln = true;
+    boss.busyUntil = now + 16;
+    troll.totemsUntil = now + 18;
+    raid.adds = raid.adds.filter((add) => add.variant !== 'totem');
+    [0, 1, 2].forEach((i) => {
+      const angle = (i / 3) * Math.PI * 2 - Math.PI / 2;
+      const totem = makeEnemy(
+        'soldat',
+        ARENA.x + Math.cos(angle) * 320,
+        ARENA.y + Math.sin(angle) * 220,
+        TROLL.totemHp,
+        TROLL.level,
+      );
+      totem.id = `totem:${i}`;
+      totem.variant = 'totem';
+      totem.displayName = `Trolltotem ${i + 1}`;
+      totem.busyUntil = now + 999;
+      totem.nextAttack = now + 999;
+      raid.adds.push(totem);
+    });
+    this.raidShout('Regenerering! Ødelegg de 3 totemene innen 18 s!', now);
+  }
+
+  private stepTroll(raid: Raid, dt: number, now: number) {
+    const troll = raid.troll;
+    const boss = raid.boss;
+    if (!troll || boss.dead) return;
+    if (now - raid.started > TROLL.timeLimit) {
+      this.raidShout('Trollkongen knuser hulen!', now);
+      this.raidBlast(99999, now);
+      return;
+    }
+    if (troll.totemsUntil) {
+      const totems = raid.adds.filter(
+        (add) => add.variant === 'totem' && !add.dead,
+      );
+      if (!totems.length) {
+        troll.totemsUntil = 0;
+        boss.invuln = false;
+        boss.staggeredUntil = now + 6;
+        boss.busyUntil = now + 6;
+        boss.nextAttack = now + 6.5;
+        this.raidShout('Totemene er ødelagt! Trollkongen er lammet!', now);
+      } else if (now >= troll.totemsUntil) {
+        troll.totemsUntil = 0;
+        boss.invuln = false;
+        boss.busyUntil = now;
+        raid.adds = raid.adds.filter((add) => add.variant !== 'totem');
+        boss.hp = Math.min(boss.maxHp, boss.hp + boss.maxHp * 0.1);
+        this.raidBlast(120 * TROLL.dmgScale, now);
+        this.raidShout('Trollkongen regenererte!', now);
+      }
+      return;
+    }
+
+    if (troll.conduit) {
+      if (now >= troll.conduit.until) {
+        const alive = this.raidPlayers.filter((player) => !player.dead);
+        const needed = Math.ceil(alive.length * 0.7);
+        const onLine = alive.filter(
+          (player) =>
+            segmentDist(
+              player.x,
+              player.y,
+              troll.conduit!.x1,
+              troll.conduit!.y1,
+              troll.conduit!.x2,
+              troll.conduit!.y2,
+            ) < 80,
+        ).length;
+        if (onLine >= needed) {
+          boss.staggeredUntil = now + 6;
+          boss.busyUntil = now + 6;
+          boss.nextAttack = now + 6.5;
+          this.raidShout('Energien ledes! Trollkongen er lammet!', now);
+        } else {
+          this.raidBlast(180 * TROLL.dmgScale, now);
+          this.raidShout('Energien traff gruppen!', now);
+        }
+        troll.conduit = null;
+        troll.nextConduit = now + 32;
+      }
+      return;
+    }
+    if (now >= troll.nextConduit) {
+      const angle = Math.random() * Math.PI;
+      troll.conduit = {
+        x1: ARENA.x + Math.cos(angle) * 430,
+        y1: ARENA.y + Math.sin(angle) * 430,
+        x2: ARENA.x - Math.cos(angle) * 430,
+        y2: ARENA.y - Math.sin(angle) * 430,
+        until: now + 5,
+      };
+      boss.busyUntil = now + 5.2;
+      this.raidShout('Energisteinen faller! Still dere på linjen!', now);
+      return;
+    }
+
+    if (troll.steal) {
+      if (now >= troll.steal.until) {
+        const victim = this.raidPlayers.find(
+          (player) => player.id === troll.steal!.target,
+        );
+        if (victim && !victim.dead) {
+          troll.stolenUntil = now + 12;
+          if (victim.id === this.uid) this.weakUntil = now + 12;
+          else
+            this.relay.send(raid.id, {
+              t: 'steal',
+              to: victim.id,
+              duration: 12,
+            });
+          this.raidShout(
+            'Trollkongen stjal styrke! Sprei DPS og støtt den svake!',
+            now,
+          );
+        }
+        troll.steal = null;
+        boss.busyUntil = now + 0.5;
+      }
+      return;
+    }
+    if (troll.stolenUntil && now >= troll.stolenUntil) troll.stolenUntil = 0;
+
+    const frac = boss.hp / boss.maxHp;
+    const threshold = TROLL.mechanics.find(
+      (t) => frac <= t && !boss.mechanicsDone.includes(t),
+    );
+    if (threshold !== undefined) {
+      boss.mechanicsDone.push(threshold);
+      this.startTrollTotems(raid, now);
+      return;
+    }
+    if (!boss.enraged && frac <= 0.2) {
+      boss.enraged = true;
+      this.raidShout('Trollkongen er rasende!', now);
+    }
+    if (now < boss.staggeredUntil || now < boss.busyUntil) return;
+    const target = this.pickTarget(boss, now, 9999, this.raidPlayers);
+    if (!target) return;
+    const d = dist(boss.x, boss.y, target.x, target.y);
+    if (d > 170) this.stepToward(boss, target.x, target.y, TROLL.speed, dt);
+
+    if (now >= troll.nextSteal) {
+      troll.nextSteal = now + 32;
+      const top = Object.entries(raid.damage).sort((a, b) => b[1] - a[1])[0];
+      const victim =
+        this.raidPlayers.find((p) => p.id === Number(top?.[0]) && !p.dead) ??
+        target;
+      troll.steal = {
+        target: victim.id,
+        x: victim.x,
+        y: victim.y,
+        until: now + 2.2,
+      };
+      boss.busyUntil = now + 2.4;
+      const victimName =
+        victim.id === this.uid
+          ? this.name
+          : (this.remotes.get(victim.id)?.name ?? 'en spiller');
+      this.raidShout(`Trollkongen stjeler styrke fra ${victimName}!`, now);
+      return;
+    }
+
+    if (now >= boss.nextAttack) {
+      boss.ang = Math.atan2(target.y - boss.y, target.x - boss.x);
+      const patterns = ['slam', 'boulders', 'cavein', 'summon'].filter(
+        (pattern) => pattern !== boss.lastPattern,
+      );
+      const pattern = patterns[Math.floor(Math.random() * patterns.length)];
+      boss.lastPattern = pattern;
+      const pace = boss.enraged ? 0.82 : 1;
+      if (pattern === 'slam') {
+        this.addTelegraph('ring', now, 2.3 * pace, 240, boss.id, {
+          x: boss.x,
+          y: boss.y,
+          r: 540,
+          r2: 180,
+        });
+        this.raidShout('Fjellknus! Stå nær midten eller utenfor ringen!', now);
+        boss.busyUntil = now + 2.8 * pace;
+      } else if (pattern === 'boulders') {
+        const spots = [
+          ...this.raidPlayers
+            .filter((player) => !player.dead)
+            .slice(0, 3)
+            .map((player) => ({ x: player.x, y: player.y })),
+          ...Array.from({ length: 4 }, () => {
+            const angle = Math.random() * Math.PI * 2;
+            const radius = Math.sqrt(Math.random()) * 390;
+            return {
+              x: ARENA.x + Math.cos(angle) * radius,
+              y: ARENA.y + Math.sin(angle) * radius,
+            };
+          }),
+        ];
+        spots.forEach((spot, i) =>
+          this.addTelegraph(
+            'circle',
+            now,
+            2.5 * pace,
+            200,
+            boss.id,
+            { x: spot.x, y: spot.y, r: 105 },
+            i * 0.22,
+          ),
+        );
+        spots.slice(0, 3).forEach((spot) => {
+          raid.terrain.push({
+            x: spot.x,
+            y: spot.y,
+            r: 62,
+            until: now + 24,
+            kind: 'rubble',
+          });
+        });
+        this.raidShout('Steinregn! Flytt dere fra de store sirklene!', now);
+        boss.busyUntil = now + 3 * pace;
+      } else if (pattern === 'cavein') {
+        const base = Math.random() * Math.PI;
+        [0, 1].forEach((i) =>
+          this.addTelegraph('line', now, 2.2 * pace, 220, boss.id, {
+            x: boss.x,
+            y: boss.y,
+            r: 720,
+            w: 150,
+            ang: base + (i * Math.PI) / 2,
+          }),
+        );
+        this.raidShout('Grotetrygg! Ut av de brede linjene!', now);
+        boss.busyUntil = now + 2.8 * pace;
+      } else {
+        this.schedule(now + 1.6 * pace, () => {
+          [-1, 0, 1].forEach((side) => {
+            const add = makeEnemy(
+              'trollunge',
+              ARENA.x + side * 250,
+              ARENA.y + 200,
+              mobStats('trollunge', 40).hp,
+              40,
+            );
+            add.displayName = 'Trollunge';
+            add.scale = 0.8;
+            raid.adds.push(add);
+          });
+        });
+        this.raidShout('Trollunger! Drep dem!', now);
+        boss.busyUntil = now + 2.2 * pace;
+      }
+      boss.nextAttack = now + 7.2 * pace;
+    } else if (now >= boss.nextSwing && d < 230) {
+      boss.ang = Math.atan2(target.y - boss.y, target.x - boss.x);
+      this.addTelegraph('cone', now, 0.9, 170, boss.id, {
+        x: boss.x,
+        y: boss.y,
+        r: 230,
+        ang: boss.ang,
+        arc: rad(130),
+      });
+      boss.busyUntil = now + 1.1;
+      boss.nextSwing = now + (boss.enraged ? 1.6 : 2.2);
+    }
+  }
+
+  private stepMecha(raid: Raid, dt: number, now: number) {
+    const b = raid.boss;
+    const state = raid.mecha;
+    if (!state) return;
+    if (now - raid.started > MECHA.timeLimit) {
+      this.raidShout('Overoppheting! Mecha-Abakua eksploderer!', now);
+      this.raidBlast(99999, now);
+      return;
+    }
+    if (state.split) {
+      const bots = raid.adds.filter(
+        (add) => add.variant === 'mecha-bot' && !add.dead,
+      );
+      if (bots.length === 0) {
+        this.relay.send(raid.id, { t: 'end', result: 'won' });
+        this.endRaid('won', now);
+      } else if (now >= state.splitUntil) {
+        raid.adds = [];
+        state.split = false;
+        state.splitUntil = 0;
+        b.dead = false;
+        b.hp = Math.round(b.maxHp * 0.3);
+        b.enraged = true;
+        b.invuln = false;
+        this.raidShout('Mecha-Abakua monteres på nytt!', now);
+      }
+      return;
+    }
+    if (state.turretsUntil) {
+      const turrets = raid.adds.filter(
+        (add) => add.variant === 'turret' && !add.dead,
+      );
+      if (turrets.length === 0) {
+        state.turretsUntil = 0;
+        b.invuln = false;
+        b.staggeredUntil = now + 5;
+        b.busyUntil = now + 5;
+        b.nextAttack = now + 5.5;
+        this.raidShout('Sikkerhetsdronene er ødelagt! Angrip!', now);
+      } else if (now >= state.turretsUntil) {
+        state.turretsUntil = 0;
+        b.invuln = false;
+        b.busyUntil = now;
+        raid.adds = raid.adds.filter((add) => add.variant !== 'turret');
+        b.hp = Math.min(b.maxHp, b.hp + b.maxHp * 0.04);
+        this.raidBlast(150 * MECHA.dmgScale, now);
+        this.raidShout('Sikkerhetsprotokollen feilet!', now);
+      }
+      return;
+    }
+    if (state.coresUntil) {
+      const cores = raid.adds.filter(
+        (add) => add.variant === 'core' && !add.dead,
+      );
+      if (cores.length === 0) {
+        state.coresUntil = 0;
+        b.invuln = false;
+        b.staggeredUntil = now + 5;
+        b.busyUntil = now + 5;
+        b.nextAttack = now + 5.5;
+        this.raidShout('Reaktorene er ødelagt! Angrip!', now);
+      } else if (now >= state.coresUntil) {
+        state.coresUntil = 0;
+        b.invuln = false;
+        b.busyUntil = now;
+        raid.adds = raid.adds.filter((add) => add.variant !== 'core');
+        b.hp = Math.min(b.maxHp, b.hp + b.maxHp * 0.05);
+        this.raidBlast(170 * MECHA.dmgScale, now);
+        this.raidShout('DPS-sjekk feilet!', now);
+      }
+      return;
+    }
+    if (b.dead) return;
+    if (now < b.staggeredUntil || now < b.busyUntil) return;
+    const frac = b.hp / b.maxHp;
+    const threshold = MECHA.mechanics.find(
+      (t) => frac <= t && !state.checksDone.includes(t),
+    );
+    if (threshold !== undefined) {
+      state.checksDone.push(threshold);
+      this.startMechaCores(raid, now);
+      return;
+    }
+    if (now >= state.nextTurrets) {
+      state.nextTurrets = now + 32;
+      this.startMechaTurrets(raid, now);
+      return;
+    }
+    const target = this.pickTarget(b, now, 9999, this.raidPlayers);
+    if (!target) return;
+    const diff = dist(b.x, b.y, target.x, target.y);
+    if (diff > 120)
+      this.stepToward(
+        b,
+        target.x,
+        target.y,
+        MECHA.speed * (b.enraged ? 1.25 : 1),
+        dt,
+      );
+    if (now >= b.nextAttack && diff < 300) {
+      b.ang = Math.atan2(target.y - b.y, target.x - b.x);
+      this.mechaAttack(raid, b, now);
+    } else if (now >= b.nextSwing && diff < 220) {
+      b.ang = Math.atan2(target.y - b.y, target.x - b.x);
+      this.addTelegraph('cone', now, 0.4, 85, b.id, {
+        x: b.x,
+        y: b.y,
+        r: 165,
+        ang: b.ang,
+        arc: rad(105),
+      });
+      b.busyUntil = now + 0.5;
+      b.nextSwing = now + 1.35;
+    }
+  }
+
+  private startMechaTurrets(raid: Raid, now: number) {
+    const b = raid.boss;
+    b.invuln = true;
+    b.busyUntil = now + 17;
+    if (raid.mecha) raid.mecha.turretsUntil = now + 15;
+    raid.adds = raid.adds.filter((add) => add.variant !== 'turret');
+    Array.from({ length: 6 }, (_, i) => {
+      const a = (i / 6) * Math.PI * 2;
+      const turret = makeEnemy(
+        'soldat',
+        ARENA.x + Math.cos(a) * 330,
+        ARENA.y + Math.sin(a) * 330,
+        MECHA.turretHp,
+        MECHA.level,
+      );
+      turret.variant = 'turret';
+      turret.displayName = `Sikkerhetsdrone ${i + 1}`;
+      turret.busyUntil = now + 15;
+      turret.nextAttack = now + 999;
+      raid.adds.push(turret);
+    });
+    this.raidShout('Skyt ned sikkerhetsdronene!', now);
+  }
+
+  private mechaAttack(raid: Raid, b: Boss, now: number) {
+    const patterns = [
+      'gridLock',
+      'crossfire',
+      'ventSurge',
+      'mortarLock',
+      'toxicMortar',
+    ].filter((pattern) => pattern !== b.lastPattern);
+    const pattern = patterns[Math.floor(Math.random() * patterns.length)];
+    b.lastPattern = pattern;
+    const pace = b.enraged ? 0.8 : 1;
+    if (pattern === 'gridLock') {
+      const size = 92;
+      const startX = ARENA.x - size * 1.5;
+      const startY = ARENA.y - size * 1.5;
+      const safeCol = Math.floor(Math.random() * 4);
+      const safeRow = Math.floor(Math.random() * 4);
+      for (let row = 0; row < 4; row++) {
+        for (let col = 0; col < 4; col++) {
+          if (col === safeCol || row === safeRow) continue;
+          this.addTelegraph(
+            'square',
+            now,
+            1.3 * pace,
+            95,
+            b.id,
+            {
+              x: startX + col * size,
+              y: startY + row * size,
+              r: size / 2 - 3,
+            },
+            ((row + col) % 3) * 0.12,
+          );
+        }
+      }
+      this.raidShout('Rutenettet aktiveres! Finn sikker rad!', now);
+      b.busyUntil = now + 2.2 * pace;
+      b.nextAttack = now + 3.6 * pace;
+      return;
+    }
+    if (pattern === 'crossfire') {
+      const base = Math.random() * Math.PI;
+      [0, 1, 2, 3, 4, 5].forEach((i) => {
+        const a = base + (i * Math.PI) / 3;
+        this.addTelegraph(
+          'line',
+          now,
+          1.1 * pace,
+          90,
+          b.id,
+          {
+            x: ARENA.x + Math.cos(a + Math.PI) * (raid.arenaR + 20),
+            y: ARENA.y + Math.sin(a + Math.PI) * (raid.arenaR + 20),
+            r: raid.arenaR * 2,
+            w: 58,
+            ang: a,
+          },
+          (i % 3) * 0.16,
+        );
+      });
+      this.raidShout('Kryssild! Hold dere unna linjene!', now);
+      b.busyUntil = now + 2.3 * pace;
+      b.nextAttack = now + 3.5 * pace;
+      return;
+    }
+    if (pattern === 'ventSurge') {
+      MECHA_HAZARDS.forEach((hazard, i) =>
+        this.addTelegraph(
+          'square',
+          now,
+          1 * pace,
+          110,
+          b.id,
+          { x: hazard.x, y: hazard.y, r: hazard.r },
+          i * 0.2,
+        ),
+      );
+      this.raidShout('Damventilene eksploderer!', now);
+      for (let i = 0; i < 2; i++) {
+        raid.terrain.push({
+          x: ARENA.x + rand(-280, 280),
+          y: ARENA.y + rand(-240, 240),
+          r: 68,
+          until: now + 12,
+          kind: 'steam',
+        });
+      }
+      b.busyUntil = now + 2.4 * pace;
+      b.nextAttack = now + 3.8 * pace;
+      return;
+    }
+    if (pattern === 'toxicMortar') {
+      const follow = 5 * pace;
+      const windup = 2 * pace;
+      this.raidPlayers
+        .filter((player) => !player.dead)
+        .forEach((player) =>
+          this.addTelegraph(
+            'circle',
+            now,
+            windup,
+            30,
+            b.id,
+            { x: player.x, y: player.y, r: 82 },
+            follow,
+            { follow: player.id, toxic: true },
+          ),
+        );
+      this.raidShout('Giftmørtel! Området blir giftig!', now);
+      b.busyUntil = now + follow + windup + 0.5 * pace;
+      b.nextAttack = now + follow + windup + 1 * pace;
+      return;
+    }
+    const target = this.pickTarget(b, now, 9999, this.raidPlayers);
+    const spots = [
+      ...(target ? [{ x: target.x, y: target.y }] : []),
+      ...MECHA_HAZARDS.map((hazard) => ({ x: hazard.x, y: hazard.y })),
+    ];
+    spots.forEach((spot, i) =>
+      this.addTelegraph(
+        'square',
+        now,
+        1.2 * pace,
+        100,
+        b.id,
+        { x: spot.x, y: spot.y, r: 58 },
+        (i % 4) * 0.18,
+      ),
+    );
+    this.raidShout('Målsøking! Flytt dere!', now);
+    b.busyUntil = now + 2.6 * pace;
+    b.nextAttack = now + 4 * pace;
+  }
+
+  private startMechaCores(raid: Raid, now: number) {
+    const b = raid.boss;
+    b.invuln = true;
+    b.busyUntil = now + 19;
+    if (raid.mecha) raid.mecha.coresUntil = now + 18;
+    raid.adds = raid.adds.filter((add) => add.variant !== 'core');
+    [0, 1, 2].forEach((i) => {
+      const a = (i / 3) * Math.PI * 2;
+      const core = makeEnemy(
+        'soldat',
+        ARENA.x + Math.cos(a) * 300,
+        ARENA.y + Math.sin(a) * 300,
+        MECHA.coreHp,
+        MECHA.level,
+      );
+      core.variant = 'core';
+      core.displayName = `Reaktorkjerne ${i + 1}`;
+      core.busyUntil = now + 20;
+      core.nextAttack = now + 999;
+      raid.adds.push(core);
+    });
+    this.raidShout('Ødelegg reaktorkjernene!', now);
+  }
+
+  private startMechaSplit(raid: Raid, now: number) {
+    const state = raid.mecha;
+    if (!state || state.split) return;
+    state.split = true;
+    state.splitUntil = now + 12;
+    this.tele = [];
+    raid.boss.dead = true;
+    raid.boss.hp = 0;
+    raid.boss.invuln = false;
+    raid.adds = [0, 1, 2].map((i) => {
+      const a = (i / 3) * Math.PI * 2;
+      const bot = makeEnemy(
+        'soldat',
+        ARENA.x + Math.cos(a) * 260,
+        ARENA.y + Math.sin(a) * 260,
+        MECHA.splitHp,
+        MECHA.level,
+      );
+      bot.variant = 'mecha-bot';
+      bot.displayName = ['Laser-kalv', 'Drill-kalv', 'Shock-kalv'][i];
+      return bot;
+    });
+    this.raidShout('Del dere 2/2/2 – drep alle tre!', now);
+  }
+
+  private stepBoss(raid: Raid, dt: number, now: number) {
+    const b = raid.boss;
+    if (b.dead) return;
+    if (now - raid.started > BOSS.timeLimit) {
+      this.raidShout('Ond Abakua mister tålmodigheten!', now);
+      this.raidBlast(99999, now);
+      return;
+    }
+    if (b.mechanic) {
+      this.stepMechanic(raid, now);
+      return;
+    }
+    const frac = b.hp / b.maxHp;
+    const shrink = BOSS.shrinks.find(
+      ([t]) => frac <= t && !raid.shrinksDone.includes(t),
+    );
+    if (shrink) {
+      const [t, radius] = shrink;
+      raid.shrinksDone.push(t);
+      this.addTelegraph('ring', now, 3, 140, b.id, {
+        x: ARENA.x,
+        y: ARENA.y,
+        r: raid.arenaR + 40,
+        r2: radius,
+      });
+      this.raidShout('Isen sprekker! Arenaen krymper!', now);
+      this.schedule(now + 3, () => {
+        raid.arenaR = radius;
+      });
+    }
+    const threshold = BOSS.mechanics.find(
+      (t) => frac <= t && !b.mechanicsDone.includes(t),
+    );
+    if (threshold !== undefined) {
+      b.mechanicsDone.push(threshold);
+      b.x = ARENA.x;
+      b.y = ARENA.y;
+      b.invuln = true;
+      this.tele = [];
+      b.mechanic = {
+        pads: [0, 0.5, 1, 1.5].map((k) => ({
+          x: ARENA.x + Math.min(280, raid.arenaR - 70) * Math.cos(k * Math.PI),
+          y: ARENA.y + Math.min(280, raid.arenaR - 70) * Math.sin(k * Math.PI),
+        })),
+        until: now + 7,
+      };
+      this.raidShout('Ond Abakua samler is! Stå i hver deres sirkel!', now);
+      return;
+    }
+    if (!b.enraged && frac <= BOSS.enrageAt) {
+      b.enraged = true;
+      b.nextAdds = now;
+      this.raidShout('Ond Abakua blir rasende!', now);
+    }
+    if (b.enraged && now >= b.nextAdds) {
+      b.nextAdds = now + 20;
+      [-1, 1].forEach((side) =>
+        raid.adds.push(
+          makeEnemy(
+            'soldat',
+            ARENA.x + side * 380,
+            ARENA.y,
+            mobStats('soldat', 20).hp,
+          ),
+        ),
+      );
+    }
+    if (now < b.staggeredUntil || now < b.busyUntil) return;
+    const target = this.pickTarget(b, now, 9999, this.raidPlayers);
+    if (!target) return;
+    if (dist(b.x, b.y, target.x, target.y) > 110) {
+      this.stepToward(
+        b,
+        target.x,
+        target.y,
+        BOSS.speed * (b.enraged ? 1.25 : 1),
+        dt,
+      );
+    }
+    if (now >= b.nextAttack) {
+      b.ang = Math.atan2(target.y - b.y, target.x - b.x);
+      this.bossAttack(raid, b, now);
+    } else if (now >= b.nextSwing && dist(b.x, b.y, target.x, target.y) < 160) {
+      const windup = b.enraged ? 0.35 : 0.45;
+      b.ang = Math.atan2(target.y - b.y, target.x - b.x);
+      this.addTelegraph('cone', now, windup, 60, b.id, {
+        x: b.x,
+        y: b.y,
+        r: 150,
+        ang: b.ang,
+        arc: rad(110),
+      });
+      b.busyUntil = now + windup + 0.15;
+      b.nextSwing = now + (b.enraged ? 0.9 : 1.1);
+    }
+  }
+
+  private bossAttack(raid: Raid, b: Boss, now: number) {
+    const patterns = [
+      'combo',
+      'spikes',
+      'storm',
+      'beams',
+      'charge',
+      'waves',
+      'meteors',
+      'pull',
+    ].filter((p) => p !== b.lastPattern);
+    const pattern = patterns[Math.floor(Math.random() * patterns.length)];
+    b.lastPattern = pattern;
+    const pace = b.enraged ? 0.8 : 1;
+    const alive = () => this.raidPlayers.filter((p) => !p.dead);
+    let total: number;
+    if (pattern === 'combo') {
+      const front = { x: b.x, y: b.y, r: 190, ang: b.ang, arc: rad(160) };
+      this.addTelegraph('cone', now, 0.9 * pace, 95, b.id, front);
+      this.addTelegraph(
+        'cone',
+        now,
+        0.6 * pace,
+        80,
+        b.id,
+        { x: b.x, y: b.y, r: 160, ang: b.ang + Math.PI, arc: rad(130) },
+        0.9 * pace,
+      );
+      this.addTelegraph(
+        'cone',
+        now,
+        0.6 * pace,
+        95,
+        b.id,
+        { ...front, arc: rad(200) },
+        1.5 * pace,
+      );
+      total = 2.1 * pace;
+    } else if (pattern === 'spikes') {
+      const wave = (at: number) =>
+        alive().forEach((p) =>
+          this.addTelegraph('circle', at, 0.9 * pace, 85, b.id, {
+            x: p.x,
+            y: p.y,
+            r: 70,
+          }),
+        );
+      wave(now);
+      this.schedule(now + 0.7 * pace, () => wave(now + 0.7 * pace));
+      this.schedule(now + 1.4 * pace, () => wave(now + 1.4 * pace));
+      total = 2.3 * pace;
+    } else if (pattern === 'storm') {
+      this.addTelegraph('ring', now, 1.5 * pace, 120, b.id, {
+        x: b.x,
+        y: b.y,
+        r: Math.min(raid.arenaR + 40, 460),
+        r2: 120,
+      });
+      this.addTelegraph(
+        'circle',
+        now,
+        0.7 * pace,
+        120,
+        b.id,
+        { x: b.x, y: b.y, r: 190 },
+        1.5 * pace,
+      );
+      total = 2.2 * pace;
+    } else if (pattern === 'beams') {
+      const base = Math.random() * Math.PI;
+      [0, 1, 2, 3].forEach((k) =>
+        this.addTelegraph('line', now, 1.2 * pace, 100, b.id, {
+          x: b.x,
+          y: b.y,
+          r: 650,
+          w: 70,
+          ang: base + (k * Math.PI) / 2,
+        }),
+      );
+      [0, 1, 2, 3].forEach((k) =>
+        this.addTelegraph(
+          'line',
+          now,
+          0.7 * pace,
+          100,
+          b.id,
+          {
+            x: b.x,
+            y: b.y,
+            r: 650,
+            w: 70,
+            ang: base + Math.PI / 4 + (k * Math.PI) / 2,
+          },
+          1.2 * pace,
+        ),
+      );
+      total = 1.9 * pace;
+    } else if (pattern === 'waves') {
+      this.raidShout('Bølger!', now);
+      for (let i = 0; i < 5; i++) {
+        this.addTelegraph(
+          'ring',
+          now,
+          0.7 * pace,
+          90,
+          b.id,
+          { x: b.x, y: b.y, r: 150 + i * 100, r2: 60 + i * 100 },
+          i * 0.35 * pace,
+        );
+      }
+      total = 2.1 * pace;
+    } else if (pattern === 'meteors') {
+      this.raidShout('Stjerneskudd!', now);
+      const spots = [
+        ...alive().map((p) => ({ x: p.x, y: p.y })),
+        ...Array.from({ length: 10 }, () => {
+          const a = Math.random() * Math.PI * 2;
+          const r = Math.sqrt(Math.random()) * (raid.arenaR - 40);
+          return { x: ARENA.x + Math.cos(a) * r, y: ARENA.y + Math.sin(a) * r };
+        }),
+      ];
+      spots.forEach((spot, i) =>
+        this.addTelegraph(
+          'circle',
+          now,
+          0.9 * pace,
+          80,
+          b.id,
+          { ...spot, r: 55 },
+          (i % 6) * 0.3 * pace,
+        ),
+      );
+      total = 2.5 * pace;
+    } else if (pattern === 'pull') {
+      this.raidShout('Iskaldt grep!', now);
+      this.relay.send(raid.id, { t: 'pull', x: b.x, y: b.y });
+      this.pulled(b.x, b.y, now);
+      this.addTelegraph(
+        'circle',
+        now,
+        1.1 * pace,
+        130,
+        b.id,
+        { x: b.x, y: b.y, r: 200 },
+        0.35,
+      );
+      total = 1.45 * pace;
+    } else {
+      const length = 520;
+      const windup = 0.9 * pace;
+      this.addTelegraph('line', now, windup, 110, b.id, {
+        x: b.x,
+        y: b.y,
+        r: length,
+        w: 110,
+        ang: b.ang,
+      });
+      const ang = b.ang;
+      this.schedule(now + windup, () => {
+        b.x += Math.cos(ang) * length;
+        b.y += Math.sin(ang) * length;
+        this.clampToArena(b, 60);
+      });
+      total = windup;
+    }
+    b.busyUntil = now + total + 0.3;
+    b.nextAttack = now + total + (b.enraged ? 1.2 : 1.7);
+  }
+
+  private stepMechanic(raid: Raid, now: number) {
+    const b = raid.boss;
+    if (!b.mechanic || now < b.mechanic.until) return;
+    const alive = this.raidPlayers.filter((p) => !p.dead);
+    const pads = b.mechanic.pads;
+    const covered = pads.filter((pad) =>
+      alive.some((p) => dist(p.x, p.y, pad.x, pad.y) < 45),
+    ).length;
+    b.mechanic = null;
+    b.invuln = false;
+    if (covered === pads.length) {
+      b.staggeredUntil = now + 6;
+      b.nextAttack = now + 6.5;
+      this.raidShout(
+        raid.kind === 'mecha'
+          ? 'Konsollene er kalibrert! Angrip!'
+          : 'Ond Abakua er lammet! Angrip!',
+        now,
+      );
+    } else {
+      this.raidShout(
+        raid.kind === 'mecha' ? 'Kalibrering feilet!' : 'Isstormen raser!',
+        now,
+      );
+      this.raidBlast(
+        (raid.kind === 'mecha' ? 150 : 170) *
+          (raid.kind === 'mecha' ? MECHA.dmgScale : BOSS.dmgScale),
+        now,
+      );
+      b.nextAttack = now + 2;
+    }
+  }
+
+  // Aim helpers for touch ------------------------------------------------------
+
+  autoAim(skill: SkillKey) {
+    if (this.c.cls === 'healer' && skill === 'secondary') {
+      const hurt = this.raidPlayers
+        .filter((p) => !p.dead && dist(p.x, p.y, this.x, this.y) < 320)
+        .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
+      if (hurt) this.aim = { x: hurt.x, y: hurt.y };
+      return;
+    }
+    const target = this.enemies.sort(
+      (a, b) => dist(a.x, a.y, this.x, this.y) - dist(b.x, b.y, this.x, this.y),
+    )[0];
+    if (target && dist(target.x, target.y, this.x, this.y) < 500) {
+      this.aim = { x: target.x, y: target.y };
+    } else if (this.move.x || this.move.y) {
+      this.aim = {
+        x: this.x + this.move.x * 100,
+        y: this.y + this.move.y * 100,
+      };
+    }
+  }
+}
