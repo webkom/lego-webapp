@@ -7,6 +7,7 @@ import Abaorbs from '~/pages/christmas-calendar/games/Abaorbs/Abaorbs';
 import Bodegaen from '~/pages/christmas-calendar/games/Bodegaen/Bodegaen';
 import IceTower from '~/pages/christmas-calendar/games/IceTower/IceTower';
 import Inspera from '~/pages/christmas-calendar/games/Inspera/Inspera';
+import SnowballStand from '~/pages/christmas-calendar/games/SnowballStand/SnowballStand';
 import SubwaySurfers from '~/pages/christmas-calendar/games/SubwaySurfers/SubwaySurfers';
 import Timeline from '~/pages/christmas-calendar/games/Timeline/Timeline';
 import JuleRpg from '~/pages/christmas-calendar/games/julerpg/JuleRpg';
@@ -29,6 +30,7 @@ const games: Record<string, ComponentType<GameProps>> = {
   '7': AbakuaHappy,
   '10': Bodegaen,
   '14': JuleRpg,
+  '17': SnowballStand,
 };
 
 const GameDisplay = () => {
