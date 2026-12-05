@@ -24,7 +24,6 @@ import {
 import YoutubeCover from '~/pages/pages/_components/YoutubeCover';
 import { fetchEvent } from '~/redux/actions/EventActions';
 import { useAppDispatch, useAppSelector } from '~/redux/hooks';
-import { EventType } from '~/redux/models/Event';
 import { useCurrentUser, useIsLoggedIn } from '~/redux/slices/auth';
 import { selectCommentsByIds } from '~/redux/slices/comments';
 import { selectEventByIdOrSlug } from '~/redux/slices/events';
