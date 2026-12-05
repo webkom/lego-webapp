@@ -1,0 +1,71 @@
+@import url('styles/custom-media.css');
+
+.game {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--spacing-md);
+  width: 100%;
+  max-width: 488px;
+  margin: 0 auto;
+}
+
+.dialog {
+  composes: dialog from '../IceTower/IceTower.module.css';
+}
+
+@media (--small-viewport) {
+  .dialog {
+    min-height: 7em;
+  }
+}
+
+.dialog p {
+  margin: var(--spacing-xs) 0 0;
+}
+
+.status {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--spacing-sm);
+}
+
+.stall {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  border: 4px solid #2b3a4a;
+  border-radius: 4px;
+  background: #2b3a4a;
+}
+
+.canvas {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  cursor: crosshair;
+  image-rendering: pixelated;
+  touch-action: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+}
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-md);
+  padding: var(--spacing-md);
+  background: rgb(43 58 74 / 65%);
+}
+
+.notice {
+  composes: dialog from '../IceTower/IceTower.module.css';
+  width: auto;
+  min-height: 0;
+  text-align: center;
+}
