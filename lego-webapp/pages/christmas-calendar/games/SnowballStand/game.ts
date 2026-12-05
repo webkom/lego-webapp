@@ -148,13 +148,14 @@ export const rowAt = (y: number): number | undefined => {
 
 export const createGame = (
   level: Level,
+  hearts: number,
   random: () => number = Math.random,
 ): Game => {
   const state: State = {
     status: 'ready',
     time: level.duration,
     score: 0,
-    hearts: HEARTS,
+    hearts,
     streak: 0,
     cooldown: 0,
     spawnIn: level.spawnEvery,

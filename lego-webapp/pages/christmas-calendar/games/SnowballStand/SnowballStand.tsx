@@ -1,7 +1,7 @@
 import { Button } from '@webkom/lego-bricks';
 import { useEffect, useRef, useState } from 'react';
 import styles from './SnowballStand.module.css';
-import { HEIGHT, LEVELS, WIDTH, createGame } from './game';
+import { HEARTS, HEIGHT, LEVELS, WIDTH, createGame } from './game';
 import { createRenderer } from './render';
 import type { Game } from './game';
 import type { PointerEvent } from 'react';
@@ -15,18 +15,18 @@ const HINTS = [
   'Gullblinkene snur seg. Kast slik at snøballen lander mens blinken vender mot deg!',
 ];
 
-type Result = 'cleared' | 'time' | 'penguins';
+type Result = 'cleared' | 'time' | 'hearts';
 
 const NOTICES: Record<Result, string> = {
   cleared: 'Nivået er klart!',
   time: 'Tiden gikk ut!',
-  penguins: 'Du traff tre pingviner!',
+  hearts: 'Ingen liv igjen!',
 };
 
 const LABELS: Record<Result, string> = {
   cleared: 'Neste nivå',
   time: 'Prøv igjen',
-  penguins: 'Prøv igjen',
+  hearts: 'Start på nytt',
 };
 
 type Hud = { playing: boolean; score: number };
@@ -38,6 +38,7 @@ type Props = {
 const SnowballStand = ({ onComplete }: Props) => {
   const [level, setLevel] = useState(0);
   const [attempt, setAttempt] = useState(0);
+  const [hearts, setHearts] = useState(HEARTS);
   const [result, setResult] = useState<Result | null>(null);
   const [done, setDone] = useState(false);
   const [hud, setHud] = useState<Hud>({ playing: false, score: 0 });
@@ -52,7 +53,7 @@ const SnowballStand = ({ onComplete }: Props) => {
     const ctx = canvas.current?.getContext('2d');
     if (!ctx) return;
     const config = LEVELS[level];
-    const current = createGame(config);
+    const current = createGame(config, hearts);
     const renderer = createRenderer(
       ctx,
       window.matchMedia('(prefers-reduced-motion: reduce)').matches,
@@ -65,18 +66,27 @@ const SnowballStand = ({ onComplete }: Props) => {
 
     const finish = () => {
       finished = true;
-      if (current.state.status === 'lost') {
-        setResult(current.state.hearts === 0 ? 'penguins' : 'time');
+      const { status, hearts: left } = current.state;
+      if (status === 'won' && level + 1 === LEVELS.length) {
+        setDone(true);
+        onCompleteRef.current?.();
+        return;
+      }
+      if (left === 0) {
+        setResult('hearts');
+        setHearts(HEARTS);
+        setLevel(0);
         setAttempt((previous) => previous + 1);
         return;
       }
-      if (level + 1 < LEVELS.length) {
-        setResult('cleared');
-        setLevel(level + 1);
+      setHearts(left);
+      if (status === 'lost') {
+        setResult('time');
+        setAttempt((previous) => previous + 1);
         return;
       }
-      setDone(true);
-      onCompleteRef.current?.();
+      setResult('cleared');
+      setLevel(level + 1);
     };
 
     const loop = (now: number) => {
@@ -98,7 +108,7 @@ const SnowballStand = ({ onComplete }: Props) => {
     };
     frame = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(frame);
-  }, [level, attempt]);
+  }, [level, attempt, hearts]);
 
   const onPointerDown = (e: PointerEvent<HTMLCanvasElement>) => {
     if (e.button !== 0) return;
@@ -117,6 +127,7 @@ const SnowballStand = ({ onComplete }: Props) => {
   const restart = () => {
     setDone(false);
     setResult(null);
+    setHearts(HEARTS);
     setLevel(0);
     setAttempt((previous) => previous + 1);
   };
