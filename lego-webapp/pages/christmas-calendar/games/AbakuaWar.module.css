@@ -1,0 +1,375 @@
+.game {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+  font-family: monospace;
+}
+
+.sceneWrap {
+  position: relative;
+}
+
+.scene {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  border: 4px solid #2b3a4a;
+  border-radius: 4px;
+  background: #1d2b4a;
+  user-select: none;
+}
+
+.pixel {
+  image-rendering: pixelated;
+}
+
+.hit {
+  filter: brightness(0) invert(1);
+}
+
+.overlay {
+  position: absolute;
+  inset: 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-md);
+  background: rgb(13 21 38 / 80%);
+  color: #fff;
+  text-align: center;
+}
+
+.overlay strong {
+  font-size: 1.4rem;
+}
+
+.overlay p {
+  max-width: 440px;
+  margin: 0;
+}
+
+.banner {
+  position: absolute;
+  top: 18%;
+  left: 50%;
+  padding: 6px 14px;
+  border: 3px solid #2b3a4a;
+  border-radius: 4px;
+  background: #f2c94c;
+  color: #2b3a4a;
+  font-weight: bold;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  pointer-events: none;
+  animation: bannerIn 0.35s ease-out;
+}
+
+.bannerEnemy {
+  background: #6aa0f0;
+  color: #0d1526;
+}
+
+@keyframes bannerIn {
+  from {
+    transform: translate(-50%, -12px) scale(0.9);
+  }
+
+  to {
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  gap: 6px 20px;
+  margin: 0;
+}
+
+.stats div {
+  display: flex;
+  flex-direction: column;
+}
+
+.stats dt {
+  opacity: 0.7;
+  font-size: 0.8rem;
+}
+
+.stats dd {
+  margin: 0;
+  font-size: 1.1rem;
+  font-weight: bold;
+  color: #f2c94c;
+}
+
+.hint {
+  opacity: 0.7;
+  font-size: 0.85rem;
+}
+
+.bigButton,
+.shopButton,
+.actionButton {
+  border: 3px solid #2b3a4a;
+  border-radius: 4px;
+  background: #f2e8d5;
+  color: #2b3a4a;
+  font-family: monospace;
+  cursor: pointer;
+  box-shadow: 0 3px 0 #2b3a4a;
+}
+
+.bigButton:active:not(:disabled),
+.shopButton:active:not(:disabled),
+.actionButton:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #2b3a4a;
+}
+
+.bigButton {
+  padding: 6px 24px;
+  font-size: 1.1rem;
+  font-weight: bold;
+  background: #f2c94c;
+}
+
+.hud {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-sm);
+  min-height: 32px;
+}
+
+.gold strong {
+  color: #c99a1a;
+  font-size: 1.2rem;
+}
+
+.income {
+  opacity: 0.7;
+}
+
+.queue {
+  display: flex;
+  gap: 4px;
+}
+
+.queueItem {
+  position: relative;
+  width: 32px;
+  height: 28px;
+  border: 2px solid #2b3a4a;
+  border-radius: 3px;
+  background: #1d2b4a;
+  overflow: hidden;
+}
+
+.queueItem img {
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+
+.progress {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  background: #5bd16b;
+}
+
+.shop {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--spacing-sm);
+}
+
+.shopButton {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 4px;
+}
+
+.shopButton img {
+  width: 48px;
+  height: 36px;
+  image-rendering: pixelated;
+}
+
+.shopButton:disabled,
+.actionButton:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.riderIcon {
+  width: 44px !important;
+  height: 41px !important;
+}
+
+.ageBar {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+}
+
+.xpTrack {
+  position: relative;
+  flex: 1;
+  height: 10px;
+  border: 2px solid #2b3a4a;
+  border-radius: 3px;
+  background: #1d2b4a;
+  overflow: hidden;
+}
+
+.xpFill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: #b68cff;
+  transition: width 0.2s;
+}
+
+.xpText {
+  opacity: 0.8;
+  font-size: 0.9rem;
+}
+
+.cost {
+  font-weight: bold;
+  color: #8e5f00;
+}
+
+.towers {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--spacing-sm);
+}
+
+.slotButton {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-height: 74px;
+  padding: 6px 4px;
+  border: 3px dashed #2b3a4a;
+  border-radius: 4px;
+  background: #e8eef5;
+  color: #2b3a4a;
+  font-family: monospace;
+  cursor: pointer;
+}
+
+.slotButton img {
+  width: 28px;
+  height: 28px;
+  image-rendering: pixelated;
+}
+
+.slotButton:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.slotLocked {
+  justify-content: center;
+}
+
+.slotBuilt {
+  border-style: solid;
+  background: #f2e8d5;
+}
+
+.actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--spacing-sm);
+}
+
+.actionButton {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--spacing-sm);
+  padding: 8px 12px;
+}
+
+.ready {
+  background: #bfe8fa;
+  animation: pulse 1s ease-in-out infinite;
+}
+
+kbd {
+  padding: 0 4px;
+  border: 1px solid currentcolor;
+  border-radius: 3px;
+  font-size: 0.75rem;
+  opacity: 0.6;
+}
+
+@keyframes pulse {
+  50% {
+    filter: brightness(1.12);
+  }
+}
+
+@media (width <= 520px) {
+  .towers {
+    grid-template-columns: 1fr;
+  }
+
+  .towers {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: var(--spacing-sm);
+  }
+
+  .slotButton {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    min-height: 74px;
+    padding: 6px 4px;
+    border: 3px dashed #2b3a4a;
+    border-radius: 4px;
+    background: #e8eef5;
+    color: #2b3a4a;
+    font-family: monospace;
+    cursor: pointer;
+  }
+
+  .slotButton img {
+    width: 28px;
+    height: 28px;
+    image-rendering: pixelated;
+  }
+
+  .slotButton:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+
+  .slotLocked {
+    justify-content: center;
+  }
+
+  .slotBuilt {
+    border-style: solid;
+    background: #f2e8d5;
+  }
+
+  .actions {
+    grid-template-columns: 1fr;
+  }
+}
