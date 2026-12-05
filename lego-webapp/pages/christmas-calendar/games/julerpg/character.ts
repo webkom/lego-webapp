@@ -3,11 +3,15 @@ import {
   CLASS_WEAPON,
   INVENTORY_SIZE,
   MAX_LEVEL,
+  MAX_UPGRADE,
+  SETS,
+  activeSetBonuses,
   xpNext,
   itemClass,
   makeWeapon,
+  normalizeItemUpgrade,
 } from './data';
-import type { Accessory, Cls, Item, Slot } from './data';
+import type { Accessory, Cls, Item, RegionId, Slot } from './data';
 
 export type Listing = { id: string; item: Item; price: number };
 
@@ -21,24 +25,52 @@ export type Character = {
   inventory: Item[];
   equipment: Record<Slot, Item | null>;
   listings: Listing[];
+  bamKills: Record<string, number>;
+  bossClears: Record<string, number>;
+  gates?: string[];
+  seenRegions?: RegionId[];
+  hideGoal?: boolean;
+  helpSeen?: boolean;
 };
 
-const storageKey = (uid: number) => `julerpg:${uid}`;
-
-export const loadCharacter = (uid: number): Character | null => {
-  try {
-    const raw = localStorage.getItem(storageKey(uid));
-    if (!raw) return null;
-    const character = JSON.parse(raw) as Character;
-    character.equipment.charm ??= null;
-    return character;
-  } catch {
-    return null;
+export const normalizeCharacter = (character: Character): Character => {
+  character.inventory ??= [];
+  character.listings ??= [];
+  character.bamKills ??= {};
+  character.bossClears ??= {};
+  character.gates ??= [];
+  character.helpSeen ??= false;
+  character.seenRegions ??= ['town'];
+  if (!character.seenRegions.includes('town')) {
+    character.seenRegions.push('town');
   }
+  character.equipment ??= {
+    weapon: makeWeapon(CLASS_WEAPON[character.cls], 'common'),
+    head: null,
+    chest: null,
+    legs: null,
+    feet: null,
+    charm: null,
+  };
+  character.equipment.weapon ??= makeWeapon(
+    CLASS_WEAPON[character.cls],
+    'common',
+  );
+  character.equipment.charm ??= null;
+  const normalize = (item: Item | null | undefined) => {
+    if (!item) return;
+    item.upgrade = Math.max(
+      0,
+      Math.min(MAX_UPGRADE, Math.floor(item.upgrade ?? 0)),
+    );
+    if (item.set && !SETS[item.set]) item.set = undefined;
+    normalizeItemUpgrade(item);
+  };
+  Object.values(character.equipment).forEach(normalize);
+  character.inventory.forEach(normalize);
+  character.listings.forEach(({ item }) => normalize(item));
+  return character;
 };
-
-export const saveCharacter = (uid: number, character: Character) =>
-  localStorage.setItem(storageKey(uid), JSON.stringify(character));
 
 export const createCharacter = (
   cls: Cls,
@@ -61,33 +93,45 @@ export const createCharacter = (
     charm: null,
   },
   listings: [],
+  bamKills: {},
+  bossClears: {},
+  gates: [],
+  seenRegions: ['town'],
+  helpSeen: false,
 });
 
 const gear = (c: Character) =>
   Object.values(c.equipment).filter((item): item is Item => item !== null);
 
+const bonus = (c: Character) => activeSetBonuses(gear(c));
+
 export const maxHp = (c: Character) =>
   Math.round(
     BASE_HP[c.cls] * (1 + 0.25 * (c.level - 1)) +
-      gear(c).reduce((sum, item) => sum + item.hp, 0),
+      gear(c).reduce((sum, item) => sum + item.hp, 0) +
+      bonus(c).hp,
   );
 
 export const attack = (c: Character) =>
-  10 + 4 * (c.level - 1) + gear(c).reduce((sum, item) => sum + item.atk, 0);
+  10 +
+  4 * (c.level - 1) +
+  gear(c).reduce((sum, item) => sum + item.atk, 0) +
+  bonus(c).atk;
 
 export const critRating = (c: Character) =>
-  gear(c).reduce((sum, item) => sum + (item.crit ?? 0), 0);
+  gear(c).reduce((sum, item) => sum + (item.crit ?? 0), 0) + bonus(c).crit;
 
 export const critChance = (c: Character) =>
   Math.min(100, 5 + 12 * Math.log(1 + critRating(c) / 4));
 
 export const haste = (c: Character) =>
-  gear(c).reduce((sum, item) => sum + (item.haste ?? 0), 0);
+  gear(c).reduce((sum, item) => sum + (item.haste ?? 0), 0) + bonus(c).haste;
 
 export const defense = (c: Character) =>
   gear(c).reduce((sum, item) => sum + item.def, 0) +
   (c.level - 1) +
-  (c.cls === 'tank' ? 6 : 0);
+  (c.cls === 'tank' ? 6 : 0) +
+  bonus(c).def;
 
 export const grantXp = (c: Character, amount: number) => {
   let levelled = false;
