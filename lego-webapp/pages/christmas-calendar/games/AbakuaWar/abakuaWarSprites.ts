@@ -1,4 +1,4 @@
-import { ABAKU_PALETTE, ABAKU_ROWS } from './iceTowerSprites';
+import { ABAKU_PALETTE, ABAKU_ROWS } from '../IceTower/iceTowerSprites';
 import type { Side, TurretType, UnitType } from './abakuaWarLogic';
 
 type Palette = Record<string, string>;
