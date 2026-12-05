@@ -1,4 +1,4 @@
-import { useState, useRef, type SubmitEvent } from 'react';
+import { useState, useRef, type FormEvent } from 'react';
 import { ABAKU } from '../IceTower/iceTowerSprites';
 import styles from './Timeline.module.css';
 
@@ -54,7 +54,7 @@ const Timeline = ({ onComplete }: Props) => {
   const question = questions[index];
   const [total, setTotal] = useState(0);
 
-  function handleSubmit(e: SubmitEvent<HTMLFormElement>) {
+  function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const guessedYear = Number(guess);
     if (guessedYear < min || guessedYear > max) {
