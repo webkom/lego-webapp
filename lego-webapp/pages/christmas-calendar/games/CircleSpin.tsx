@@ -1,10 +1,14 @@
 import jsx from 'react';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import './CircleSpin.css';
 import { preview } from 'vite';
 import { set } from 'lodash-es';
 
-const TestFunc = () => {
+type Props = {
+  onComplete?: () => void;
+};
+
+const TestFunc  = ({ onComplete }: Props) => {
   let [rotationSpeed, setRotationSpeed] = useState(150);
   let [angle, setAngle] = useState(0);
   let Timestamp = Date.now();
@@ -20,6 +24,8 @@ const TestFunc = () => {
   let WIN_TEXT = "Du klarte det! :)"
   let [endText, setEndText] = useState("")
   let [showEndText, setShowEndText] = useState(`hidden`)
+  const onCompleteRef = useRef(onComplete);
+  onCompleteRef.current = onComplete;
 
   useEffect(() => {
     let animationId: number;
@@ -72,8 +78,11 @@ const TestFunc = () => {
       setAreaBSize((prev) => prev * 0.98);
       setRotationSpeed((prev) => prev + (Math.abs(prev)/prev)*15);
       setPoints((prev) => prev+1);
-    } else {
+    } else if (lives > 0) {
       setLives((prev)=> prev-1)
+    }
+    if (points >= REQUIRED_POINTS && lives >= 0) {
+      onCompleteRef.current?.();
     }
     console.log('Click');
     setRotationSpeed((prev) => -prev);
