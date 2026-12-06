@@ -6,9 +6,17 @@
   position: relative;
 }
 
+.skeleton {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--border-radius-md);
+}
+
 .image {
+  position: relative;
   display: block;
   width: 100%;
+  aspect-ratio: 1600 / 1000;
   border-radius: 8px;
 }
 
