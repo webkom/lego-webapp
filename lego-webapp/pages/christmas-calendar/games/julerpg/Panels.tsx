@@ -4,9 +4,12 @@ import {
   Bot,
   CircleArrowUp,
   Coins,
+  Cross,
   Crown,
   Flame,
+  Shield,
   Snowflake,
+  Sword,
   Trash2,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -47,11 +50,30 @@ import {
   vendorBuyPrice,
   vendorSellPrice,
 } from './data';
-import { PARTY_SIZE, WORLD } from './game';
+import { PARTY_SIZE, WORLD, partyGroups } from './game';
 import { previewSprite } from './render';
 import type { Accessory, Cls, Item, RaidKind, SetId, Slot } from './data';
 import type { ChatChannel, Game } from './game';
 import type { DragEvent, MouseEvent, ReactNode, RefObject } from 'react';
+
+const CLASS_ICONS: Record<Cls, typeof Sword> = {
+  damage: Sword,
+  tank: Shield,
+  healer: Cross,
+};
+
+export const ClassIcon = ({ cls, size = 12 }: { cls: Cls; size?: number }) => {
+  const Icon = CLASS_ICONS[cls];
+  return (
+    <Icon
+      size={size}
+      color={CLASS_COLORS[cls]}
+      strokeWidth={3}
+      aria-label={CLASS_NAMES[cls]}
+      style={{ flexShrink: 0 }}
+    />
+  );
+};
 
 const ItemName = ({ item }: { item: Item }) => (
   <span
@@ -1135,21 +1157,29 @@ export const PartyPanel = ({ game }: { game: Game }) => {
         )}
       </div>
       {party ? (
-        <ul className={styles.memberGrid}>
-          {party.members.map((member) => (
-            <li key={member.id} className={styles.member}>
-              <span
-                className={styles.dot}
-                style={{ background: CLASS_COLORS[member.cls] }}
-              />
-              <strong>{member.id === game.uid ? 'Deg' : member.name}</strong>
-              {party.leader === member.id && (
-                <Crown size={14} color="#e0a800" />
-              )}
-              <span className={styles.itemMeta}>{CLASS_NAMES[member.cls]}</span>
-            </li>
-          ))}
-        </ul>
+        partyGroups(party.members).map((group, i, groups) => (
+          <div key={i}>
+            {groups.length > 1 && (
+              <span className={styles.itemMeta}>Gruppe {i + 1}</span>
+            )}
+            <ul className={styles.memberGrid}>
+              {group.map((member) => (
+                <li key={member.id} className={styles.member}>
+                  <ClassIcon cls={member.cls} size={14} />
+                  <strong>
+                    {member.id === game.uid ? 'Deg' : member.name}
+                  </strong>
+                  {party.leader === member.id && (
+                    <Crown size={14} color="#e0a800" />
+                  )}
+                  <span className={styles.itemMeta}>
+                    {CLASS_NAMES[member.cls]}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))
       ) : (
         <p className={styles.itemMeta}>
           Du er ikke i en gruppe. Inviter noen under.
@@ -1176,10 +1206,7 @@ export const PartyPanel = ({ game }: { game: Game }) => {
         {online.map((player) => (
           <li key={player.id} className={styles.itemLine}>
             <span className={styles.member}>
-              <span
-                className={styles.dot}
-                style={{ background: CLASS_COLORS[player.cls] }}
-              />
+              <ClassIcon cls={player.cls} size={14} />
               <strong>{player.name}</strong>
               <span className={styles.itemMeta}>
                 {CLASS_NAMES[player.cls]} · Nv {player.lvl}
@@ -1391,6 +1418,7 @@ type HelpKey = {
 const HELP_COMMON: HelpKey[] = [
   { keys: 'WASD', what: 'Gå' },
   { keys: 'Q / E', what: 'Evner' },
+  { keys: 'R', what: 'Ultimate (nivå 10)' },
   { keys: 'Mellomrom', what: 'Unnvik' },
 ];
 
@@ -1408,6 +1436,9 @@ const HELP_MOUSE: HelpKey[] = [
 const HELP_OTHER: HelpKey[] = [
   { keys: 'Enter', what: 'Chat' },
   { keys: 'M', what: 'Kart' },
+  { keys: 'I', what: 'Ryggsekk' },
+  { keys: 'H', what: 'Raids' },
+  { keys: 'U', what: 'Auksjonshus' },
   { keys: '?', what: 'Hjelp' },
 ];
 

@@ -1,5 +1,5 @@
 export type Cls = 'tank' | 'healer' | 'damage';
-export type SkillKey = 'primary' | 'secondary' | 'q' | 'e' | 'dodge';
+export type SkillKey = 'primary' | 'secondary' | 'q' | 'e' | 'ult' | 'dodge';
 export type Rarity =
   | 'common'
   | 'rare'
@@ -161,9 +161,9 @@ export const CLASS_NAMES: Record<Cls, string> = {
 };
 
 export const CLASS_INFO: Record<Cls, string> = {
-  tank: 'Skjold. Tåler mye, holder bossen på seg og blokkerer angrep forfra.',
-  healer: 'Stav. Helbreder gruppen og kan gjenopplive falne venner.',
-  damage: 'Sverd. Deler ut mest skade, men tåler minst.',
+  tank: 'Skjold. Tåler mye, holder bossen på seg og verner hele gruppen.',
+  healer: 'Stav. Helbreder, styrker gruppen og kaller frem en Lysånd.',
+  damage: 'Sverd. Bygger combo og slipper den løs i Sverdstorm.',
 };
 
 export const CLASS_WEAPON: Record<Cls, WeaponClass> = {
@@ -178,23 +178,38 @@ export const SKILLS: Record<
 > = {
   damage: {
     primary: ['Hugg', 0.45],
-    secondary: ['Virvelvind', 5],
+    secondary: ['Motangrep', 10],
     q: ['Stormløp', 7],
-    e: ['Raseri', 18],
+    e: ['Bakhold', 10],
+    ult: ['Sverdstorm', 3],
   },
   tank: {
     primary: ['Skjoldslag', 0.6],
     secondary: ['Blokk', 0],
     q: ['Hån', 12],
     e: ['Skjoldstøt', 9],
+    ult: ['Guddommelig vern', 45],
   },
   healer: {
     primary: ['Isbolt', 0.5],
-    secondary: ['Helende lys', 3],
-    q: ['Frostring', 8],
+    secondary: ['Frostring', 8],
+    q: ['Velsignelse', 25],
     e: ['Gjenoppliv', 20],
+    ult: ['Lysånd', 40],
   },
 };
+
+export const ULT_LEVEL = 10;
+export const MAX_COMBO = 10;
+export const ULT_MIN_COMBO = 3;
+export const ULT_WINDUP = 0.55;
+// [seconds after cast, share of the total damage]
+export const ULT_HITS: [number, number][] = [
+  [0.55, 0.15],
+  [0.67, 0.15],
+  [0.79, 0.2],
+  [0.97, 0.5],
+];
 
 export const COLORS = [
   '#d1201b',
