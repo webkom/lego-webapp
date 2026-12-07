@@ -92,11 +92,11 @@
 .hudTop {
   position: absolute;
   top: 8px;
-  right: 8px;
   left: 8px;
   display: flex;
-  justify-content: space-between;
-  gap: var(--spacing-sm);
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
   pointer-events: none;
 }
 
@@ -113,36 +113,75 @@
 }
 
 .dpsMeter {
-  min-width: 140px;
-  padding: 6px 8px;
-  border: 2px solid #4a5868;
-  border-radius: 8px;
-  background: rgba(13, 20, 38, 0.82);
+  width: 190px;
+  padding: 5px 6px 6px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 6px;
+  background: rgba(13, 20, 38, 0.78);
   color: #fff;
   font-size: 11px;
 }
 
-.dpsMeter > strong {
-  display: block;
-  margin-bottom: 3px;
-  color: #f2c94c;
+.dpsHead {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 4px;
+  color: #9fb0c4;
   font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.dpsHead strong {
+  color: #f2c94c;
   letter-spacing: 0.08em;
 }
 
-.dpsRow {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 10px;
-  line-height: 1.35;
+.dpsEmpty {
+  color: #9fb0c4;
 }
 
-.dpsRow span {
+.dpsRow {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 17px;
+  margin-top: 2px;
+  padding: 0 5px;
   overflow: hidden;
-  color: #cdd8e4;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.dpsRow > * {
+  position: relative;
+}
+
+.dpsFill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  opacity: 0.35;
+  transition: width 0.3s;
+}
+
+.dpsMe {
+  outline: 1px solid rgba(255, 224, 102, 0.6);
+}
+
+.dpsName {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: #e3ebf3;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.dpsRow em {
+  width: 30px;
+  color: #9fb0c4;
+  font-style: normal;
+  text-align: right;
 }
 
 .dpsRow strong {
@@ -462,34 +501,34 @@
 }
 
 .dragonBars {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 4px 8px;
 }
 
 .dragonBar {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-
-.dragonName {
-  font-size: 11px;
-  font-weight: bold;
-  text-align: center;
-}
-
-.dragonHp {
-  height: 10px;
+  position: relative;
+  height: 16px;
   overflow: hidden;
   border: 1px solid #111;
   border-radius: 3px;
   background: #1a1a1a;
 }
 
-.dragonHp > div {
+.dragonName {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  justify-content: space-between;
+  padding: 0 6px;
+  font-size: 10px;
+  font-weight: bold;
+  line-height: 14px;
+}
+
+.dragonHp {
   height: 100%;
-  background: linear-gradient(90deg, #7fd8ff, #4fa3ff);
   transition: width 0.15s;
 }
 
@@ -795,44 +834,79 @@
 .partyFrames {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  align-items: flex-end;
+  gap: 4px;
   pointer-events: none;
+}
+
+.cardName {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: bold;
+  text-shadow: 0 1px 2px #000;
 }
 
 .raidFrames {
   display: grid;
   grid-template-columns: repeat(2, auto);
-  gap: 6px;
+  gap: 4px;
 }
 
 .frameGroup {
   display: flex;
   flex-direction: column;
   gap: 3px;
-  padding: 4px 6px;
+  padding: 4px 6px 5px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 6px;
-  background: rgba(13, 20, 38, 0.6);
+  background: rgba(13, 20, 38, 0.72);
+}
+
+.myGroup {
+  border-color: rgba(255, 224, 102, 0.55);
 }
 
 .groupLabel {
   color: #9fb0c4;
-  font-size: 10px;
+  font-size: 9px;
   font-weight: bold;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 .frame {
   width: 150px;
+  color: #fff;
+}
+
+.frameTop {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 1px;
+}
+
+.frameLeader {
+  flex-shrink: 0;
+  color: #e0a800;
+}
+
+.framePct {
+  margin-left: auto;
+  color: #9fb0c4;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
 }
 
 .raidFrames .frame {
-  width: 96px;
+  width: 92px;
 }
 
 .frameName {
-  display: block;
+  min-width: 0;
   overflow: hidden;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: bold;
   text-overflow: ellipsis;
   text-shadow: 0 1px 2px #000;
@@ -844,10 +918,10 @@
 }
 
 .frameBar {
-  height: 8px;
+  height: 6px;
   overflow: hidden;
-  border-radius: 3px;
-  background: #222;
+  border-radius: 2px;
+  background: rgba(0, 0, 0, 0.55);
 }
 
 .raidFrames .frameBar {
@@ -892,13 +966,6 @@
 .itemLine .member {
   padding: 0;
   background: none;
-}
-
-.dot {
-  flex-shrink: 0;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
 }
 
 .search {
@@ -1360,9 +1427,9 @@
 }
 
 .botBars {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px 8px;
   margin-top: 4px;
 }
 
@@ -1371,6 +1438,8 @@
   flex-direction: column;
   gap: 2px;
   font-size: 10px;
+  font-weight: bold;
+  text-align: center;
 }
 
 .warning {
@@ -1620,6 +1689,76 @@
   font-style: normal;
   font-weight: bold;
   text-shadow: 0 1px 2px #000;
+}
+
+.ult {
+  border: 2px solid rgba(255, 224, 102, 0.35);
+}
+
+.ultReady {
+  border-color: #ffe066;
+  box-shadow: 0 0 10px rgba(255, 224, 102, 0.7);
+  animation: ultPulse 1.2s ease-in-out infinite;
+}
+
+@keyframes ultPulse {
+  50% {
+    box-shadow: 0 0 2px rgba(255, 224, 102, 0.3);
+  }
+}
+
+.skillDim {
+  opacity: 0.45;
+  filter: grayscale(1);
+}
+
+.chain {
+  position: absolute;
+  bottom: 3px;
+  display: flex;
+  gap: 2px;
+}
+
+.chain i,
+.combo i {
+  width: 6px;
+  height: 6px;
+  border-radius: 1px;
+  background: rgba(255, 255, 255, 0.25);
+}
+
+.chainOn,
+.combo .comboOn {
+  background: #ffe066;
+  box-shadow: 0 0 4px #ffe066;
+}
+
+.combo {
+  position: absolute;
+  bottom: 80px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 8px;
+  transform: translateX(-50%);
+  border-radius: 6px;
+  background: rgba(13, 20, 38, 0.6);
+  color: #ffe066;
+  font-size: 10px;
+  font-weight: bold;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  pointer-events: none;
+}
+
+.combo span {
+  margin-right: 4px;
+}
+
+.combo i {
+  width: 10px;
+  height: 8px;
 }
 
 .joystick {

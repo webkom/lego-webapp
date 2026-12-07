@@ -20,7 +20,14 @@ const toUrl = (palette: Palette, rows: string[]) => {
   return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
 };
 
-const ICE = toUrl({ a: '#bfe8fa', b: '#9fd8f3', w: '#ffffff', e: '#86c6e8' }, [
+export const ICE_PALETTE: Palette = {
+  a: '#bfe8fa',
+  b: '#9fd8f3',
+  w: '#ffffff',
+  e: '#86c6e8',
+};
+
+export const ICE_ROWS = [
   'aaaaaaaaaaaaaaae',
   'awwaaaaaaaaaaaae',
   'awaaaaaaaaaaaaae',
@@ -37,9 +44,17 @@ const ICE = toUrl({ a: '#bfe8fa', b: '#9fd8f3', w: '#ffffff', e: '#86c6e8' }, [
   'aaaaaaaaaaawaaae',
   'aaaaaaaaaaaaaaae',
   'eeeeeeeeeeeeeeee',
-]);
+];
 
-const SNOW = toUrl({ s: '#f3f7fb', d: '#dbe5ef', k: '#c3d1e0' }, [
+const ICE = toUrl(ICE_PALETTE, ICE_ROWS);
+
+export const SNOW_PALETTE: Palette = {
+  s: '#f3f7fb',
+  d: '#dbe5ef',
+  k: '#c3d1e0',
+};
+
+const SNOW = toUrl(SNOW_PALETTE, [
   'ssssssssssssssss',
   'ssssssssssssssss',
   'ssdsssssssssssss',
@@ -121,27 +136,33 @@ const ROCK = toUrl(
   ],
 );
 
-export const BOULDER = toUrl(
-  { o: '#3a2a1c', d: '#7a5a3e', m: '#a8845c', h: '#d4b488' },
-  [
-    '................',
-    '.....oooooo.....',
-    '...oohhhhmmoo...',
-    '..ohhhmmmmmmdo..',
-    '.ohhmmmmmmmmmdo.',
-    '.ohmmmomommmmdo.',
-    'ohmmmmmommmmmddo',
-    'ohmmmmmmommmmddo',
-    'ommmmmmmmmmmdddo',
-    'ommmommmmmmddddo',
-    'odmmmommmmdddddo',
-    'odmmmmommddoddo.',
-    '.oddmmmddddoddo.',
-    '..oddddddddddo..',
-    '...oooooooooo...',
-    '................',
-  ],
-);
+export const BOULDER_PALETTE: Palette = {
+  o: '#3a2a1c',
+  d: '#7a5a3e',
+  m: '#a8845c',
+  h: '#d4b488',
+};
+
+export const BOULDER_ROWS = [
+  '................',
+  '.....oooooo.....',
+  '...oohhhhmmoo...',
+  '..ohhhmmmmmmdo..',
+  '.ohhmmmmmmmmmdo.',
+  '.ohmmmomommmmdo.',
+  'ohmmmmmommmmmddo',
+  'ohmmmmmmommmmddo',
+  'ommmmmmmmmmmdddo',
+  'ommmommmmmmddddo',
+  'odmmmommmmdddddo',
+  'odmmmmommddoddo.',
+  '.oddmmmddddoddo.',
+  '..oddddddddddo..',
+  '...oooooooooo...',
+  '................',
+];
+
+export const BOULDER = toUrl(BOULDER_PALETTE, BOULDER_ROWS);
 
 const HOLE = toUrl(
   { a: '#bfe8fa', e: '#86c6e8', r: '#5a7c98', n: '#22364b', h: '#0e1824' },

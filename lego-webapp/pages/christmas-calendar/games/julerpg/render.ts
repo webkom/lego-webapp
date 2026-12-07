@@ -10,6 +10,8 @@ import {
   RARITY_COLORS,
   REGIONS,
   TOWN,
+  ULT_HITS,
+  ULT_WINDUP,
   VILLAGERS,
   isDragonRaid,
   isTown,
@@ -834,6 +836,28 @@ const weaponSprite = (cls: Cls, rarity: Rarity | null) => {
 };
 
 const SNOWBALL = ['.ww.', 'wwwl', 'wwll', '.ll.'];
+
+const THRALL: Art = {
+  rows: [
+    '................',
+    '......wwww......',
+    '.....wwwwww.....',
+    '....wwKwwKww....',
+    '....wwwwwwww....',
+    '....wwwccwww....',
+    '.....wwwwww.....',
+    '...g.wwwwww.g...',
+    '..gg.wwwwww.gg..',
+    '...ggwwwwwwgg...',
+    '.....wwwwww.....',
+    '......wwww......',
+    '.....w.ww.w.....',
+    '......w..w......',
+    '................',
+    '................',
+  ],
+  palette: { w: '#e8fff4', K: '#2e7d5b', c: '#69f0ae', g: '#9cffcb' },
+};
 const mulberry = (seed: number) => () => {
   seed |= 0;
   seed = (seed + 0x6d2b79f5) | 0;
@@ -2446,14 +2470,82 @@ const upgradeGlow = (upgrade = 0) =>
 
 const SWING_TIME = 0.24;
 
+const ULT_END = ULT_HITS[ULT_HITS.length - 1][0] + 0.3;
+
+const ultTime = (a: Anim, now: number) => {
+  const t = now - a.atkAt;
+  return a.atkSk === 'ult' && t >= 0 && t < ULT_END ? t : null;
+};
+
+const drawUlt = (
+  ctx: CanvasRenderingContext2D,
+  p: PlayerView,
+  t: number,
+  front: boolean,
+) => {
+  if (t < ULT_WINDUP) {
+    if (front) return;
+    const charge = t / ULT_WINDUP;
+    glow(ctx, p.x, p.y, 24 + charge * 40, '#ffd54f', 0.3 + charge * 0.5);
+    ctx.save();
+    ctx.globalAlpha = 0.4 + charge * 0.5;
+    ctx.strokeStyle = '#fff3b0';
+    ctx.lineWidth = PX;
+    disc(
+      ctx,
+      p.x,
+      p.y + 14,
+      70 * (1 - charge) + 18,
+      (70 * (1 - charge) + 18) * 0.4,
+    );
+    ctx.stroke();
+    ctx.restore();
+    burst(ctx, p.x, p.y, 1 - charge, 12, 70, ['#ffd54f', '#ffffff'], 3);
+    return;
+  }
+  if (!front) return;
+  ULT_HITS.forEach(([at], i) => {
+    const age = (t - at) / 0.18;
+    if (age < 0 || age > 1) return;
+    const last = i === ULT_HITS.length - 1;
+    const r = last ? 170 : 140;
+    const side = i % 2 ? -1 : 1;
+    const from = p.ang - side * 1.3;
+    const to = from + side * 2.6 * Math.min(1, age * 2.5);
+    ctx.save();
+    ctx.globalAlpha = 0.9 * (1 - age);
+    ctx.fillStyle = age < 0.15 ? '#ffffff' : last ? '#ffb300' : '#ffd54f';
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, r, from, to, side < 0);
+    ctx.arc(p.x, p.y, r * 0.45, to, from, side > 0);
+    ctx.fill();
+    ctx.strokeStyle = '#a15c00';
+    ctx.lineWidth = PX;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, r, from, to, side < 0);
+    ctx.stroke();
+    ctx.restore();
+  });
+};
+
 const weaponPose = (cls: Cls, a: Anim, now: number, block: boolean) => {
+  const ult = ultTime(a, now);
+  if (ult !== null) {
+    if (ult < ULT_WINDUP)
+      return { turn: -2.4 * (ult / ULT_WINDUP) ** 0.5, reach: 4 };
+    const i = ULT_HITS.findLastIndex(([at]) => ult >= at);
+    const swing = Math.min(1, (ult - ULT_HITS[i][0]) / 0.1);
+    const side = i % 2 ? -1 : 1;
+    return { turn: side * (-1.3 + swing * 2.6), reach: 10 };
+  }
   const t = (now - a.atkAt) / SWING_TIME;
   const active = t >= 0 && t < 1;
   const ease = 1 - (1 - Math.min(1, t)) ** 3;
   if (cls === 'damage') {
     if (!active) return { turn: 0.9, reach: 6 };
-    if (a.atkSk === 'secondary')
-      return { turn: 0.9 + ease * Math.PI * 2, reach: 8 };
+    if (a.atkSk === 'spin') return { turn: 0.9 + ease * Math.PI * 2, reach: 8 };
+    if (a.atkSk === 'secondary') return { turn: Math.PI / 2, reach: 4 };
+    if (a.atkSk === 'ult') return { turn: -2 + ease * 4, reach: 12 };
     return { turn: -1.4 + ease * 2.6, reach: 8 };
   }
   if (cls === 'tank') {
@@ -2482,7 +2574,13 @@ const drawWeapon = (
   ctx.save();
   ctx.translate(snap(x), snap(y));
   ctx.rotate(p.ang + turn);
-  if (p.cls === 'damage' && t >= 0 && t < 1 && a.atkSk !== 'secondary') {
+  if (
+    p.cls === 'damage' &&
+    t >= 0 &&
+    t < 1 &&
+    a.atkSk !== 'spin' &&
+    a.atkSk !== 'secondary'
+  ) {
     ctx.fillStyle = `rgba(255, 255, 255, ${0.5 * (1 - t)})`;
     ctx.beginPath();
     ctx.arc(0, 0, reach + sprite.width * PX, -1.2, 0);
@@ -2559,16 +2657,59 @@ const drawPlayer = (
     });
     ctx.restore();
   }
-  if (p.rage && !p.dead) {
-    glow(ctx, p.x, p.y, 30, '#ff3b1f', 0.45 + Math.sin(now * 10) * 0.1);
-    for (let i = 0; i < 6; i++) {
-      const rise = (now * 1.4 + i / 6) % 1;
+  if (p.thrall) {
+    glow(
+      ctx,
+      p.thrall.x,
+      p.thrall.y,
+      60,
+      '#69f0ae',
+      0.35 + Math.sin(now * 4) * 0.1,
+    );
+    ctx.save();
+    ctx.globalAlpha = 0.35;
+    ctx.strokeStyle = '#69f0ae';
+    ctx.lineWidth = PX;
+    disc(ctx, p.thrall.x, p.thrall.y + 20, 250, 250 * 0.35);
+    ctx.stroke();
+    ctx.restore();
+    drawPose(
+      ctx,
+      {
+        id: `thrall:${p.id}`,
+        x: p.thrall.x,
+        y: p.thrall.y,
+        hp: 1,
+        ang: 0,
+        sprite: paint('thrall', THRALL.rows, THRALL.palette),
+        size: 16 * PX * 1.2,
+        hover: true,
+      },
+      now,
+    );
+  }
+  if (p.dp && !p.dead) {
+    ctx.save();
+    ctx.globalAlpha = 0.18 + Math.sin(now * 5) * 0.05;
+    ctx.fillStyle = '#ffe066';
+    disc(ctx, p.x, p.y, 300);
+    ctx.fill();
+    ctx.globalAlpha = 0.8;
+    ctx.strokeStyle = '#ffe066';
+    ctx.lineWidth = PX;
+    ctx.stroke();
+    ctx.restore();
+    glow(ctx, p.x, p.y, 40, '#fff3b0', 0.6);
+  }
+  if (p.bless && !p.dead) {
+    for (let i = 0; i < 4; i++) {
+      const a = now * 2 + (i * Math.PI) / 2;
       square(
         ctx,
-        p.x + Math.sin(i * 2.3) * 14,
-        p.y + 14 - rise * 40,
+        p.x + Math.cos(a) * 20,
+        p.y - 10 + Math.sin(a) * 8 - ((now * 20 + i * 7) % 14),
         PX,
-        i % 2 ? '#ff7043' : '#ffd54f',
+        i % 2 ? '#ffe066' : '#ffffff',
       );
     }
   }
@@ -2583,7 +2724,9 @@ const drawPlayer = (
       0.15 + glowAmount * 0.25,
     );
   }
-  const lunge = 1 - (now - a.atkAt) / SWING_TIME;
+  const lunge = a.atkSk === 'ult' ? 0 : 1 - (now - a.atkAt) / SWING_TIME;
+  const ult = p.dead ? null : ultTime(a, now);
+  if (ult !== null) drawUlt(ctx, p, ult, false);
   const behind = !p.dead && Math.sin(p.ang) < -0.3;
   if (behind) drawWeapon(ctx, p, a, p.x, p.y + 4, now);
   const { top } = drawPose(
@@ -2605,6 +2748,7 @@ const drawPlayer = (
     a,
   );
   if (!p.dead && !behind) drawWeapon(ctx, p, a, p.x, p.y + 4, now);
+  if (ult !== null) drawUlt(ctx, p, ult, true);
   if (!p.dead && (p.weaponUpgrade ?? 0) >= MAX_UPGRADE) {
     for (let i = 0; i < 3; i++) {
       const ang = now * 3.4 + (i * Math.PI * 2) / 3;
@@ -2883,6 +3027,73 @@ const drawFx = (ctx: CanvasRenderingContext2D, f: Fx, now: number) => {
     }
     return;
   }
+  if (f.kind === 'ultslash') {
+    const t = age / 0.5;
+    if (t > 1) return;
+    const a = f.a ?? 0;
+    const r = f.r ?? 150;
+    const x = f.x + Math.cos(a) * r * 0.6;
+    const y = f.y + Math.sin(a) * r * 0.6;
+    glow(ctx, x, y, r * 0.8, '#ffd54f', 0.7 * (1 - t));
+    burst(
+      ctx,
+      x,
+      y,
+      t,
+      20,
+      r * 0.7,
+      ['#ffd54f', '#ffffff', '#ff9f1a'],
+      seed,
+      30,
+    );
+    return;
+  }
+  if (f.kind === 'dp' || f.kind === 'bless') {
+    const color = f.kind === 'dp' ? '#ffe066' : '#fff3b0';
+    const t = Math.min(1, age / 0.6);
+    ctx.save();
+    ctx.globalAlpha = 1 - t;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = PX * 2;
+    disc(ctx, f.x, f.y, (f.r ?? 100) * t);
+    ctx.stroke();
+    ctx.restore();
+    burst(ctx, f.x, f.y, t, 14, 50, [color, '#ffffff'], seed, -20);
+    return;
+  }
+  if (f.kind === 'parry') {
+    const t = age / 0.35;
+    if (t > 1) return;
+    ctx.save();
+    ctx.globalAlpha = 1 - t;
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = PX;
+    disc(ctx, f.x, f.y, 34 - t * 14);
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
+  if (f.kind === 'blink') {
+    burst(
+      ctx,
+      f.x,
+      f.y,
+      age / 0.4,
+      12,
+      30,
+      [f.color ?? '#c792ea', '#ffffff'],
+      seed,
+    );
+    glow(
+      ctx,
+      f.x,
+      f.y,
+      30,
+      f.color ?? '#c792ea',
+      0.6 * Math.max(0, 1 - age / 0.3),
+    );
+    return;
+  }
   if (f.kind === 'loot') {
     const color = RARITY_COLORS[(f.color as Rarity) ?? 'common'];
     glow(ctx, f.x, f.y - age * 30, 26, color, fade * 0.8);
@@ -3010,6 +3221,9 @@ export const draw = (canvas: HTMLCanvasElement, game: Game, now: number) => {
     if (power > 1) shake = { power: Math.max(power, shake.power), at: now };
   }
   lastHp = game.hp;
+  if (game.fx.some((f) => f.kind === 'ultslash' && now - f.at < 0.05)) {
+    shake = { power: 6, at: now };
+  }
   const quake = Math.max(0, 1 - (now - shake.at) / 0.3) * shake.power;
   if (quake === 0) shake.power = 0;
 
@@ -3091,7 +3305,9 @@ export const draw = (canvas: HTMLCanvasElement, game: Game, now: number) => {
     dead: game.dead,
     dodge: now < game.iframesUntil,
     block: game.block,
-    rage: now < game.rageUntil,
+    bless: now < game.blessUntil,
+    dp: now < game.dpUntil,
+    thrall: game.thrall,
     gear: Object.fromEntries(
       Object.entries(game.c.equipment).map(([slot, item]) => [
         slot,

@@ -2,12 +2,14 @@ import { HeroPage } from '@webkom/lego-bricks';
 import { ComponentType, useCallback, useRef } from 'react';
 import { useData } from 'vike-react/useData';
 import { usePageContext } from 'vike-react/usePageContext';
+import AbakuaDoors from '~/pages/christmas-calendar/games/AbakuaDoors/AbakuaDoors';
 import AbakuaHappy from '~/pages/christmas-calendar/games/AbakuaHappy/AbakuaHappy';
 import AbakuaWar from '~/pages/christmas-calendar/games/AbakuaWar/AbakuaWar';
 import Abaorbs from '~/pages/christmas-calendar/games/Abaorbs/Abaorbs';
 import Bodegaen from '~/pages/christmas-calendar/games/Bodegaen/Bodegaen';
 import IceTower from '~/pages/christmas-calendar/games/IceTower/IceTower';
 import Inspera from '~/pages/christmas-calendar/games/Inspera/Inspera';
+import SnowballStand from '~/pages/christmas-calendar/games/SnowballStand/SnowballStand';
 import SubwaySurfers from '~/pages/christmas-calendar/games/SubwaySurfers/SubwaySurfers';
 import Timeline from '~/pages/christmas-calendar/games/Timeline/Timeline';
 import JuleRpg from '~/pages/christmas-calendar/games/julerpg/JuleRpg';
@@ -27,10 +29,12 @@ const games: Record<string, ComponentType<GameProps>> = {
   '3': IceTower,
   '4': Abaorbs,
   '5': Timeline,
+  '6': AbakuaDoors,
   '7': AbakuaHappy,
   '10': Bodegaen,
   '11': AbakuaWar,
   '14': JuleRpg,
+  '17': SnowballStand,
 };
 
 const GameDisplay = () => {

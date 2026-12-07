@@ -5,14 +5,12 @@ import {
   ChevronsRight,
   CircleHelp,
   Coins,
-  Flame,
-  Heart,
+  Crown,
   HeartPulse,
   Keyboard,
   Megaphone,
   MessageSquare,
   Move,
-  RotateCw,
   Shield,
   ShieldHalf,
   Snowflake,
@@ -21,6 +19,14 @@ import {
   Wind,
   Zap,
   Gavel,
+  Ghost,
+  Lock,
+  Orbit,
+  ShieldPlus,
+  Skull,
+  Sparkle,
+  Star,
+  Tornado,
   LogOut,
   Map as MapIcon,
   Palette,
@@ -35,6 +41,7 @@ import styles from './JuleRpg.module.css';
 import {
   AuctionPanel,
   ChatBox,
+  ClassIcon,
   CustomizePanel,
   HelpPanel,
   InventoryPanel,
@@ -46,22 +53,26 @@ import {
   ShopPanel,
   WorldMap,
 } from './Panels';
-import { createCharacter, haste, maxHp, normalizeCharacter } from './character';
+import { createCharacter, maxHp, normalizeCharacter } from './character';
 import {
   CLASS_COLORS,
   CLASS_INFO,
   DODGE_CD,
   CLASS_NAMES,
   COLORS,
+  DRAGONS,
+  MAX_COMBO,
   MAX_LEVEL,
   RAID_DEFS,
   RARITY_COLORS,
   SKILLS,
+  ULT_LEVEL,
+  ULT_MIN_COMBO,
   VILLAGERS,
   isDragonRaid,
   xpNext,
 } from './data';
-import { Game } from './game';
+import { Game, partyGroups } from './game';
 import { Relay } from './relay';
 import { draw, previewSprite, screenToWorld } from './render';
 import type { Character } from './character';
@@ -99,9 +110,9 @@ const KEYS: Record<string, [number, number]> = {
 const MENU: [Exclude<Panel, null>, ReactNode, string, string][] = [
   ['inventory', <Backpack key="inventory" />, 'Ryggsekk', 'I'],
   ['shop', <Store key="shop" />, 'Handel', 'B'],
-  ['auction', <Gavel key="auction" />, 'Auksjonshus', 'H'],
+  ['auction', <Gavel key="auction" />, 'Auksjonshus', 'U'],
   ['party', <Users key="party" />, 'Gruppe', 'G'],
-  ['raids', <Swords key="raids" />, 'Raids', 'R'],
+  ['raids', <Swords key="raids" />, 'Raids', 'H'],
   ['customize', <Palette key="customize" />, 'Tilpass', 'C'],
   ['help', <CircleHelp key="help" />, 'Hjelp', '?'],
 ];
@@ -111,6 +122,7 @@ const CONTROLS: { keys: string; what: string; icon: ReactNode }[] = [
   { keys: 'Venstreklikk', what: 'Angrep', icon: <Sword /> },
   { keys: 'Høyreklikk', what: 'Spesial / blokk', icon: <Shield /> },
   { keys: 'Q / E', what: 'Evner', icon: <Sparkles /> },
+  { keys: 'R', what: 'Ultimate', icon: <Star /> },
   { keys: 'Mellomrom', what: 'Unnvik', icon: <Wind /> },
   { keys: 'J / K', what: 'Tastatur', icon: <Keyboard /> },
   { keys: 'Enter', what: 'Chat', icon: <MessageSquare /> },
@@ -142,18 +154,28 @@ const FimbulHud = ({ game, now }: { game: Game; now: number }) => {
       </div>
       {f.phase === 'dragons' ? (
         <div className={styles.dragonBars}>
-          {dragons.map((dragon) => (
-            <div key={dragon.id} className={styles.dragonBar}>
-              <span className={styles.dragonName}>{dragon.displayName}</span>
-              <div className={styles.dragonHp}>
+          {dragons.map((dragon) => {
+            const pct = Math.max(
+              0,
+              Math.min(100, (dragon.hp / dragon.maxHp) * 100),
+            );
+            const art = DRAGONS[dragon.dragon ?? 'frost'];
+            return (
+              <div key={dragon.id} className={styles.dragonBar}>
+                <span className={styles.dragonName}>
+                  <span>{dragon.displayName}</span>
+                  <span>{Math.ceil(pct)}%</span>
+                </span>
                 <div
+                  className={styles.dragonHp}
                   style={{
-                    width: `${Math.max(0, Math.min(100, (dragon.hp / dragon.maxHp) * 100))}%`,
+                    width: `${pct}%`,
+                    background: `linear-gradient(90deg, ${art.wing}, ${art.accent})`,
                   }}
                 />
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       ) : (
         <div className={styles.bossBar} style={{ background: '#1a1a1a' }}>
@@ -242,34 +264,66 @@ const FimbulHud = ({ game, now }: { game: Game; now: number }) => {
   );
 };
 
+const memberClass = (game: Game, id: number): Cls | undefined =>
+  id === game.uid
+    ? game.c.cls
+    : (game.party?.members.find((m) => m.id === id)?.cls ??
+      game.remotes.get(id)?.cls);
+
+const memberName = (game: Game, id: number) =>
+  id === game.uid
+    ? 'Deg'
+    : (game.party?.members.find((m) => m.id === id)?.name ??
+      game.remotes.get(id)?.name ??
+      'Spiller');
+
 const DpsMeter = ({ game, now }: { game: Game; now: number }) => {
   const raid = game.raid;
   if (!raid) return null;
   const elapsed = Math.max(1, now - raid.started);
   const entries = Object.entries(raid.damage)
-    .map(([id, damage]) => ({
-      id: Number(id),
-      dps: Math.round(damage / elapsed),
-    }))
-    .sort((a, b) => b.dps - a.dps);
+    .map(([id, damage]) => ({ id: Number(id), damage }))
+    .sort((a, b) => b.damage - a.damage);
+  const total = entries.reduce((sum, entry) => sum + entry.damage, 0) || 1;
+  const top = entries[0]?.damage || 1;
+  const shown = entries.filter(
+    (entry, i) => i < DPS_ROWS || entry.id === game.uid,
+  );
   return (
     <div className={styles.dpsMeter}>
-      <strong>DPS</strong>
+      <div className={styles.dpsHead}>
+        <strong>DPS</strong>
+        <span>
+          {Math.floor(elapsed / 60)}:
+          {String(Math.floor(elapsed % 60)).padStart(2, '0')}
+        </span>
+      </div>
       {entries.length === 0 && (
-        <span className={styles.itemMeta}>Ingen data</span>
+        <span className={styles.dpsEmpty}>Ingen skade ennå</span>
       )}
-      {entries.map((entry) => (
-        <div key={entry.id} className={styles.dpsRow}>
-          <span>
-            {entry.id === game.uid
-              ? 'Deg'
-              : (game.party?.members.find((m) => m.id === entry.id)?.name ??
-                game.remotes.get(entry.id)?.name ??
-                'Spiller')}
-          </span>
-          <strong>{entry.dps.toLocaleString('nb-NO')}</strong>
-        </div>
-      ))}
+      {shown.map((entry) => {
+        const cls = memberClass(game, entry.id);
+        return (
+          <div
+            key={entry.id}
+            className={cx(styles.dpsRow, entry.id === game.uid && styles.dpsMe)}
+          >
+            <div
+              className={styles.dpsFill}
+              style={{
+                width: `${(entry.damage / top) * 100}%`,
+                background: cls ? CLASS_COLORS[cls] : '#607d8b',
+              }}
+            />
+            {cls && <ClassIcon cls={cls} />}
+            <span className={styles.dpsName}>{memberName(game, entry.id)}</span>
+            <strong>
+              {Math.round(entry.damage / elapsed).toLocaleString('nb-NO')}
+            </strong>
+            <em>{Math.round((entry.damage / total) * 100)}%</em>
+          </div>
+        );
+      })}
     </div>
   );
 };
@@ -277,20 +331,27 @@ const DpsMeter = ({ game, now }: { game: Game; now: number }) => {
 const PartyFrames = ({ game }: { game: Game }) => {
   const party = game.party;
   if (!party) return null;
-  const big = party.members.length > 4;
-  const shown = big
-    ? party.members
-    : party.members.filter((m) => m.id !== game.uid);
-  const groupSize = party.members.length > 10 ? 5 : 4;
-  const groups = Array.from(
-    { length: Math.ceil(shown.length / groupSize) },
-    (_, i) => shown.slice(i * groupSize, i * groupSize + groupSize),
-  );
+  const raidSize = party.members.length > 6;
+  const groups = raidSize
+    ? partyGroups(party.members)
+    : [party.members.filter((m) => m.id !== game.uid)];
+  if (!groups[0].length) return null;
+  const mine = game.groupIds;
   return (
-    <div className={cx(styles.partyFrames, big && styles.raidFrames)}>
+    <div className={cx(styles.partyFrames, raidSize && styles.raidFrames)}>
       {groups.map((group, i) => (
-        <div key={i} className={styles.frameGroup}>
-          {big && <span className={styles.groupLabel}>G{i + 1}</span>}
+        <div
+          key={i}
+          className={cx(
+            styles.frameGroup,
+            raidSize &&
+              group.some((m) => mine.includes(m.id)) &&
+              styles.myGroup,
+          )}
+        >
+          {raidSize && (
+            <span className={styles.groupLabel}>Gruppe {i + 1}</span>
+          )}
           {group.map((member) => {
             const self = member.id === game.uid;
             const remote = game.remotes.get(member.id);
@@ -298,23 +359,37 @@ const PartyFrames = ({ game }: { game: Game }) => {
             const dead = self ? game.dead : Boolean(remote?.dead);
             const hp = self ? game.hp : (remote?.hp ?? 0);
             const max = self ? game.maxHp : (remote?.maxHp ?? 1);
+            const frac = away || dead ? 0 : Math.max(0, Math.min(1, hp / max));
             return (
               <div
                 key={member.id}
                 className={cx(styles.frame, (away || dead) && styles.away)}
               >
-                <span
-                  className={styles.frameName}
-                  style={{ color: CLASS_COLORS[member.cls] }}
-                >
-                  {party.leader === member.id && '★ '}
-                  {self ? 'Deg' : member.name}
-                </span>
+                <div className={styles.frameTop}>
+                  {dead ? <Skull size={11} /> : <ClassIcon cls={member.cls} />}
+                  <span className={styles.frameName}>
+                    {self ? 'Deg' : member.name}
+                  </span>
+                  {party.leader === member.id && (
+                    <Crown size={10} className={styles.frameLeader} />
+                  )}
+                  {!raidSize && !away && !dead && (
+                    <span className={styles.framePct}>
+                      {Math.round(frac * 100)}%
+                    </span>
+                  )}
+                </div>
                 <div className={styles.frameBar}>
                   <div
                     className={styles.frameFill}
                     style={{
-                      width: away || dead ? '0%' : `${(hp / max) * 100}%`,
+                      width: `${frac * 100}%`,
+                      background:
+                        frac < 0.3
+                          ? '#e53935'
+                          : frac < 0.6
+                            ? '#f2c94c'
+                            : '#43a047',
                     }}
                   />
                 </div>
@@ -328,6 +403,7 @@ const PartyFrames = ({ game }: { game: Game }) => {
 };
 
 const BOSS_BARS = 10;
+const DPS_ROWS = 8;
 const BAR_COLORS = [
   '#d1201b',
   '#e67e22',
@@ -342,6 +418,7 @@ const SKILL_KEYS: [SkillKey, string, string][] = [
   ['secondary', 'HK', 'høyreklikk'],
   ['q', 'Q', 'Q'],
   ['e', 'E', 'E'],
+  ['ult', 'R', 'R'],
   ['dodge', 'Space', 'mellomrom'],
 ];
 
@@ -351,21 +428,24 @@ const SKILL_ICONS: Record<
 > = {
   damage: {
     primary: <Sword />,
-    secondary: <RotateCw />,
+    secondary: <Swords />,
     q: <ChevronsRight />,
-    e: <Flame />,
+    e: <Ghost />,
+    ult: <Tornado />,
   },
   tank: {
     primary: <Shield />,
     secondary: <ShieldHalf />,
     q: <Megaphone />,
     e: <Zap />,
+    ult: <ShieldPlus />,
   },
   healer: {
     primary: <Snowflake />,
-    secondary: <Sparkles />,
-    q: <Heart />,
+    secondary: <Orbit />,
+    q: <Star />,
     e: <HeartPulse />,
+    ult: <Sparkle />,
   },
 };
 
@@ -573,10 +653,11 @@ const GameView = ({
       } else if (key === ' ') {
         e.preventDefault();
         game.useSkill('dodge', now);
-      } else if (key === 'q' || key === 'e') {
+      } else if (key === 'q' || key === 'e' || key === 'r') {
         game.keyboardAim = true;
-        game.autoAim(key);
-        game.useSkill(key, now);
+        const skill: SkillKey = key === 'r' ? 'ult' : key;
+        game.autoAim(skill);
+        game.useSkill(skill, now);
       } else if (key === 'j') {
         e.preventDefault();
         if (!e.repeat) {
@@ -596,11 +677,11 @@ const GameView = ({
         }
       } else if (key === 'i') {
         setPanel((p) => (p === 'inventory' ? null : 'inventory'));
-      } else if (key === 'h') {
+      } else if (key === 'u') {
         setPanel((p) => (p === 'auction' ? null : 'auction'));
       } else if (key === 'c') {
         setPanel((p) => (p === 'customize' ? null : 'customize'));
-      } else if (key === 'r') {
+      } else if (key === 'h') {
         setPanel((p) => (p === 'raids' ? null : 'raids'));
       } else if (key === 'g') {
         setPanel((p) => (p === 'party' ? null : 'party'));
@@ -797,7 +878,8 @@ const GameView = ({
 
         <div className={styles.hudTop}>
           <div className={styles.card}>
-            <span className={styles.frameName}>
+            <span className={styles.cardName}>
+              <ClassIcon cls={game.c.cls} />
               {name} · Nv {game.c.level}
             </span>
             <div className={styles.bar}>
@@ -821,11 +903,11 @@ const GameView = ({
               />
             </div>
           </div>
+          <PartyFrames game={game} />
         </div>
 
         <div className={styles.hudRight}>
           <DpsMeter game={game} now={now} />
-          <PartyFrames game={game} />
         </div>
 
         {raid &&
@@ -1035,32 +1117,77 @@ const GameView = ({
         <ChatBox game={game} inputRef={chatRef} touch={touch} />
 
         {touch && <Joystick game={game} />}
+        {game.c.cls === 'damage' && (
+          <div className={styles.combo} aria-label={`Combo ${game.combo}`}>
+            <span>Combo</span>
+            {Array.from({ length: MAX_COMBO }, (_, i) => (
+              <i key={i} className={cx(i < game.combo && styles.comboOn)} />
+            ))}
+          </div>
+        )}
         <div className={styles.skills}>
           {SKILL_KEYS.map(([skill, key, keyName]) => {
             const left = Math.max(0, (game.cds[skill] ?? 0) - now);
             const label =
               skill === 'dodge' ? 'Unnvik' : SKILLS[game.c.cls][skill][0];
             const total =
-              skill === 'dodge'
-                ? DODGE_CD
-                : SKILLS[game.c.cls][skill][1] / (1 + haste(game.c) / 100);
+              skill === 'dodge' ? DODGE_CD : game.cooldown(skill, now);
             const frac = total > 0 ? Math.min(1, left / total) : 0;
+            const locked = skill === 'ult' && !game.ultUnlocked;
+            const starved =
+              skill === 'ult' &&
+              game.c.cls === 'damage' &&
+              game.combo < ULT_MIN_COMBO;
+            const chain =
+              skill === 'primary' &&
+              game.c.cls === 'damage' &&
+              now - game.chainAt < 2
+                ? game.chain
+                : 0;
             return (
-              <Tooltip key={skill} content={`${label} (${keyName})`}>
+              <Tooltip
+                key={skill}
+                content={
+                  locked
+                    ? `${label}: låses opp på nivå ${ULT_LEVEL}`
+                    : `${label} (${keyName})`
+                }
+              >
                 <Button
-                  className={styles.skill}
+                  className={cx(
+                    styles.skill,
+                    skill === 'ult' && styles.ult,
+                    skill === 'ult' &&
+                      !locked &&
+                      !starved &&
+                      left === 0 &&
+                      styles.ultReady,
+                    (locked || starved) && styles.skillDim,
+                  )}
                   style={{ color: CLASS_COLORS[game.c.cls] }}
                   aria-label={label}
-                  onPressStart={() => pressSkill(skill, true)}
-                  onPressEnd={() => pressSkill(skill, false)}
+                  onPressStart={() => !locked && pressSkill(skill, true)}
+                  onPressEnd={() => !locked && pressSkill(skill, false)}
                 >
-                  {skill === 'dodge' ? (
+                  {locked ? (
+                    <Lock />
+                  ) : skill === 'dodge' ? (
                     <Wind />
                   ) : (
                     SKILL_ICONS[game.c.cls][skill]
                   )}
                   {!touch && <kbd className={styles.key}>{key}</kbd>}
-                  {left > 0 && (
+                  {chain > 0 && (
+                    <span className={styles.chain}>
+                      {[1, 2, 3].map((n) => (
+                        <i
+                          key={n}
+                          className={cx(n <= chain && styles.chainOn)}
+                        />
+                      ))}
+                    </span>
+                  )}
+                  {left > 0 && !locked && (
                     <em
                       className={styles.cd}
                       style={{

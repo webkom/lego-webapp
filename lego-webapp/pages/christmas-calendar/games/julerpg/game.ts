@@ -28,6 +28,7 @@ import {
   MAX_LISTINGS,
   MECHA,
   MECHA_HAZARDS,
+  MAX_COMBO,
   MECHA_OBSTACLES,
   MOB_TYPES,
   OVERWORLD,
@@ -41,6 +42,9 @@ import {
   SPAWN,
   SPEED,
   TROLL,
+  ULT_HITS,
+  ULT_LEVEL,
+  ULT_MIN_COMBO,
   VILLAGERS,
   VINTERDRAGEN,
   applyUpgrade,
@@ -93,6 +97,17 @@ const PVP_GOLD_LOSS = 0.2;
 const HEAL_CRIT_MULT = 1.6;
 const DRAGON_LEASH = 190;
 const SOLO_BONUS = 1.25;
+const PARRY_WINDOW = 0.35;
+const DP_DURATION = 5;
+const DP_RADIUS = 300;
+const DP_REDUCTION = 0.6;
+const BLESS_DURATION = 10;
+const BLESS_RADIUS = 300;
+const BLESS_BONUS = 1.15;
+const BLESS_HASTE = 15;
+const THRALL_DURATION = 15;
+const THRALL_RADIUS = 250;
+const COMBO_DECAY_AFTER = 6;
 
 const inWild = (x: number, y: number) => !isTown(x, y);
 
@@ -121,12 +136,14 @@ export type PlayerView = {
   dead: boolean;
   dodge: boolean;
   block: boolean;
-  rage: boolean;
+  bless?: boolean;
+  dp?: boolean;
+  thrall?: { x: number; y: number } | null;
   gear: Record<Slot, Rarity | null>;
   weaponUpgrade?: number;
   shieldPower?: number;
   atk?: number;
-  sk?: SkillKey;
+  sk?: string;
 };
 
 export type Remote = PlayerView & {
@@ -322,6 +339,13 @@ export type Invite = { from: number; name: string; partyId: string };
 
 export const PARTY_SIZE = 20;
 
+export const partyGroups = <T>(members: T[]) =>
+  members.length > 6
+    ? Array.from({ length: Math.ceil(members.length / 5) }, (_, i) =>
+        members.slice(i * 5, i * 5 + 5),
+      )
+    : [members];
+
 export type ChatChannel = 'world' | 'party';
 export type ChatLine = { from: number; name: string; text: string };
 export type ChatMessage = {
@@ -464,14 +488,35 @@ export class Game {
   slowUntil = 0;
   slowFactor = 1;
   iframesUntil = 0;
-  rageUntil = 0;
+  blessUntil = 0;
+  dpUntil = 0;
+  parryUntil = 0;
+  combo = 0;
+  private comboAt = 0;
+  chain = 0;
+  chainAt = 0;
+  ultCast: {
+    at: number;
+    ang: number;
+    mult: number;
+    full: boolean;
+    hit: number;
+  } | null = null;
+  thrall: {
+    x: number;
+    y: number;
+    until: number;
+    nextHeal: number;
+    nextShot: number;
+    zone: string;
+  } | null = null;
   lastHurt = 0;
   private nextHazard = 0;
   private nextPoison = 0;
   private nextTerrainTick = 0;
   cds: Partial<Record<SkillKey, number>> = {};
   attacks = 0;
-  lastSkill: SkillKey = 'primary';
+  lastSkill: SkillKey | 'spin' = 'primary';
 
   move: Vec = { x: 0, y: 0 };
   aim: Vec = { x: SPAWN.x + 1, y: SPAWN.y };
@@ -1261,6 +1306,17 @@ export class Game {
       return;
     }
     switch (data.t) {
+      case 'bless':
+        if (
+          room === this.zone &&
+          Array.isArray(data.to) &&
+          data.to.includes(this.uid) &&
+          !this.dead
+        ) {
+          this.blessUntil = now + num(data.dur);
+          this.fx.push({ kind: 'bless', x: this.x, y: this.y, at: now, r: 40 });
+        }
+        break;
       case 'p': {
         const view = data.v as PlayerView;
         const existing = this.remotes.get(from);
@@ -1835,7 +1891,12 @@ export class Game {
       dead: this.dead,
       dodge: now < this.iframesUntil,
       block: this.block,
-      rage: now < this.rageUntil,
+      bless: now < this.blessUntil,
+      dp: now < this.dpUntil,
+      thrall: this.thrall && {
+        x: Math.round(this.thrall.x),
+        y: Math.round(this.thrall.y),
+      },
       gear: Object.fromEntries(
         Object.entries(this.c.equipment).map(([slot, item]) => [
           slot,
@@ -1896,6 +1957,17 @@ export class Game {
       this.fx.push({ kind: 'miss', x: this.x, y: this.y - 30, at: now });
       return;
     }
+    if (!unavoidable && now < this.parryUntil) {
+      this.parryUntil = 0;
+      this.iframesUntil = now + 0.3;
+      this.popup = { text: 'MOTANGREP!', kind: 'perfect', until: now + 1.3 };
+      this.ang = Math.atan2(sy - this.y, sx - this.x);
+      this.lastSkill = 'spin';
+      this.attacks += 1;
+      this.coneHit(this.ang, 110, Math.PI * 2, 2.5, now);
+      this.addCombo(3, now);
+      return;
+    }
     let taken = dmg;
     if (!ignoreMitigation) {
       let blocked = false;
@@ -1935,6 +2007,10 @@ export class Game {
         }
       }
       taken *= damageTaken(this.c, attackerLevel);
+      if (this.protectedByDp(now)) {
+        taken *= 1 - DP_REDUCTION;
+        this.fx.push({ kind: 'shielded', x: this.x, y: this.y - 46, at: now });
+      }
     }
     this.hp -= taken;
     this.lastHurt = now;
@@ -2091,7 +2167,7 @@ export class Game {
 
   private strikePlayer(target: Remote, mult: number, now: number) {
     let dmg = mult * attack(this.c) * rand(0.9, 1.1) * PVP_SCALE;
-    if (now < this.rageUntil) dmg *= 1.5;
+    if (now < this.blessUntil) dmg *= BLESS_BONUS;
     if (now < this.weakUntil) dmg *= 0.75;
     const back = isBackAttack(this.x, this.y, target.x, target.y, target.ang);
     const crit =
@@ -2107,7 +2183,7 @@ export class Game {
     this.relay.send(WORLD, { t: 'pvp', to: target.id, v: dmg });
   }
 
-  private strike(enemy: Enemy, mult: number, now: number) {
+  private strike(enemy: Enemy, mult: number, now: number, forceCrit = false) {
     if (
       enemy.dead ||
       (this.raid && enemy === this.raid.boss && this.raid.boss.invuln)
@@ -2115,10 +2191,11 @@ export class Game {
       return;
     let dmg = mult * attack(this.c) * rand(0.9, 1.1);
     if (!this.raid && this.c.cls !== 'damage') dmg *= SOLO_BONUS;
-    if (now < this.rageUntil) dmg *= 1.5;
+    if (now < this.blessUntil) dmg *= BLESS_BONUS;
     if (now < this.weakUntil) dmg *= 0.75;
     const back = isBackAttack(this.x, this.y, enemy.x, enemy.y, enemy.ang);
     const crit =
+      forceCrit ||
       Math.random() * 100 < critChance(this.c) + (back ? BACK_CRIT_CHANCE : 0);
     if (crit) dmg *= back ? BACK_CRIT_MULT : 1.6;
     if (
@@ -2374,8 +2451,28 @@ export class Game {
     this.save();
   }
 
+  cooldown(skill: Exclude<SkillKey, 'dodge'>, now: number) {
+    const bonus = now < this.blessUntil ? BLESS_HASTE : 0;
+    return SKILLS[this.c.cls][skill][1] / (1 + (haste(this.c) + bonus) / 100);
+  }
+
+  get ultUnlocked() {
+    return this.c.level >= ULT_LEVEL;
+  }
+
+  private addCombo(amount: number, now: number) {
+    if (this.c.cls !== 'damage' || amount <= 0) return;
+    this.combo = Math.min(MAX_COMBO, this.combo + amount);
+    this.comboAt = now;
+  }
+
   useSkill(skill: SkillKey, now: number) {
     if (this.dead || (this.raid && this.raid.state !== 'fight')) return;
+    if (skill === 'ult' && !this.ultUnlocked) return;
+    if (this.ultCast) {
+      if (skill !== 'dodge') return;
+      this.ultCast = null;
+    }
     if (skill === 'dodge') {
       if (!this.ready('dodge', now)) return;
       const moving = this.move.x || this.move.y;
@@ -2396,13 +2493,15 @@ export class Game {
         ? Math.atan2(this.move.y, this.move.x)
         : Math.atan2(this.aim.y - this.y, this.aim.x - this.x);
     this.ang = ang;
+    const previous = this.lastSkill;
+    this.lastSkill = skill;
     const used = this.cast(skill, ang, now);
-    if (used !== false) {
-      this.attacks += 1;
-      this.lastSkill = skill;
-      this.cds[skill] =
-        now + SKILLS[this.c.cls][skill][1] / (1 + haste(this.c) / 100);
+    if (used === false) {
+      this.lastSkill = previous;
+      return;
     }
+    this.attacks += 1;
+    this.cds[skill] = now + this.cooldown(skill, now);
   }
 
   private coneHit(
@@ -2411,22 +2510,29 @@ export class Game {
     arc: number,
     mult: number,
     now: number,
+    forceCrit = false,
+    smear = true,
   ) {
-    this.fx.push({
-      kind: 'swing',
-      x: this.x,
-      y: this.y,
-      at: now,
-      a: ang,
-      r: range,
-      arc,
-    });
-    this.enemies
-      .filter((e) => inCone(e.x, e.y, this.x, this.y, ang, range + 20, arc))
-      .forEach((e) => this.strike(e, mult, now));
-    this.pvpTargets
-      .filter((r) => inCone(r.x, r.y, this.x, this.y, ang, range + 20, arc))
-      .forEach((r) => this.strikePlayer(r, mult, now));
+    if (smear) {
+      this.fx.push({
+        kind: 'swing',
+        x: this.x,
+        y: this.y,
+        at: now,
+        a: ang,
+        r: range,
+        arc,
+      });
+    }
+    const enemies = this.enemies.filter((e) =>
+      inCone(e.x, e.y, this.x, this.y, ang, range + 20, arc),
+    );
+    enemies.forEach((e) => this.strike(e, mult, now, forceCrit));
+    const players = this.pvpTargets.filter((r) =>
+      inCone(r.x, r.y, this.x, this.y, ang, range + 20, arc),
+    );
+    players.forEach((r) => this.strikePlayer(r, mult, now));
+    return enemies.length + players.length;
   }
 
   private dashHit(
@@ -2438,21 +2544,24 @@ export class Game {
   ) {
     const ex = this.x + Math.cos(ang) * length;
     const ey = this.y + Math.sin(ang) * length;
-    this.enemies
-      .filter((e) => segmentDist(e.x, e.y, this.x, this.y, ex, ey) < 50)
-      .forEach((e) => {
-        this.strike(e, mult, now);
-        if (stun && e.kind !== 'boss') e.stunnedUntil = now + stun;
-      });
-    this.pvpTargets
-      .filter((r) => segmentDist(r.x, r.y, this.x, this.y, ex, ey) < 50)
-      .forEach((r) => this.strikePlayer(r, mult, now));
+    const enemies = this.enemies.filter(
+      (e) => segmentDist(e.x, e.y, this.x, this.y, ex, ey) < 50,
+    );
+    enemies.forEach((e) => {
+      this.strike(e, mult, now);
+      if (stun && e.kind !== 'boss') e.stunnedUntil = now + stun;
+    });
+    const players = this.pvpTargets.filter(
+      (r) => segmentDist(r.x, r.y, this.x, this.y, ex, ey) < 50,
+    );
+    players.forEach((r) => this.strikePlayer(r, mult, now));
     this.dash = {
       vx: (Math.cos(ang) * length) / 0.2,
       vy: (Math.sin(ang) * length) / 0.2,
       until: now + 0.2,
     };
     this.iframesUntil = Math.max(this.iframesUntil, now + 0.2);
+    return enemies.length + players.length;
   }
 
   private healAlly(id: number, amount: number, now: number) {
@@ -2492,18 +2601,46 @@ export class Game {
     const atk = attack(this.c);
     const key = `${this.c.cls}:${skill}`;
     switch (key) {
-      case 'damage:primary':
-        return this.coneHit(ang, 75, rad(100), 1.0, now);
-      case 'damage:secondary':
-        return this.coneHit(ang, 95, Math.PI * 2, 1.6, now);
-      case 'damage:q':
-        return this.dashHit(ang, 220, 1.5, now);
-      case 'damage:e':
-        this.rageUntil = now + 6;
-        this.fx.push({ kind: 'buff', x: this.x, y: this.y, at: now });
+      case 'damage:primary': {
+        this.chain = now - this.chainAt > 2 ? 1 : (this.chain % 3) + 1;
+        this.chainAt = now;
+        if (this.chain === 3) {
+          this.lastSkill = 'spin';
+          if (this.coneHit(ang, 95, Math.PI * 2, 1.6, now))
+            this.addCombo(1, now);
+        } else if (this.coneHit(ang, 75, rad(100), 1.0, now)) {
+          this.addCombo(1, now);
+        }
         return;
+      }
+      case 'damage:secondary':
+        this.parryUntil = now + PARRY_WINDOW;
+        this.dash = null;
+        this.fx.push({ kind: 'parry', x: this.x, y: this.y, at: now });
+        return;
+      case 'damage:q':
+        if (this.dashHit(ang, 220, 1.5, now)) this.addCombo(1, now);
+        return;
+      case 'damage:e':
+        return this.backstab(ang, now);
+      case 'damage:ult': {
+        if (this.combo < ULT_MIN_COMBO) {
+          this.say(`Sverdstorm trenger minst ${ULT_MIN_COMBO} combo.`, now);
+          return false;
+        }
+        this.ultCast = {
+          at: now,
+          ang,
+          mult: 0.5 + 0.25 * this.combo,
+          full: this.combo >= MAX_COMBO,
+          hit: 0,
+        };
+        this.combo = 0;
+        return;
+      }
       case 'tank:primary':
-        return this.coneHit(ang, 75, rad(120), 1.1, now);
+        this.coneHit(ang, 75, rad(120), 1.1, now);
+        return;
       case 'tank:secondary':
         return false;
       case 'tank:q':
@@ -2518,7 +2655,19 @@ export class Game {
           });
         return;
       case 'tank:e':
-        return this.dashHit(ang, 150, 1.8, now, 1.5);
+        this.dashHit(ang, 150, 1.8, now, 1.5);
+        return;
+      case 'tank:ult':
+        this.dpUntil = now + DP_DURATION;
+        this.fx.push({
+          kind: 'dp',
+          x: this.x,
+          y: this.y,
+          at: now,
+          r: DP_RADIUS,
+        });
+        this.say('Guddommelig vern! Gruppen rundt deg tar mindre skade.', now);
+        return;
       case 'healer:primary':
         this.proj.push({
           x: this.x,
@@ -2529,20 +2678,7 @@ export class Game {
           mult: 1.15,
         });
         return;
-      case 'healer:secondary': {
-        const reach = Math.min(
-          dist(this.aim.x, this.aim.y, this.x, this.y),
-          320,
-        );
-        const tx = this.x + Math.cos(ang) * reach;
-        const ty = this.y + Math.sin(ang) * reach;
-        this.fx.push({ kind: 'healzone', x: tx, y: ty, at: now, r: 75 });
-        this.raidPlayers
-          .filter((p) => !p.dead && dist(p.x, p.y, tx, ty) < 75)
-          .forEach((p) => this.healAlly(p.id, 3 * atk, now));
-        return;
-      }
-      case 'healer:q':
+      case 'healer:secondary':
         this.fx.push({
           kind: 'healzone',
           x: this.x,
@@ -2571,6 +2707,34 @@ export class Game {
           .filter((r) => dist(r.x, r.y, this.x, this.y) < 160)
           .forEach((r) => this.strikePlayer(r, 1.4, now));
         return;
+      case 'healer:q': {
+        const allies = this.raidPlayers
+          .filter(
+            (p) =>
+              !p.dead &&
+              p.id !== this.uid &&
+              dist(p.x, p.y, this.x, this.y) < BLESS_RADIUS &&
+              (this.raid !== null ||
+                this.party?.members.some((m) => m.id === p.id)),
+          )
+          .map((p) => p.id);
+        this.blessUntil = now + BLESS_DURATION;
+        if (allies.length) {
+          this.relay.send(this.zone, {
+            t: 'bless',
+            to: allies,
+            dur: BLESS_DURATION,
+          });
+        }
+        this.fx.push({
+          kind: 'bless',
+          x: this.x,
+          y: this.y,
+          at: now,
+          r: BLESS_RADIUS,
+        });
+        return;
+      }
       case 'healer:e': {
         const fallen = this.raidPlayers.find(
           (p) =>
@@ -2590,7 +2754,189 @@ export class Game {
         });
         return;
       }
+      case 'healer:ult': {
+        const reach = Math.min(
+          dist(this.aim.x, this.aim.y, this.x, this.y),
+          300,
+        );
+        this.thrall = {
+          x: this.x + Math.cos(ang) * reach,
+          y: this.y + Math.sin(ang) * reach,
+          until: now + THRALL_DURATION,
+          nextHeal: now + 0.3,
+          nextShot: now + 0.6,
+          zone: this.zone,
+        };
+        this.fx.push({
+          kind: 'blink',
+          x: this.thrall.x,
+          y: this.thrall.y,
+          at: now,
+          color: '#69f0ae',
+        });
+        return;
+      }
     }
+  }
+
+  private backstab(ang: number, now: number): false | void {
+    const near = (e: Enemy) => dist(e.x, e.y, this.x, this.y) < 300;
+    const byDistance = (a: Enemy, b: Enemy) =>
+      dist(a.x, a.y, this.x, this.y) - dist(b.x, b.y, this.x, this.y);
+    const target =
+      this.enemies
+        .filter(
+          (e) =>
+            near(e) && inCone(e.x, e.y, this.x, this.y, ang, 300, rad(140)),
+        )
+        .sort(byDistance)[0] ?? this.enemies.filter(near).sort(byDistance)[0];
+    if (!target) {
+      this.say('Ingen fiende i nærheten.', now);
+      return false;
+    }
+    const behind = {
+      x: target.x - Math.cos(target.ang) * 48,
+      y: target.y - Math.sin(target.ang) * 48,
+    };
+    this.fx.push({
+      kind: 'blink',
+      x: this.x,
+      y: this.y,
+      at: now,
+      color: '#c792ea',
+    });
+    if (this.raid) {
+      Object.assign(this, behind);
+      this.clampToArena(this);
+    } else if (this.canWalk(behind.x, behind.y)) {
+      Object.assign(this, behind);
+    }
+    this.dash = null;
+    this.ang = Math.atan2(target.y - this.y, target.x - this.x);
+    this.aim = { x: target.x, y: target.y };
+    this.iframesUntil = Math.max(this.iframesUntil, now + 0.25);
+    this.fx.push({
+      kind: 'blink',
+      x: this.x,
+      y: this.y,
+      at: now,
+      color: '#c792ea',
+    });
+    this.fx.push({
+      kind: 'swing',
+      x: this.x,
+      y: this.y,
+      at: now,
+      a: this.ang,
+      r: 70,
+      arc: rad(80),
+    });
+    this.strike(target, 2.2, now);
+    this.addCombo(2, now);
+  }
+
+  private stepUlt(now: number) {
+    const cast = this.ultCast;
+    if (!cast) return;
+    if (this.dead) {
+      this.ultCast = null;
+      return;
+    }
+    this.ang = cast.ang;
+    while (
+      cast.hit < ULT_HITS.length &&
+      now - cast.at >= ULT_HITS[cast.hit][0]
+    ) {
+      const last = cast.hit === ULT_HITS.length - 1;
+      this.coneHit(
+        cast.ang,
+        last ? 170 : 140,
+        rad(last ? 170 : 140),
+        cast.mult * ULT_HITS[cast.hit][1],
+        now,
+        cast.full,
+        false,
+      );
+      if (last) {
+        this.fx.push({
+          kind: 'ultslash',
+          x: this.x,
+          y: this.y,
+          at: now,
+          a: cast.ang,
+          r: 170,
+        });
+      }
+      cast.hit += 1;
+    }
+    if (cast.hit >= ULT_HITS.length) this.ultCast = null;
+  }
+
+  private stepThrall(now: number) {
+    const thrall = this.thrall;
+    if (!thrall) return;
+    if (now >= thrall.until || thrall.zone !== this.zone) {
+      this.thrall = null;
+      return;
+    }
+    const atk = attack(this.c);
+    if (now >= thrall.nextHeal) {
+      thrall.nextHeal = now + 1;
+      this.fx.push({
+        kind: 'healzone',
+        x: thrall.x,
+        y: thrall.y,
+        at: now,
+        r: 60,
+      });
+      this.raidPlayers
+        .filter(
+          (p) => !p.dead && dist(p.x, p.y, thrall.x, thrall.y) < THRALL_RADIUS,
+        )
+        .forEach((p) => this.healAlly(p.id, 0.8 * atk, now));
+    }
+    if (now >= thrall.nextShot) {
+      thrall.nextShot = now + 1.5;
+      const target = this.enemies
+        .filter((e) => dist(e.x, e.y, thrall.x, thrall.y) < 400)
+        .sort(
+          (a, b) =>
+            dist(a.x, a.y, thrall.x, thrall.y) -
+            dist(b.x, b.y, thrall.x, thrall.y),
+        )[0];
+      if (target) {
+        const a = Math.atan2(target.y - thrall.y, target.x - thrall.x);
+        this.proj.push({
+          x: thrall.x,
+          y: thrall.y,
+          vx: Math.cos(a) * 480,
+          vy: Math.sin(a) * 480,
+          until: now + 1,
+          mult: 0.6,
+        });
+      }
+    }
+  }
+
+  get groupIds() {
+    if (!this.party) return [this.uid];
+    const group = partyGroups(this.party.members).find((g) =>
+      g.some((m) => m.id === this.uid),
+    );
+    return (group ?? []).map((m) => m.id);
+  }
+
+  private protectedByDp(now: number) {
+    if (now < this.dpUntil) return true;
+    const group = this.groupIds;
+    return [...this.remotes.values()].some(
+      (r) =>
+        r.dp &&
+        group.includes(r.id) &&
+        !r.dead &&
+        r.zone === this.zone &&
+        dist(r.x, r.y, this.x, this.y) < DP_RADIUS,
+    );
   }
 
   // Simulation -----------------------------------------------------------------
@@ -2601,6 +2947,12 @@ export class Game {
       this.useSkill('primary', now);
     }
     this.stepSelf(dt, now);
+    this.stepUlt(now);
+    this.stepThrall(now);
+    if (this.combo > 0 && now - this.comboAt > COMBO_DECAY_AFTER) {
+      this.combo -= 1;
+      this.comboAt = now - COMBO_DECAY_AFTER + 1;
+    }
     if (!this.raid) {
       const region = this.region;
       if (region.id !== this.lastRegion) {
@@ -2662,7 +3014,10 @@ export class Game {
     }
     let vx: number;
     let vy: number;
-    if (this.dash && now < this.dash.until) {
+    if (now < this.parryUntil || this.ultCast) {
+      vx = 0;
+      vy = 0;
+    } else if (this.dash && now < this.dash.until) {
       vx = this.dash.vx;
       vy = this.dash.vy;
     } else {
@@ -4828,9 +5183,9 @@ export class Game {
   // Aim helpers for touch ------------------------------------------------------
 
   autoAim(skill: SkillKey) {
-    if (this.c.cls === 'healer' && skill === 'secondary') {
+    if (this.c.cls === 'healer' && skill === 'ult') {
       const hurt = this.raidPlayers
-        .filter((p) => !p.dead && dist(p.x, p.y, this.x, this.y) < 320)
+        .filter((p) => !p.dead && dist(p.x, p.y, this.x, this.y) < 300)
         .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
       if (hurt) this.aim = { x: hurt.x, y: hurt.y };
       return;
