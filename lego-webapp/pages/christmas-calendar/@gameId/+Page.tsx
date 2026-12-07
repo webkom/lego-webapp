@@ -2,6 +2,7 @@ import { HeroPage } from '@webkom/lego-bricks';
 import { ComponentType, useCallback, useRef } from 'react';
 import { useData } from 'vike-react/useData';
 import { usePageContext } from 'vike-react/usePageContext';
+import AbaRun from '~/pages/christmas-calendar/games/AbaRun/AbaRun';
 import AbakuaDoors from '~/pages/christmas-calendar/games/AbakuaDoors/AbakuaDoors';
 import AbakuaHappy from '~/pages/christmas-calendar/games/AbakuaHappy/AbakuaHappy';
 import Abaorbs from '~/pages/christmas-calendar/games/Abaorbs/Abaorbs';
@@ -30,6 +31,7 @@ const games: Record<string, ComponentType<GameProps>> = {
   '5': Timeline,
   '6': AbakuaDoors,
   '7': AbakuaHappy,
+  '8': AbaRun,
   '10': Bodegaen,
   '14': JuleRpg,
   '17': SnowballStand,
