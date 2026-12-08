@@ -20,7 +20,7 @@
 .wheel {
   position: relative;
   width: 100vw;
-  aspect-ratio: 1; 
+  aspect-ratio: 1;
   max-width: 40vh;
 }
 
@@ -44,7 +44,8 @@
   width: 80%;
   border-radius: 50%;
   /*   background-color: var(--lego-background-color);
- */  background-image: url("../../assets/webkom.webp");
+ */
+  background-image: url('../../assets/webkom.webp');
   background-position: center;
   background-size: 100%;
   position: absolute;
