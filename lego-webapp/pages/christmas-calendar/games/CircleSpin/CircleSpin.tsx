@@ -1,29 +1,26 @@
-import jsx from 'react';
 import { useEffect, useState, useRef } from 'react';
 import './CircleSpin.css';
-import { preview } from 'vite';
-import { set, transform } from 'lodash-es';
 
 type Props = {
   onComplete?: () => void;
 };
 
 const CircleSpin = ({ onComplete }: Props) => {
-  let [rotationSpeed, setRotationSpeed] = useState(150);
-  let [angle, setAngle] = useState(0);
+  const [rotationSpeed, setRotationSpeed] = useState(150);
+  const [angle, setAngle] = useState(0);
   let Timestamp = Date.now();
-  let [areaAPos, setAreaAPos] = useState(0);
-  let [areaBPos, setAreaBPos] = useState(180);
-  let [areaASize, setAreaASize] = useState(40);
-  let [areaBSize, setAreaBSize] = useState(40);
-  let [points, setPoints] = useState(0);
-  let [lives, setLives] = useState(3);
-  let TOTAL_DEG = 360;
-  let REQUIRED_POINTS = 17;
-  let LOSE_TEXT = 'Du fikk for få poeng :(';
-  let WIN_TEXT = 'Du klarte det! :)';
-  let [endText, setEndText] = useState('');
-  let [showEndText, setShowEndText] = useState({
+  const [areaAPos, setAreaAPos] = useState(0);
+  const [areaBPos, setAreaBPos] = useState(180);
+  const [areaASize, setAreaASize] = useState(40);
+  const [areaBSize, setAreaBSize] = useState(40);
+  const [points, setPoints] = useState(0);
+  const [lives, setLives] = useState(3);
+  const TOTAL_DEG = 360;
+  const REQUIRED_POINTS = 17;
+  const LOSE_TEXT = 'Du fikk for få poeng :(';
+  const WIN_TEXT = 'Du klarte det! :)';
+  const [endText, setEndText] = useState('');
+  const [showEndText, setShowEndText] = useState({
     visibility: 'hidden',
   } as React.CSSProperties);
   const onCompleteRef = useRef(onComplete);
@@ -33,7 +30,7 @@ const CircleSpin = ({ onComplete }: Props) => {
     let animationId: number;
 
     const DeltaTime = (prevTime) => {
-      let dt = Date.now() - prevTime;
+      const dt = Date.now() - prevTime;
       return dt;
     };
 
