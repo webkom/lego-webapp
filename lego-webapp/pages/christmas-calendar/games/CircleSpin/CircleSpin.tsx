@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from 'react';
-import '~/pages/christmas-calendar/games/CircleSpin/CircleSpin.css';
+import styles from './CircleSpin.module.css';
 
 type Props = {
   onComplete?: () => void;
@@ -112,41 +112,41 @@ const CircleSpin = ({ onComplete }: Props) => {
   };
 
   return (
-    <div className="frame">
-      <div className="pointer"></div>
-      <div className="wheel">
+    <div className={styles.frame}>
+      <div className={styles.pointer}></div>
+      <div className={styles.wheel}>
         <div
-          className="circle"
+          className={styles.circle}
           style={{
             transform: `rotate(${angle + areaAPos}deg)`,
             background: `conic-gradient(yellow 0deg, yellow ${areaASize}deg, transparent ${areaASize}deg, transparent 360deg)`,
           }}
         ></div>
         <div
-          className="circle"
+          className={styles.circle}
           style={{
             transform: `rotate(${angle + areaBPos}deg)`,
             background: `conic-gradient(yellow 0deg, yellow ${areaBSize}deg, transparent ${areaBSize}deg, transparent 360deg)`,
           }}
         ></div>
         <div
-          className="circle2"
+          className={styles.circle2}
           style={{ transform: `rotate(${-angle}deg)` }}
         ></div>
       </div>
-      <div className="stats">
+      <div className={styles.stats}>
         Poeng: {points}/{REQUIRED_POINTS}
       </div>
-      <div className="stats">Liv: {lives}</div>
-      <button className="button" onPointerDown={CheckHit}>
+      <div className={styles.stats}>Liv: {lives}</div>
+      <button className={styles.button} onPointerDown={CheckHit}>
         Trykk
       </button>
-      <div className="endscreen" style={showEndText}>
+      <div className={styles.endscreen} style={showEndText}>
         {endText}
         <br></br>Poeng: {points}/{REQUIRED_POINTS}
         <br></br>Trykk på knappen eller mellomrom for å prøve igjen
       </div>
-      <div className="infoMessage">
+      <div className={styles.infoMessage}>
         Fjern den gule snøen fra Webkom-logoen!<br></br>Bruk knappen eller
         mellomrom
       </div>
