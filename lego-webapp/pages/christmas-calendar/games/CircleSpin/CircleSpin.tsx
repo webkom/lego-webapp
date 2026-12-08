@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from 'react';
-import './CircleSpin.css';
+import '~/pages/christmas-calendar/games/CircleSpin/CircleSpin.css';
 
 type Props = {
   onComplete?: () => void;
