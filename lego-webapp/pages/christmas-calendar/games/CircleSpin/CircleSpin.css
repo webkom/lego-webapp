@@ -43,7 +43,10 @@
   aspect-ratio: 1;
   width: 80%;
   border-radius: 50%;
-  background-color: var(--lego-background-color);
+  /*   background-color: var(--lego-background-color);
+ */  background-image: url("../../assets/webkom.webp");
+  background-position: center;
+  background-size: 100%;
   position: absolute;
   inset: 0;
   margin: auto;
@@ -92,8 +95,8 @@
 .infoMessage {
   position: absolute;
   text-align: center;
-  width: 20%;
-  top: 0;
+  width: 30%;
+  bottom: 0;
   left: 0;
   padding: 2%;
   background-color: var(--lego-red-color);
