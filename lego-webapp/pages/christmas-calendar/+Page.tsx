@@ -1,13 +1,17 @@
+import { PageContainer } from '@webkom/lego-bricks';
+import { Helmet } from 'react-helmet-async';
+import { useData } from 'vike-react/useData';
+import CalendarDisplay from '~/pages/christmas-calendar/_components/CalendarDisplay';
+import type { Data } from './+data';
+
 const ChristmasCalendarOverview = () => {
-  const slots: number[] = Array.from({ length: 24 }, (_, i) => i + 1);
+  const { openDays } = useData<Data>();
+
   return (
-    <ul>
-      {slots.map((slot: number) => (
-        <li key={slot}>
-          <a href={`/christmas-calendar/${slot}`}>Luke {slot}</a>
-        </li>
-      ))}
-    </ul>
+    <PageContainer card={false}>
+      <Helmet title="Julekalender" />
+      <CalendarDisplay openDays={openDays} />
+    </PageContainer>
   );
 };
 

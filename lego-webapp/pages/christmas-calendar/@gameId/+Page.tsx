@@ -1,5 +1,6 @@
 import { HeroPage } from '@webkom/lego-bricks';
 import { ComponentType, useCallback, useRef } from 'react';
+import { useData } from 'vike-react/useData';
 import { usePageContext } from 'vike-react/usePageContext';
 import AbakuaHappy from '~/pages/christmas-calendar/games/AbakuaHappy';
 import Abaorbs from '~/pages/christmas-calendar/games/Abaorbs';
@@ -7,9 +8,22 @@ import IceTower from '~/pages/christmas-calendar/games/IceTower';
 import Inspera from '~/pages/christmas-calendar/games/Inspera';
 import SubwaySurfers from '~/pages/christmas-calendar/games/SubwaySurfers';
 import CircleSpin from '~/pages/christmas-calendar/games/CircleSpin/CircleSpin';
+import AbaRun from '~/pages/christmas-calendar/games/AbaRun/AbaRun';
+import AbakuaDoors from '~/pages/christmas-calendar/games/AbakuaDoors/AbakuaDoors';
+import AbakuaHappy from '~/pages/christmas-calendar/games/AbakuaHappy/AbakuaHappy';
+import Abaorbs from '~/pages/christmas-calendar/games/Abaorbs/Abaorbs';
+import Bodegaen from '~/pages/christmas-calendar/games/Bodegaen/Bodegaen';
+import IceTower from '~/pages/christmas-calendar/games/IceTower/IceTower';
+import Inspera from '~/pages/christmas-calendar/games/Inspera/Inspera';
+import SnowballStand from '~/pages/christmas-calendar/games/SnowballStand/SnowballStand';
+import SubwaySurfers from '~/pages/christmas-calendar/games/SubwaySurfers/SubwaySurfers';
+import Timeline from '~/pages/christmas-calendar/games/Timeline/Timeline';
+import JuleRpg from '~/pages/christmas-calendar/games/julerpg/JuleRpg';
 import { updateChristmasSlots } from '~/redux/actions/UserActions';
 import { useAppDispatch } from '~/redux/hooks';
 import { useCurrentUser } from '~/redux/slices/auth';
+import { useFeatureFlag } from '~/utils/useFeatureFlag';
+import type { Data } from './+data';
 
 type GameProps = {
   onComplete: () => void;
@@ -20,14 +34,22 @@ const games: Record<string, ComponentType<GameProps>> = {
   '2': SubwaySurfers,
   '3': IceTower,
   '4': Abaorbs,
+  '5': Timeline,
+  '6': AbakuaDoors,
   '7': AbakuaHappy,
+  '8': AbaRun,
   '9': CircleSpin,
+  '10': Bodegaen,
+  '14': JuleRpg,
+  '17': SnowballStand,
 };
 
 const GameDisplay = () => {
   const { gameId } = usePageContext().routeParams;
   const slot = Number(gameId);
   const Game = games[gameId];
+  const { isOpen } = useData<Data>();
+  const override = useFeatureFlag('webkom-calendar-override');
 
   const dispatch = useAppDispatch();
   const currentUser = useCurrentUser();
@@ -56,7 +78,23 @@ const GameDisplay = () => {
       title={`Luke ${gameId}`}
       back={{ href: '/', label: 'Tilbake til forsiden' }}
     >
-      <Game onComplete={completeSlot} />
+      <HeroPage.Section>
+        {!isOpen && !override ? (
+          <p>Denne luken åpner {slot}. desember.</p>
+        ) : !Game ? (
+          <p>Det er ikke noe spill i denne luken ennå.</p>
+        ) : (
+          <>
+            {!isOpen && (
+              <p>
+                Forhåndsvisning med webkom-calendar-override. Luken er ikke
+                åpnet ennå, så fullføring lagres ikke.
+              </p>
+            )}
+            <Game onComplete={isOpen ? completeSlot : () => {}} />
+          </>
+        )}
+      </HeroPage.Section>
     </HeroPage>
   );
 };
