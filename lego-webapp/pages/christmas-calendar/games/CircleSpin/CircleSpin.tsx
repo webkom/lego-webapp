@@ -144,7 +144,7 @@ const CircleSpin = ({ onComplete }: Props) => {
       <div className={styles.endscreen} style={showEndText}>
         {endText}
         <br></br>Poeng: {points}/{REQUIRED_POINTS}
-        <br></br>Trykk på knappen eller mellomrom for å prøve igjen
+        <br></br>Trykk på knappen eller mellomrom for å prøve igjen!
       </div>
       <div className={styles.infoMessage}>
         Fjern den gule snøen fra Webkom-logoen!<br></br>Bruk knappen eller
