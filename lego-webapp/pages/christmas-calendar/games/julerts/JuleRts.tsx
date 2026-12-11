@@ -48,8 +48,26 @@ const Singleplayer = ({ onWin, onBack }: ModeProps) => {
 };
 
 const Luke = ({ onWin, onBack }: ModeProps) => {
-  const [match] = useState(playLuke);
-  return <GameView match={match} onWin={onWin} onExit={onBack} />;
+  const [leader, setLeader] = useState<LeaderId>('rikke');
+  const [match, setMatch] = useState<Match | null>(null);
+
+  if (match) {
+    return (
+      <GameView match={match} onWin={onWin} onExit={() => setMatch(null)} />
+    );
+  }
+  return (
+    <div className={styles.menu}>
+      <h2>Dagens luke</h2>
+      <LeaderPicker leader={leader} onPick={setLeader} isSimple />
+      <ButtonGroup>
+        <Button dark onPress={() => setMatch(playLuke(leader))}>
+          Start
+        </Button>
+        <Button onPress={onBack}>Tilbake</Button>
+      </ButtonGroup>
+    </div>
+  );
 };
 
 type Props = {

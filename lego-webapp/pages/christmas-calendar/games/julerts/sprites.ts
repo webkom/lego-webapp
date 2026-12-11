@@ -357,8 +357,8 @@ const GRADE_PALETTES: Palette[] = [
   { A: '#f2c94c', q: '#e3b437', H: '#fff0b3', b: '#f3d377', B: '#a8741a' },
 ];
 
-const createSprites = (id: LeaderId) => {
-  const { color, soldiers, special } = LEADERS[id];
+const createSprites = (id: LeaderId, color = LEADERS[id].color) => {
+  const { soldiers, special } = LEADERS[id];
   const kinds: Kind[] = ['elf', ...soldiers, 'base', ...BUILDINGS, special];
   return GRADE_PALETTES.map((grade) => {
     const palette = { ...PALETTE, ...abakuPalette(color), A: color, ...grade };
@@ -374,6 +374,17 @@ export const SPRITES: Record<LeaderId, Record<Kind, Sprite>[]> = {
   sondre: createSprites('sondre'),
   vilde: createSprites('vilde'),
   bjorn: createSprites('bjorn'),
+};
+
+const recolored = new Map<string, Record<Kind, Sprite>[]>();
+
+/** A side's sprites, in its color, indexed by grade and kind */
+export const getSprites = (leader: LeaderId, color: string) => {
+  if (color === LEADERS[leader].color) return SPRITES[leader];
+  const key = leader + color;
+  const sprites = recolored.get(key) ?? createSprites(leader, color);
+  recolored.set(key, sprites);
+  return sprites;
 };
 
 /** Shown on every soldier: a sword, a lightning bolt and a target */

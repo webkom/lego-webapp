@@ -1,24 +1,26 @@
 import { around, pick } from '../engine/math';
 import { EASY, updateWithBot } from './bot';
 import { addEntity, canPlace, newGame, perform, spawn } from './game';
-import { LEADER_IDS } from './leaders';
+import { LEADERS, LEADER_IDS } from './leaders';
 import type { BuildingKind, Side } from './data';
 import type { Action, Game } from './game';
 import type { LeaderId } from './leaders';
 
 /** A game as seen by one player, no matter where it is running */
 export type Match = {
-  mode: 'luke' | 'bot' | 'host' | 'guest';
+  mode: 'luke' | 'bot' | 'online';
   game: Game;
   side: Side;
   act: (action: Action) => void;
   /** Runs every frame */
   update: (dt: number) => void;
+  /** Milliseconds to another player and back, when playing online */
+  ping?: () => number | null;
 };
 
 export const playAgainstBot = (leader: LeaderId): Match => {
-  const others = LEADER_IDS.filter((id) => id !== leader);
-  const game = newGame([leader, pick(others)]);
+  // Any leader, also the same one as the player
+  const game = newGame([leader, pick(LEADER_IDS)]);
   return {
     mode: 'bot',
     game,
@@ -31,8 +33,8 @@ export const playAgainstBot = (leader: LeaderId): Match => {
 const READY_BUILDINGS: BuildingKind[] = ['barracks', 'house', 'house'];
 
 /** A short and easy game without gold, and with everything already built */
-export const playLuke = (): Match => {
-  const game = newGame(['rikke', 'vilde']);
+export const playLuke = (leader: LeaderId): Match => {
+  const game = newGame([leader, pick(LEADER_IDS)]);
   game.nodes = game.nodes.filter((node) => node.resource === 'wood');
   for (const base of game.entities.filter((e) => e.kind === 'base')) {
     for (const kind of READY_BUILDINGS) {
@@ -42,8 +44,10 @@ export const playLuke = (): Match => {
       if (spot) addEntity(game, base.side, kind, spot);
     }
   }
+  // Their first soldier costs only wood, which is all there is here
+  const [soldier] = LEADERS[leader].soldiers;
   const [base] = game.entities;
-  for (let i = 0; i < 3; i++) spawn(game, 'robot', base);
+  for (let i = 0; i < 3; i++) spawn(game, soldier, base);
 
   return {
     mode: 'luke',

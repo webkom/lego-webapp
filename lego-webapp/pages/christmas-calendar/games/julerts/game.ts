@@ -15,7 +15,7 @@ import type { Ice, ResourceNode } from './map';
 import type { Vec } from '../engine/math';
 
 export const STORM_START = 480;
-const GIFT_GOLD = 50;
+export const GIFT_GOLD = 50;
 
 const STORM_DAMAGE = 25;
 const MAX_QUEUE = 8;
@@ -68,6 +68,8 @@ type Training = { kind: UnitKind; progress: number };
 
 export type SideState = Cost & {
   leader: LeaderId;
+  /** Usually the leader's color, but two sides with the same leader differ */
+  color: string;
   queue: Training[];
   /** The path taken through the skill tree, as the choice made at each step */
   skills: number[];
@@ -77,6 +79,25 @@ export type SideState = Cost & {
 
 export type Shot = { from: Vec; to: Vec; age: number; heals: boolean };
 
+export type Gift = Vec & { id: number };
+
+/**
+ * For games against other players, where each player only runs their own side.
+ * What happens to the others is told to them instead
+ */
+export type Peer = {
+  side: Side;
+  /** Damage to an entity on another side, which its owner takes */
+  hurt: (target: Entity, damage: number, slows: boolean) => void;
+  /** Wood or gold taken from a tree or mine */
+  take: (node: ResourceNode, amount: number) => void;
+  /** Only one player drops the gifts, so everyone gets the same */
+  dropsGifts: boolean;
+  drop: (gift: Gift) => void;
+  /** Returns whether an own unit got the gift, or has to wait to hear */
+  claim: (gift: Gift) => boolean;
+};
+
 /** Only plain data, so it can be sent to another player */
 export type Game = {
   time: number;
@@ -84,7 +105,7 @@ export type Game = {
   entities: Entity[];
   nodes: ResourceNode[];
   ice: Ice[];
-  gifts: Vec[];
+  gifts: Gift[];
   sides: SideState[];
   shots: Shot[];
   botWave: number;
@@ -193,8 +214,17 @@ export const spawn = (game: Game, kind: UnitKind, from: Entity) => {
   }
 };
 
-const createSide = (leader: LeaderId): SideState => ({
+/** The leader's own color, or another one if a side already has it */
+export const pickColors = (leaders: LeaderId[]) =>
+  leaders.reduce<string[]>((colors, leader) => {
+    const options = [LEADERS[leader], ...Object.values(LEADERS)];
+    const { color } = options.find((o) => !colors.includes(o.color))!;
+    return [...colors, color];
+  }, []);
+
+const createSide = (leader: LeaderId, color: string): SideState => ({
   leader,
+  color,
   wood: 120,
   gold: 0,
   queue: [],
@@ -211,7 +241,9 @@ export const newGame = (leaders: LeaderId[]): Game => {
     nodes,
     ice,
     gifts: [],
-    sides: leaders.map(createSide),
+    sides: leaders.map((leader, i) =>
+      createSide(leader, pickColors(leaders)[i]),
+    ),
     shots: [],
     botWave: 4,
     winner: null,
@@ -413,7 +445,14 @@ export const perform = (game: Game, side: Side, action: Action) => {
 };
 
 /** Returns true once the entity is within the given distance */
-const moveTo = (game: Game, e: Entity, to: Vec, within: number, dt: number) => {
+const moveTo = (
+  game: Game,
+  e: Entity,
+  to: Vec,
+  within: number,
+  dt: number,
+  peer?: Peer,
+) => {
   const d = distance(e, to);
   if (d <= within + 0.5) return true;
   const speed =
@@ -433,12 +472,18 @@ const moveTo = (game: Game, e: Entity, to: Vec, within: number, dt: number) => {
       !STATS[e.kind].flies &&
       distance(next, other) < Math.min(WALL_REACH, distance(e, other)),
   );
-  if (wall) strike(game, e, wall);
+  if (wall) strike(game, e, wall, peer);
   else Object.assign(e, next);
   return false;
 };
 
-const gather = (game: Game, elf: Entity, nodeId: number, dt: number) => {
+const gather = (
+  game: Game,
+  elf: Entity,
+  nodeId: number,
+  dt: number,
+  peer?: Peer,
+) => {
   // Undefined once the node is empty
   const node = find(game.nodes, nodeId);
   if (node && elf.cargo !== node.resource) {
@@ -447,7 +492,7 @@ const gather = (game: Game, elf: Entity, nodeId: number, dt: number) => {
   }
   const missing = CARRY * bonus(game, elf.side, 'carry') - elf.load;
   if (node && missing > 0.01) {
-    if (!moveTo(game, elf, node, 20, dt)) return;
+    if (!moveTo(game, elf, node, 20, dt, peer)) return;
     const speed =
       (CARRY / GATHER_SECONDS) *
       bonus(game, elf.side, 'gather') *
@@ -456,6 +501,7 @@ const gather = (game: Game, elf: Entity, nodeId: number, dt: number) => {
     const amount = Math.min(speed, missing, node.amount);
     elf.load += amount;
     node.amount -= amount;
+    peer?.take(node, amount);
     return;
   }
   const dropoff = nearest(
@@ -468,14 +514,20 @@ const gather = (game: Game, elf: Entity, nodeId: number, dt: number) => {
   if (!dropoff) return;
   if (elf.load > 0) {
     const { radius } = STATS[dropoff.kind];
-    if (!moveTo(game, elf, dropoff, radius, dt)) return;
+    if (!moveTo(game, elf, dropoff, radius, dt, peer)) return;
     game.sides[elf.side][elf.cargo] += Math.round(elf.load);
     elf.load = 0;
   }
   if (!node) work(game, elf, elf.cargo);
 };
 
-const construct = (game: Game, elf: Entity, targetId: number, dt: number) => {
+const construct = (
+  game: Game,
+  elf: Entity,
+  targetId: number,
+  dt: number,
+  peer?: Peer,
+) => {
   const target = find(game.entities, targetId);
   if (!target || target.hp <= 0 || target.hp >= STATS[target.kind].hp) {
     const next = nearest(
@@ -490,7 +542,7 @@ const construct = (game: Game, elf: Entity, targetId: number, dt: number) => {
     return;
   }
   const { hp, radius, seconds } = STATS[target.kind];
-  if (!moveTo(game, elf, target, radius + 8, dt)) return;
+  if (!moveTo(game, elf, target, radius + 8, dt, peer)) return;
   target.hp = Math.min(hp, target.hp + (hp / seconds) * dt);
   if (target.hp === hp && !target.complete) {
     target.complete = true;
@@ -568,18 +620,29 @@ const shoot = (game: Game, e: Entity, target: Entity, heals = false) => {
   game.shots.push({ from, to, age: 0, heals });
 };
 
-const strike = (game: Game, e: Entity, target: Entity) => {
+export const hurt = (game: Game, e: Entity, damage: number, slows: boolean) => {
+  e.hp -= damage;
+  if (slows) e.slowedUntil = game.time + SLOW_SECONDS;
+};
+
+const strike = (game: Game, e: Entity, target: Entity, peer?: Peer) => {
   if (e.cooldown > 0) return;
   e.cooldown = 1;
-  const { range, slows, splash = 0 } = STATS[e.kind];
+  const { range, slows = false, splash = 0 } = STATS[e.kind];
   const hits = game.entities.filter(
     (other) =>
       other === target ||
       (other.side !== e.side && distance(other, target) < splash),
   );
   for (const hit of hits) {
-    hit.hp -= getDamage(game, e, hit);
-    if (slows) hit.slowedUntil = game.time + SLOW_SECONDS;
+    const damage = getDamage(game, e, hit);
+    if (peer && hit.side !== peer.side) {
+      peer.hurt(hit, damage, slows);
+      // Only the owner decides when something dies
+      hurt(game, hit, Math.max(0, Math.min(damage, hit.hp - 1)), slows);
+    } else {
+      hurt(game, hit, damage, slows);
+    }
   }
   if (range > MELEE_RANGE) shoot(game, e, target);
 };
@@ -608,18 +671,18 @@ const heal = (game: Game, e: Entity) => {
   shoot(game, e, friend, true);
 };
 
-const act = (game: Game, e: Entity, dt: number) => {
+const act = (game: Game, e: Entity, dt: number, peer?: Peer) => {
   e.cooldown -= dt;
   if (e.order?.type === 'gather') {
-    gather(game, e, e.order.node, dt);
+    gather(game, e, e.order.node, dt, peer);
     return;
   }
   if (e.order?.type === 'build') {
-    construct(game, e, e.order.target, dt);
+    construct(game, e, e.order.target, dt, peer);
     return;
   }
   if (e.order?.type === 'move') {
-    if (moveTo(game, e, e.order.to, 6, dt)) e.order = null;
+    if (moveTo(game, e, e.order.to, 6, dt, peer)) e.order = null;
     return;
   }
   if (!e.complete) return;
@@ -632,10 +695,12 @@ const act = (game: Game, e: Entity, dt: number) => {
     return;
   }
   const reach = getRange(game, e) + STATS[target.kind].radius;
-  if (moveTo(game, e, target, reach, dt)) strike(game, e, target);
+  if (moveTo(game, e, target, reach, dt, peer)) strike(game, e, target, peer);
 };
 
-const separate = (entities: Entity[]) => {
+/** Only moves the own units, if there is a side that is not run here */
+const separate = (entities: Entity[], own?: Side) => {
+  const isMine = (e: Entity) => own === undefined || e.side === own;
   // Elves at work may overlap, so they never block each other
   const units = entities.filter(
     (e) =>
@@ -649,10 +714,14 @@ const separate = (entities: Entity[]) => {
       const push = (UNIT_SPACING - d) / d / 4;
       const dx = (b.x - a.x) * push;
       const dy = (b.y - a.y) * push;
-      a.x = keepInside(a.x - dx, WIDTH);
-      a.y = keepInside(a.y - dy, HEIGHT);
-      b.x = keepInside(b.x + dx, WIDTH);
-      b.y = keepInside(b.y + dy, HEIGHT);
+      if (isMine(a)) {
+        a.x = keepInside(a.x - dx, WIDTH);
+        a.y = keepInside(a.y - dy, HEIGHT);
+      }
+      if (isMine(b)) {
+        b.x = keepInside(b.x + dx, WIDTH);
+        b.y = keepInside(b.y + dy, HEIGHT);
+      }
     }
   });
 
@@ -660,7 +729,7 @@ const separate = (entities: Entity[]) => {
   for (const wall of entities.filter((e) => e.kind === 'wall')) {
     for (const unit of units) {
       const d = distance(unit, wall) || 1;
-      if (unit.side === wall.side || d >= WALL_REACH) continue;
+      if (unit.side === wall.side || d >= WALL_REACH || !isMine(unit)) continue;
       if (STATS[unit.kind].flies) continue;
       unit.x = wall.x + ((unit.x - wall.x) / d) * WALL_REACH;
       unit.y = wall.y + ((unit.y - wall.y) / d) * WALL_REACH;
@@ -688,22 +757,29 @@ const trainUnits = (game: Game, side: Side, dt: number) => {
   state.queue = state.queue.filter((item) => item.progress < 1);
 };
 
-const dropAndCollectGifts = (game: Game, dt: number) => {
+const dropAndCollectGifts = (game: Game, dt: number, peer?: Peer) => {
   const isTime =
     Math.floor(game.time / GIFT_SECONDS) >
     Math.floor((game.time - dt) / GIFT_SECONDS);
-  if (isTime && game.gifts.length < MAX_GIFTS) {
-    game.gifts.push({
+  if (isTime && game.gifts.length < MAX_GIFTS && (peer?.dropsGifts ?? true)) {
+    const gift = {
+      id: game.nextId++,
       x: WIDTH / 2 + rand(-80, 80),
       y: rand(60, HEIGHT - 60),
-    });
+    };
+    game.gifts.push(gift);
+    peer?.drop(gift);
   }
   game.gifts = game.gifts.filter((gift) => {
     const finder = game.entities.find(
-      (e) => !isBuilding(e) && distance(e, gift) < 24,
+      (e) =>
+        !isBuilding(e) &&
+        distance(e, gift) < 24 &&
+        (!peer || e.side === peer.side),
     );
-    if (finder) game.sides[finder.side].gold += GIFT_GOLD;
-    return !finder;
+    if (!finder || (peer && !peer.claim(gift))) return true;
+    game.sides[finder.side].gold += GIFT_GOLD;
+    return false;
   });
 };
 
@@ -712,22 +788,24 @@ export const ageShots = (game: Game, dt: number) => {
   game.shots = game.shots.filter((shot) => shot.age < 1);
 };
 
-export const update = (game: Game, dt: number) => {
+/** Runs every side, or only the own side when playing against others */
+export const update = (game: Game, dt: number, peer?: Peer) => {
   if (game.winner !== null) return;
   game.time += dt;
+  const isMine = (side: Side) => !peer || side === peer.side;
 
   game.sides.forEach((state, side) => {
     // Sides without a workshop are out of the game
-    if (!getBase(game, side)) return;
+    if (!isMine(side) || !getBase(game, side)) return;
     trainUnits(game, side, dt);
     state.gold += (bonus(game, side, 'income') - 1) * dt;
   });
-  for (const e of game.entities) act(game, e, dt);
-  separate(game.entities);
-  dropAndCollectGifts(game, dt);
+  for (const e of game.entities) if (isMine(e.side)) act(game, e, dt, peer);
+  separate(game.entities, peer?.side);
+  dropAndCollectGifts(game, dt, peer);
 
   for (const e of game.entities) {
-    if (!isBuilding(e) || e.hp <= 0) continue;
+    if (!isMine(e.side) || !isBuilding(e) || e.hp <= 0) continue;
     if (e.complete) {
       const repaired = (bonus(game, e.side, 'repair') - 1) * dt;
       e.hp = Math.min(STATS[e.kind].hp, e.hp + repaired);
@@ -745,7 +823,7 @@ export const update = (game: Game, dt: number) => {
   // storm is not enough
   const bases = game.entities.filter((e) => e.kind === 'base');
   const standing = bases.filter((e) => e.hp > 0).map((e) => e.side);
-  if (standing.length <= 1) {
+  if (standing.length <= 1 && bases.length > 0) {
     game.winner = bases.reduce((a, b) => (b.hp >= a.hp ? b : a)).side;
   }
   game.entities = game.entities.filter(

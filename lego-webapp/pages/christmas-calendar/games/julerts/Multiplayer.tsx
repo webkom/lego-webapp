@@ -4,10 +4,10 @@ import GameView from './GameView';
 import styles from './JuleRts.module.css';
 import KindIcon from './KindIcon';
 import LeaderPicker from './LeaderPicker';
-import { find } from './game';
+import { find, pickColors } from './game';
 import { LEADERS } from './leaders';
 import { MAX_PLAYERS, Session } from './session';
-import { SPRITES } from './sprites';
+import { getSprites } from './sprites';
 
 const REFRESH_MS = 250;
 
@@ -47,16 +47,19 @@ const Multiplayer = ({ uid, name, token, onWin, onBack }: Props) => {
 
   if (session.room) {
     const me = find(players, uid);
-    const others = players.filter((player) => player.id !== uid);
+    const colors = pickColors(players.map((player) => player.leader));
     return (
       <div className={styles.menu}>
         <h2>
           Lobby ({players.length}/{MAX_PLAYERS})
         </h2>
         <ul className={styles.list}>
-          {players.map((player) => (
+          {players.map((player, i) => (
             <li key={player.id}>
-              <KindIcon kind="elf" icons={SPRITES[player.leader][0]} />
+              <KindIcon
+                kind="elf"
+                icons={getSprites(player.leader, colors[i])[0]}
+              />
               <strong>{player.name}</strong>
               <span>{LEADERS[player.leader].name}</span>
             </li>
@@ -65,7 +68,6 @@ const Multiplayer = ({ uid, name, token, onWin, onBack }: Props) => {
         {me ? (
           <LeaderPicker
             leader={me.leader}
-            taken={others.map((player) => player.leader)}
             onPick={(leader) => {
               session.pickLeader(leader);
               refresh();

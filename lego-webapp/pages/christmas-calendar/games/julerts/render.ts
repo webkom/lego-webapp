@@ -6,7 +6,7 @@ import { GRADES, STATS } from './data';
 import { STORM_START, find, getSpots, isBuilding } from './game';
 import { LEADERS } from './leaders';
 import { HEIGHT, WIDTH } from './map';
-import { GIFT, GOLD, LOGS, SPRITES, TYPE_SPRITES } from './sprites';
+import { GIFT, GOLD, LOGS, TYPE_SPRITES, getSprites } from './sprites';
 import { FOG_COLUMNS, FOG_ROWS, isFree, isKnown } from './vision';
 import type { BuildingKind } from './data';
 import type { Entity, Game, SideState } from './game';
@@ -97,7 +97,7 @@ const drawEntity = (
     ctx.lineWidth = 2.5;
     ctx.stroke();
   }
-  const art = SPRITES[owner.leader][owner.grade][e.kind];
+  const art = getSprites(owner.leader, owner.color)[owner.grade][e.kind];
   if (e.complete) {
     sprite(ctx, art, e, size);
   } else {
@@ -126,7 +126,7 @@ const drawEntity = (
     sprite(ctx, cargo, { x: e.x, y: e.y + 7 }, 8 + Math.min(e.load, 14));
   }
   if ((e.complete && e.hp < hp) || e.kind === 'base') {
-    const { color } = LEADERS[owner.leader];
+    const { color } = owner;
     drawBar(ctx, e.x, e.y - size / 2 - 5, radius * 2, e.hp / hp, color);
   }
 };
@@ -200,12 +200,13 @@ const drawGrades = (
   ctx.font = 'bold 16px sans-serif';
   ctx.textAlign = 'left';
   const player = game.sides[vision.side];
-  write(GRADES[player.grade].name, 12, 26, LEADERS[player.leader].color);
+  write(GRADES[player.grade].name, 12, 26, player.color);
 
   ctx.font = 'bold 18px sans-serif';
   ctx.textAlign = 'center';
   for (const state of game.sides) {
-    const { name, color } = LEADERS[state.leader];
+    const { name } = LEADERS[state.leader];
+    const { color } = state;
     const { grade, advancedAt = -Infinity } = state;
     if (game.time - advancedAt > NEWS_SECONDS) continue;
     const { name: year, news = `har begynt i ${year}` } = GRADES[grade];
@@ -255,7 +256,7 @@ const drawMinimap = (view: View, game: Game, vision: Vision) => {
   }
   for (const e of game.entities) {
     if (!isKnown(vision, e)) continue;
-    const { color } = LEADERS[game.sides[e.side].leader];
+    const { color } = game.sides[e.side];
     dot(e, isBuilding(e) ? STATS[e.kind].radius * 3 : 35, color);
   }
   drawFog(ctx, vision.fog);
@@ -339,7 +340,7 @@ export const draw = (
 
   if (placing && pointer) {
     const { radius } = STATS[placing];
-    const { leader, grade } = game.sides[vision.side];
+    const { leader, grade, color } = game.sides[vision.side];
     for (const spot of getSpots(placing, drag?.from ?? pointer, pointer)) {
       circle(ctx, spot, radius + 8);
       ctx.fillStyle = isFree(game, vision, placing, spot)
@@ -347,7 +348,8 @@ export const draw = (
         : '#c0392b66';
       ctx.fill();
       ctx.globalAlpha = 0.7;
-      sprite(ctx, SPRITES[leader][grade][placing], spot, radius * 2.6);
+      const art = getSprites(leader, color)[grade][placing];
+      sprite(ctx, art, spot, radius * 2.6);
       ctx.globalAlpha = 1;
     }
   } else if (drag && isDrag(drag)) {

@@ -3,7 +3,7 @@ import KindIcon, { TypeIcon } from './KindIcon';
 import { GRADES, STATS, TYPES } from './data';
 import { GRADE_POWER, bonus, getStats, isUnlocked } from './game';
 import { LEADERS } from './leaders';
-import { SPRITES } from './sprites';
+import { getSprites } from './sprites';
 import type { Kind, Side, UnitType } from './data';
 import type { Entity, Game } from './game';
 import type { ReactNode } from 'react';
@@ -69,7 +69,7 @@ export const KindInfo = ({ game, side, kind, entity }: KindInfoProps) => {
 };
 
 export const GradeInfo = ({ game, side }: { game: Game; side: Side }) => {
-  const { leader, grade } = game.sides[side];
+  const { leader, grade, color } = game.sides[side];
   const next = grade + 1;
   if (!GRADES[next]) return <span>Du går siste året.</span>;
 
@@ -88,7 +88,7 @@ export const GradeInfo = ({ game, side }: { game: Game; side: Side }) => {
       </span>
       {unlocked.map((kind) => (
         <span key={kind} className={styles.beats}>
-          <KindIcon kind={kind} icons={SPRITES[leader][next]} />
+          <KindIcon kind={kind} icons={getSprites(leader, color)[next]} />
           Låser opp {STATS[kind].name}
         </span>
       ))}

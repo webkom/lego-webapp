@@ -27,7 +27,7 @@ import {
 import { LEADERS, SKILL_GOLD } from './leaders';
 import { HEIGHT, WIDTH } from './map';
 import { draw, getMinimap, getZoom, isDrag } from './render';
-import { GOLD, LOGS, SPRITES } from './sprites';
+import { GOLD, LOGS, getSprites } from './sprites';
 import {
   createVision,
   entityAt,
@@ -76,7 +76,7 @@ const getHint = (game: Game, side: Side, placing: BuildingKind | null) => {
 /** Guides the player through the easy game, one step at a time */
 const getGoal = (game: Game, side: Side) =>
   getUnits(game, side).filter(isSoldier).length < LUKE_ARMY
-    ? `Tren julerobotter til du har ${LUKE_ARMY}`
+    ? `Tren soldater til du har ${LUKE_ARMY}`
     : 'Hæren er klar. Trykk på Angrip!';
 
 const Price = ({ wood, gold }: Cost) => (
@@ -205,6 +205,7 @@ const GameView = ({ match, onWin, onExit }: Props) => {
   onWinRef.current = onWin;
 
   const isLuke = match.mode === 'luke';
+  const ping = match.ping?.();
   const isOut = !getBase(game, me);
   const playing = game.winner === null && !isOut;
   // Other players do not wait while someone reads about skills
@@ -396,8 +397,8 @@ const GameView = ({ match, onWin, onExit }: Props) => {
     drag.current = null;
   };
 
-  const { wood, gold, queue, grade, leader: own } = game.sides[me];
-  const icons = SPRITES[own][grade];
+  const { wood, gold, queue, grade, color, leader: own } = game.sides[me];
+  const icons = getSprites(own, color)[grade];
   const { soldiers, special } = LEADERS[own];
   const units: UnitKind[] = ['elf', ...(isLuke ? [soldiers[0]] : soldiers)];
   const buildings = [...BUILDINGS, special];
@@ -518,6 +519,7 @@ const GameView = ({ match, onWin, onExit }: Props) => {
   return (
     <div className={styles.game}>
       <div className={styles.status}>
+        {ping != null && <span>Ping {Math.round(ping)} ms</span>}
         <span className={styles.price}>
           {wood}
           <img src={LOGS.src} alt="ved" />
@@ -563,13 +565,7 @@ const GameView = ({ match, onWin, onExit }: Props) => {
             {winner && game.winner !== me && (
               <p>{LEADERS[winner.leader].name} vant.</p>
             )}
-            {!winner && (
-              <p>
-                De andre kjemper fortsatt.
-                {match.mode === 'host' &&
-                  ' Du er vert, så spillet stopper for dem hvis du går nå.'}
-              </p>
-            )}
+            {!winner && <p>De andre kjemper fortsatt.</p>}
             <Button dark onPress={onExit}>
               Tilbake til menyen
             </Button>
