@@ -1,6 +1,5 @@
 import { around, distance, nearest, pick, rand } from '../engine/math';
 import { STATS } from './data';
-import { FACTIONS } from './factions';
 import {
   advance,
   build,
@@ -16,12 +15,13 @@ import {
   update,
   work,
 } from './game';
+import { LEADERS } from './leaders';
 import type { BuildingKind, Side } from './data';
 import type { Entity, Game } from './game';
 
 const PLAYER: Side = 0;
 const BOT: Side = 1;
-const SECONDS_PER_AGE = 110;
+const SECONDS_PER_GRADE = 110;
 /** What an average soldier costs */
 const SOLDIER_COST = 70;
 
@@ -30,7 +30,7 @@ type Level = {
   army: number;
   secondsPerSoldier: number;
   firstAttack: number;
-  /** Whether it builds, learns skills and reaches new ages */
+  /** Whether it builds, learns skills and reaches new grades */
   develops: boolean;
 };
 
@@ -50,7 +50,7 @@ export const EASY: Level = {
 
 const construct = (game: Game, base: Entity, elves: Entity[]) => {
   const own = game.entities.filter((e) => e.side === BOT);
-  const { special } = FACTIONS[game.sides[BOT].faction];
+  const { special } = LEADERS[game.sides[BOT].leader];
   const unfinished = own.find((e) => !e.complete);
   if (unfinished) {
     const hasBuilder = elves.some(
@@ -104,14 +104,14 @@ const think = (game: Game, level: Level) => {
     const maxArmy = level.army + game.time / level.secondsPerSoldier;
     if (elves.length < (hasBarracks ? wantedElves : 6)) train(game, BOT, 'elf');
     else if (hasBarracks && army < maxArmy) {
-      const soldiers = FACTIONS[state.faction].soldiers.filter((kind) =>
+      const soldiers = LEADERS[state.leader].soldiers.filter((kind) =>
         isUnlocked(game, BOT, kind),
       );
       train(game, BOT, pick(soldiers));
     }
   }
   if (level.develops) {
-    if (game.time > SECONDS_PER_AGE * (state.age + 1)) advance(game, BOT);
+    if (game.time > SECONDS_PER_GRADE * (state.grade + 1)) advance(game, BOT);
     const path = [...state.skills, pick([0, 1])];
     if (game.time > 120 && Math.random() < 0.2 && canLearn(game, BOT, path)) {
       learn(game, BOT, path);

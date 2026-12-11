@@ -29,7 +29,7 @@ export type BuildingKind =
   | 'fortress';
 export type Kind = UnitKind | BuildingKind;
 
-/** Every faction can build these, and one building of its own */
+/** Every leader can build these, and one building of its own */
 export const BUILDINGS: BuildingKind[] = [
   'house',
   'barracks',
@@ -61,8 +61,8 @@ type Stats = {
   cost: Cost;
   /** Time to train, or for one elf to build */
   seconds: number;
-  /** The age it is unlocked in, if it is not the first one */
-  age?: number;
+  /** The grade it is unlocked in, if it is not the first one */
+  grade?: number;
   type?: UnitType;
   /** Takes no double damage */
   steady?: boolean;
@@ -81,8 +81,8 @@ type Stats = {
 const building = { damage: 0, range: 0, speed: 0 };
 const foot = { type: 'foot', radius: 10, range: 16 } as const;
 // Each age unlocks the type that beats the one before it
-const archer = { type: 'archer', radius: 10, age: 1 } as const;
-const hunter = { type: 'hunter', radius: 10, range: 16, age: 2 } as const;
+const archer = { type: 'archer', radius: 10, grade: 1 } as const;
+const hunter = { type: 'hunter', radius: 10, range: 16, grade: 2 } as const;
 
 export const STATS: Record<Kind, Stats> = {
   elf: {
@@ -97,7 +97,7 @@ export const STATS: Record<Kind, Stats> = {
     seconds: 5,
   },
 
-  // Abalan
+  // Robot-Rikke
   robot: {
     ...foot,
     name: 'Julerobot',
@@ -133,7 +133,7 @@ export const STATS: Record<Kind, Stats> = {
   mast: {
     name: 'Radiomast',
     hint: 'skyter langt og gjør fiender trege',
-    age: 1,
+    grade: 1,
     radius: 18,
     hp: 300,
     damage: 7,
@@ -144,7 +144,7 @@ export const STATS: Record<Kind, Stats> = {
     slows: true,
   },
 
-  // Abarun
+  // Sprint-Sondre
   runner: {
     ...foot,
     name: 'Løper',
@@ -179,7 +179,7 @@ export const STATS: Record<Kind, Stats> = {
   cannon: {
     name: 'Startkanon',
     hint: 'treffer flere fiender samtidig',
-    age: 1,
+    grade: 1,
     radius: 18,
     hp: 350,
     damage: 7,
@@ -190,7 +190,7 @@ export const STATS: Record<Kind, Stats> = {
     splash: 40,
   },
 
-  // Abacava
+  // Vors-Vilde
   swordsman: {
     ...foot,
     name: 'Sabrerer',
@@ -214,7 +214,7 @@ export const STATS: Record<Kind, Stats> = {
   },
   sprayer: {
     ...archer,
-    name: 'Cavaspruter',
+    name: 'Gløggspruter',
     hint: 'spruter på flere fiender samtidig',
     hp: 30,
     damage: 6,
@@ -225,9 +225,9 @@ export const STATS: Record<Kind, Stats> = {
     splash: 28,
   },
   bar: {
-    name: 'Cavabar',
+    name: 'Gløggbar',
     hint: 'helbreder venner i nærheten',
-    age: 1,
+    grade: 1,
     radius: 20,
     hp: 350,
     damage: 0,
@@ -238,7 +238,7 @@ export const STATS: Record<Kind, Stats> = {
     heals: 15,
   },
 
-  // Abacraft
+  // Bygge-Bjørn
   miner: {
     ...foot,
     name: 'Gruvearbeider',
@@ -275,7 +275,7 @@ export const STATS: Record<Kind, Stats> = {
   fortress: {
     name: 'Festning',
     hint: 'skyter hardt og tåler mye',
-    age: 1,
+    grade: 1,
     radius: 18,
     hp: 600,
     damage: 10,
@@ -334,10 +334,27 @@ export const STATS: Record<Kind, Stats> = {
   },
 };
 
-/** The first age is free. Every age makes everything on that side stronger */
-export const AGES = [
-  { name: 'Snøalderen', gold: 0 },
-  { name: 'Pepperkakealderen', gold: 80 },
-  { name: 'Isalderen', gold: 160 },
-  { name: 'Gullalderen', gold: 240 },
+/**
+ * The grades are school years. The first is free, and every year makes everything
+ * on that side stronger. 4. klasse is skipped, as everyone is on exchange
+ */
+type Grade = {
+  name: string;
+  gold: number;
+  /** Shown before taking the exam */
+  note?: string;
+  /** What everyone is told when a side reaches it */
+  news?: string;
+};
+
+export const GRADES: Grade[] = [
+  { name: '1. klasse', gold: 0 },
+  { name: '2. klasse', gold: 80 },
+  { name: '3. klasse', gold: 160 },
+  {
+    name: '5. klasse',
+    gold: 240,
+    note: '4. klasse tar du på utveksling, så du kommer hjem rett til 5. klasse.',
+    news: 'kom hjem fra utveksling og begynte i 5. klasse',
+  },
 ];

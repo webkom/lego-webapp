@@ -29,9 +29,9 @@ export type Skill = Bonus & {
   next?: Skill[];
 };
 
-export type FactionId = 'abalan' | 'abarun' | 'abacava' | 'abacraft';
+export type LeaderId = 'rikke' | 'sondre' | 'vilde' | 'bjorn';
 
-type Faction = {
+type Leader = {
   name: string;
   description: string;
   color: string;
@@ -45,9 +45,9 @@ type Faction = {
 /** The price of the first, second and third skill on the path */
 export const SKILL_GOLD = [50, 100, 160];
 
-export const FACTIONS: Record<FactionId, Faction> = {
-  abalan: {
-    name: 'Abalan',
+export const LEADERS: Record<LeaderId, Leader> = {
+  rikke: {
+    name: 'Robot-Rikke',
     description: 'Teknologi. Nissene jobber 20 % raskere',
     color: '#d1201b',
     soldiers: ['robot', 'drone', 'hacker'],
@@ -104,8 +104,8 @@ export const FACTIONS: Record<FactionId, Faction> = {
       ],
     },
   },
-  abarun: {
-    name: 'Abarun',
+  sondre: {
+    name: 'Sprint-Sondre',
     description: 'Fart. Alle trenes 25 % raskere',
     color: '#e07b1a',
     soldiers: ['runner', 'reindeer', 'snowman'],
@@ -163,8 +163,8 @@ export const FACTIONS: Record<FactionId, Faction> = {
       ],
     },
   },
-  abacava: {
-    name: 'Abacava',
+  vilde: {
+    name: 'Vors-Vilde',
     description: 'Fest. Soldatene gjør 15 % mer skade',
     color: '#8e44ad',
     soldiers: ['swordsman', 'goat', 'sprayer'],
@@ -191,7 +191,7 @@ export const FACTIONS: Record<FactionId, Faction> = {
             },
             {
               name: 'Rist flasken',
-              description: 'Cavaspruterne gjør 60 % mer skade',
+              description: 'Gløggspruterne gjør 60 % mer skade',
               effect: 'damage',
               factor: 1.6,
               kind: 'sprayer',
@@ -212,7 +212,7 @@ export const FACTIONS: Record<FactionId, Faction> = {
             },
             {
               name: 'Nattmat',
-              description: 'Cavabarene helbreder dobbelt så mye',
+              description: 'Gløggbarene helbreder dobbelt så mye',
               effect: 'heal',
               factor: 2,
               kind: 'bar',
@@ -222,21 +222,21 @@ export const FACTIONS: Record<FactionId, Faction> = {
       ],
     },
   },
-  abacraft: {
-    name: 'Abacraft',
+  bjorn: {
+    name: 'Bygge-Bjørn',
     description: 'Bygging. Bygninger tar 25 % mindre skade',
     color: '#2c6fbb',
     soldiers: ['miner', 'bear', 'witch'],
     special: 'fortress',
     perk: { effect: 'walls', factor: 0.75 },
     skills: {
-      name: 'Jernrustning',
+      name: 'Vernesko',
       description: 'Soldatene tar 12 % mindre skade',
       effect: 'armor',
       factor: 0.88,
       next: [
         {
-          name: 'Diamantsverd',
+          name: 'Slegge',
           description: 'Soldatene gjør 20 % mer skade',
           effect: 'damage',
           factor: 1.2,
@@ -258,7 +258,7 @@ export const FACTIONS: Record<FactionId, Faction> = {
           ],
         },
         {
-          name: 'Redstone',
+          name: 'Vaktmester',
           description: 'Bygninger reparerer seg selv',
           effect: 'repair',
           factor: 5,
@@ -283,4 +283,4 @@ export const FACTIONS: Record<FactionId, Faction> = {
   },
 };
 
-export const FACTION_IDS = Object.keys(FACTIONS) as FactionId[];
+export const LEADER_IDS = Object.keys(LEADERS) as LeaderId[];

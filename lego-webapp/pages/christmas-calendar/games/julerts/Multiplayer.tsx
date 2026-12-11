@@ -1,11 +1,11 @@
 import { Button, ButtonGroup } from '@webkom/lego-bricks';
 import { useEffect, useReducer, useRef, useState } from 'react';
-import FactionPicker from './FactionPicker';
 import GameView from './GameView';
 import styles from './JuleRts.module.css';
 import KindIcon from './KindIcon';
-import { FACTIONS } from './factions';
+import LeaderPicker from './LeaderPicker';
 import { find } from './game';
+import { LEADERS } from './leaders';
 import { MAX_PLAYERS, Session } from './session';
 import { SPRITES } from './sprites';
 
@@ -56,18 +56,18 @@ const Multiplayer = ({ uid, name, token, onWin, onBack }: Props) => {
         <ul className={styles.list}>
           {players.map((player) => (
             <li key={player.id}>
-              <KindIcon kind="elf" icons={SPRITES[player.faction][0]} />
+              <KindIcon kind="elf" icons={SPRITES[player.leader][0]} />
               <strong>{player.name}</strong>
-              <span>{FACTIONS[player.faction].name}</span>
+              <span>{LEADERS[player.leader].name}</span>
             </li>
           ))}
         </ul>
         {me ? (
-          <FactionPicker
-            faction={me.faction}
-            taken={others.map((player) => player.faction)}
-            onPick={(faction) => {
-              session.pickFaction(faction);
+          <LeaderPicker
+            leader={me.leader}
+            taken={others.map((player) => player.leader)}
+            onPick={(leader) => {
+              session.pickLeader(leader);
               refresh();
             }}
           />

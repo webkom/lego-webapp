@@ -4,28 +4,28 @@ import { Bot, Gift, Users } from 'lucide-react';
 import { useState } from 'react';
 import { useAppSelector } from '~/redux/hooks';
 import { useCurrentUser } from '~/redux/slices/auth';
-import FactionPicker from './FactionPicker';
 import GameView from './GameView';
 import styles from './JuleRts.module.css';
 import KindIcon from './KindIcon';
+import LeaderPicker from './LeaderPicker';
 import Multiplayer from './Multiplayer';
 import Scene from './Scene';
 import { playAgainstBot, playLuke } from './match';
 import { SPRITES } from './sprites';
 import type { Kind } from './data';
-import type { FactionId } from './factions';
+import type { LeaderId } from './leaders';
 import type { Match } from './match';
 
 const STEPS: { kind: Kind; text: string }[] = [
   { kind: 'elf', text: 'Nissene henter ved og gull' },
-  { kind: 'barracks', text: 'Bygg, tren soldater og nå nye aldre' },
+  { kind: 'barracks', text: 'Bygg, tren soldater og ta eksamen' },
   { kind: 'base', text: 'Finn og knus fiendens verksted' },
 ];
 
 type ModeProps = { onWin: () => void; onBack: () => void };
 
 const Singleplayer = ({ onWin, onBack }: ModeProps) => {
-  const [faction, setFaction] = useState<FactionId>('abalan');
+  const [leader, setLeader] = useState<LeaderId>('rikke');
   const [match, setMatch] = useState<Match | null>(null);
 
   if (match) {
@@ -36,9 +36,9 @@ const Singleplayer = ({ onWin, onBack }: ModeProps) => {
   return (
     <div className={styles.menu}>
       <h2>Enspiller</h2>
-      <FactionPicker faction={faction} onPick={setFaction} />
+      <LeaderPicker leader={leader} onPick={setLeader} />
       <ButtonGroup>
-        <Button dark onPress={() => setMatch(playAgainstBot(faction))}>
+        <Button dark onPress={() => setMatch(playAgainstBot(leader))}>
           Start
         </Button>
         <Button onPress={onBack}>Tilbake</Button>
@@ -94,7 +94,7 @@ const JuleRts = ({ onComplete }: Props) => {
       <ol className={styles.steps}>
         {STEPS.map(({ kind, text }) => (
           <li key={kind}>
-            <KindIcon kind={kind} icons={SPRITES.abalan[0]} />
+            <KindIcon kind={kind} icons={SPRITES.rikke[0]} />
             {text}
           </li>
         ))}

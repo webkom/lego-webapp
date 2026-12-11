@@ -1,6 +1,6 @@
 import { around, clamp, distance, nearest, rand } from '../engine/math';
-import { AGES, BUILDINGS, STATS, TYPES } from './data';
-import { FACTIONS, SKILL_GOLD } from './factions';
+import { GRADES, BUILDINGS, STATS, TYPES } from './data';
+import { LEADERS, SKILL_GOLD } from './leaders';
 import { HEIGHT, WIDTH, createMap } from './map';
 import type {
   BuildingKind,
@@ -10,7 +10,7 @@ import type {
   Side,
   UnitKind,
 } from './data';
-import type { Effect, FactionId, Skill } from './factions';
+import type { Effect, LeaderId, Skill } from './leaders';
 import type { Ice, ResourceNode } from './map';
 import type { Vec } from '../engine/math';
 
@@ -34,8 +34,8 @@ const SLOW_SECONDS = 2;
 const SLOW_SPEED = 0.5;
 /** Everyone with a longer range than this throws or shoots */
 const MELEE_RANGE = 16;
-/** How much stronger everything gets with every age */
-export const AGE_POWER = 1.2;
+/** How much stronger everything gets with every grade */
+export const GRADE_POWER = 1.2;
 /** A side with fewer nisser than this gets new ones for free */
 const FREE_ELVES = 3;
 const WALL_SPACING = 22;
@@ -67,11 +67,11 @@ export type Entity = Vec & {
 type Training = { kind: UnitKind; progress: number };
 
 export type SideState = Cost & {
-  faction: FactionId;
+  leader: LeaderId;
   queue: Training[];
   /** The path taken through the skill tree, as the choice made at each step */
   skills: number[];
-  age: number;
+  grade: number;
   advancedAt?: number;
 };
 
@@ -125,9 +125,9 @@ export const getRoom = (game: Game, side: Side) =>
   );
 
 /** The skills along a path through the skill tree */
-const getSkills = (faction: FactionId, path: number[]) => {
+const getSkills = (leader: LeaderId, path: number[]) => {
   const skills: Skill[] = [];
-  let options = [FACTIONS[faction].skills];
+  let options = [LEADERS[leader].skills];
   for (const choice of path) {
     const skill = options[choice];
     if (!skill) break;
@@ -138,13 +138,14 @@ const getSkills = (faction: FactionId, path: number[]) => {
 };
 
 export const bonus = (game: Game, side: Side, effect: Effect, kind?: Kind) => {
-  const { faction, skills } = game.sides[side];
-  return [FACTIONS[faction].perk, ...getSkills(faction, skills)]
+  const { leader, skills } = game.sides[side];
+  return [LEADERS[leader].perk, ...getSkills(leader, skills)]
     .filter((b) => b.effect === effect && (!b.kind || b.kind === kind))
     .reduce((product, b) => product * b.factor, 1);
 };
 
-const getPower = (game: Game, side: Side) => AGE_POWER ** game.sides[side].age;
+const getPower = (game: Game, side: Side) =>
+  GRADE_POWER ** game.sides[side].grade;
 
 export const addEntity = (game: Game, side: Side, kind: Kind, at: Vec) => {
   const entity: Entity = {
@@ -192,17 +193,17 @@ export const spawn = (game: Game, kind: UnitKind, from: Entity) => {
   }
 };
 
-const createSide = (faction: FactionId): SideState => ({
-  faction,
+const createSide = (leader: LeaderId): SideState => ({
+  leader,
   wood: 120,
   gold: 0,
   queue: [],
   skills: [],
-  age: 0,
+  grade: 0,
 });
 
-export const newGame = (factions: FactionId[]): Game => {
-  const { bases, nodes, ice } = createMap(factions.length);
+export const newGame = (leaders: LeaderId[]): Game => {
+  const { bases, nodes, ice } = createMap(leaders.length);
   const game: Game = {
     time: 0,
     nextId: 0,
@@ -210,12 +211,12 @@ export const newGame = (factions: FactionId[]): Game => {
     nodes,
     ice,
     gifts: [],
-    sides: factions.map(createSide),
+    sides: leaders.map(createSide),
     shots: [],
     botWave: 4,
     winner: null,
   };
-  factions.forEach((_, side) => {
+  leaders.forEach((_, side) => {
     const base = addEntity(game, side, 'base', bases[side]);
     for (let i = 0; i < 5; i++) spawn(game, 'elf', base);
   });
@@ -231,7 +232,7 @@ const pay = (game: Game, side: Side, cost: Cost) => {
 };
 
 export const isUnlocked = (game: Game, side: Side, kind: Kind) =>
-  game.sides[side].age >= (STATS[kind].age ?? 0);
+  game.sides[side].grade >= (STATS[kind].grade ?? 0);
 
 /** Nobody should be stuck without anyone to collect resources */
 export const hasFreeElf = (game: Game, side: Side) =>
@@ -241,13 +242,13 @@ export const hasFreeElf = (game: Game, side: Side) =>
 
 export const canTrain = (game: Game, side: Side, kind: UnitKind) => {
   if (kind === 'elf' && hasFreeElf(game, side)) return true;
-  const { faction, queue } = game.sides[side];
+  const { leader, queue } = game.sides[side];
   return (
     canAfford(game, side, STATS[kind].cost) &&
     queue.length < MAX_QUEUE &&
     getUnits(game, side).length + queue.length < getRoom(game, side) &&
     (kind === 'elf' ||
-      (FACTIONS[faction].soldiers.includes(kind) &&
+      (LEADERS[leader].soldiers.includes(kind) &&
         isUnlocked(game, side, kind) &&
         getBuildings(game, side, 'barracks').length > 0))
   );
@@ -262,11 +263,11 @@ export const train = (game: Game, side: Side, kind: UnitKind) => {
 
 /** The path has to continue from the skills that are already learned */
 export const canLearn = (game: Game, side: Side, path: number[]) => {
-  const { faction, gold, skills } = game.sides[side];
+  const { leader, gold, skills } = game.sides[side];
   return (
     path.length === skills.length + 1 &&
     skills.every((choice, i) => choice === path[i]) &&
-    getSkills(faction, path).length === path.length &&
+    getSkills(leader, path).length === path.length &&
     gold >= SKILL_GOLD[skills.length]
   );
 };
@@ -279,15 +280,15 @@ export const learn = (game: Game, side: Side, path: number[]) => {
 };
 
 export const canAdvance = (game: Game, side: Side) => {
-  const { age, gold } = game.sides[side];
-  return age + 1 < AGES.length && gold >= AGES[age + 1].gold;
+  const { grade, gold } = game.sides[side];
+  return grade + 1 < GRADES.length && gold >= GRADES[grade + 1].gold;
 };
 
 export const advance = (game: Game, side: Side) => {
   if (!canAdvance(game, side)) return;
   const state = game.sides[side];
-  state.age += 1;
-  state.gold -= AGES[state.age].gold;
+  state.grade += 1;
+  state.gold -= GRADES[state.grade].gold;
   state.advancedAt = game.time;
   for (const e of game.entities) {
     if (e.side === side && isBuilding(e) && e.complete) {
@@ -300,7 +301,7 @@ export const canBuild = (game: Game, side: Side, kind: BuildingKind) =>
   canAfford(game, side, STATS[kind].cost) &&
   isUnlocked(game, side, kind) &&
   (BUILDINGS.includes(kind) ||
-    FACTIONS[game.sides[side].faction].special === kind);
+    LEADERS[game.sides[side].leader].special === kind);
 
 export const canPlace = (game: Game, kind: BuildingKind, at: Vec) => {
   const { radius } = STATS[kind];
@@ -505,8 +506,8 @@ const getRange = (game: Game, e: Pick<Entity, 'side' | 'kind'>) => {
 };
 
 /**
- * Stats with skills and ages included. Life divided by damage is the number of
- * hits it takes, also between sides in different ages
+ * Stats with skills and grades included. Life divided by damage is the number of
+ * hits it takes, also between sides in different grades
  */
 export const getStats = (game: Game, side: Side, kind: Kind) => {
   const { hp, damage, speed, type, heals = 0 } = STATS[kind];

@@ -1,9 +1,9 @@
 import { Relay } from '../engine/relay';
 import { STATS } from './data';
-import { FACTION_IDS } from './factions';
 import { ageShots, find, getBase, newGame, perform, update } from './game';
-import type { FactionId } from './factions';
+import { LEADER_IDS } from './leaders';
 import type { Action, Entity, Game, Shot } from './game';
+import type { LeaderId } from './leaders';
 import type { Match } from './match';
 import type { Vec } from '../engine/math';
 import type { RelayMessage } from '../engine/relay';
@@ -22,7 +22,7 @@ const MAX_CATCH_UP = 1.5;
 /** The server drops messages that are too long */
 const ROWS_PER_MESSAGE = 150;
 
-type Player = { id: number; name: string; faction: FactionId };
+type Player = { id: number; name: string; leader: LeaderId };
 export type Lobby = {
   room: string;
   host: number;
@@ -183,14 +183,14 @@ export class Session {
     this.notice = notice;
   }
 
-  pickFaction(faction: FactionId) {
-    if (this.isHost) this.setFaction(this.uid, faction);
-    else this.send({ t: 'pick', faction });
+  pickLeader(leader: LeaderId) {
+    if (this.isHost) this.setLeader(this.uid, leader);
+    else this.send({ t: 'pick', leader });
   }
 
   start() {
     if (!this.isHost || this.game || this.players.length < 2) return;
-    const game = newGame(this.players.map((player) => player.faction));
+    const game = newGame(this.players.map((player) => player.leader));
     this.game = game;
     this.updatedAt = seconds();
     const side = this.players.findIndex((player) => player.id === this.uid);
@@ -218,20 +218,20 @@ export class Session {
   }
 
   private addPlayer(id: number, name: string) {
-    const faction = FACTION_IDS.find(
-      (option) => !this.players.some((player) => player.faction === option),
+    const leader = LEADER_IDS.find(
+      (option) => !this.players.some((player) => player.leader === option),
     );
-    if (!faction) return;
-    this.players.push({ id, name, faction });
+    if (!leader) return;
+    this.players.push({ id, name, leader });
     this.nextHeartbeat = 0;
   }
 
-  /** Factions are also the colors, so everyone needs a different one */
-  private setFaction(id: number, faction: FactionId) {
+  /** Leaders are also the colors, so everyone needs a different one */
+  private setLeader(id: number, leader: LeaderId) {
     const player = find(this.players, id);
-    const isTaken = this.players.some((other) => other.faction === faction);
+    const isTaken = this.players.some((other) => other.leader === leader);
     if (!player || isTaken || this.game) return;
-    player.faction = faction;
+    player.leader = leader;
     this.nextHeartbeat = 0;
   }
 
@@ -387,8 +387,8 @@ export class Session {
         }
         break;
       case 'pick':
-        if (FACTION_IDS.includes(data.faction as FactionId)) {
-          this.setFaction(from, data.faction as FactionId);
+        if (LEADER_IDS.includes(data.leader as LeaderId)) {
+          this.setLeader(from, data.leader as LeaderId);
         }
         break;
       case 'act':

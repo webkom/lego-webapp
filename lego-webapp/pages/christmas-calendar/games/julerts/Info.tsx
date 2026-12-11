@@ -1,8 +1,8 @@
 import styles from './JuleRts.module.css';
 import KindIcon, { TypeIcon } from './KindIcon';
-import { AGES, STATS, TYPES } from './data';
-import { FACTIONS } from './factions';
-import { AGE_POWER, bonus, getStats, isUnlocked } from './game';
+import { GRADES, STATS, TYPES } from './data';
+import { GRADE_POWER, bonus, getStats, isUnlocked } from './game';
+import { LEADERS } from './leaders';
 import { SPRITES } from './sprites';
 import type { Kind, Side, UnitType } from './data';
 import type { Entity, Game } from './game';
@@ -25,7 +25,7 @@ type KindInfoProps = {
 };
 
 export const KindInfo = ({ game, side, kind, entity }: KindInfoProps) => {
-  const { name, hint, hp, type, steady, seconds, age = 0 } = STATS[kind];
+  const { name, hint, hp, type, steady, seconds, grade = 0 } = STATS[kind];
   const weakness = (Object.keys(TYPES) as UnitType[]).find(
     (other) => TYPES[other].beats === type,
   );
@@ -62,32 +62,33 @@ export const KindInfo = ({ game, side, kind, entity }: KindInfoProps) => {
           ))}
       </dl>
       {!entity && !isUnlocked(game, side, kind) && (
-        <strong>Krever {AGES[age].name}</strong>
+        <strong>Krever {GRADES[grade].name}</strong>
       )}
     </>
   );
 };
 
-export const AgeInfo = ({ game, side }: { game: Game; side: Side }) => {
-  const { faction, age } = game.sides[side];
-  const next = age + 1;
-  if (!AGES[next]) return <span>Du har nådd den siste alderen.</span>;
+export const GradeInfo = ({ game, side }: { game: Game; side: Side }) => {
+  const { leader, grade } = game.sides[side];
+  const next = grade + 1;
+  if (!GRADES[next]) return <span>Du går siste året.</span>;
 
-  const { soldiers, special } = FACTIONS[faction];
+  const { soldiers, special } = LEADERS[leader];
   const unlocked = [...soldiers, special].filter(
-    (kind) => STATS[kind].age === next,
+    (kind) => STATS[kind].grade === next,
   );
-  const percent = Math.round((AGE_POWER - 1) * 100);
+  const percent = Math.round((GRADE_POWER - 1) * 100);
   return (
     <>
-      <strong>{AGES[next].name}</strong>
+      <strong>{GRADES[next].name}</strong>
+      {GRADES[next].note && <span>{GRADES[next].note}</span>}
       <span>
         Alle gjør {percent}&nbsp;% mer skade og tåler {percent}&nbsp;% mer, og
         nissene jobber {percent}&nbsp;% raskere.
       </span>
       {unlocked.map((kind) => (
         <span key={kind} className={styles.beats}>
-          <KindIcon kind={kind} icons={SPRITES[faction][next]} />
+          <KindIcon kind={kind} icons={SPRITES[leader][next]} />
           Låser opp {STATS[kind].name}
         </span>
       ))}

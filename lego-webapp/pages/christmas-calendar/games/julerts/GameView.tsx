@@ -1,14 +1,13 @@
 import { Button, Icon } from '@webkom/lego-bricks';
 import cx from 'classnames';
-import { Crown, Lock, Sparkles, Swords } from 'lucide-react';
+import { GraduationCap, Lock, Sparkles, Swords } from 'lucide-react';
 import { useEffect, useReducer, useRef, useState } from 'react';
 import { screenToWorld } from '../engine/camera';
 import { getMove, isMoveKey, runLoop } from '../engine/loop';
-import { AgeInfo, KindInfo } from './Info';
+import { GradeInfo, KindInfo } from './Info';
 import styles from './JuleRts.module.css';
 import KindIcon from './KindIcon';
-import { AGES, BUILDINGS, STATS } from './data';
-import { FACTIONS, SKILL_GOLD } from './factions';
+import { BUILDINGS, GRADES, STATS } from './data';
 import {
   STORM_START,
   bonus,
@@ -25,6 +24,7 @@ import {
   isSoldier,
   isUnlocked,
 } from './game';
+import { LEADERS, SKILL_GOLD } from './leaders';
 import { HEIGHT, WIDTH } from './map';
 import { draw, getMinimap, getZoom, isDrag } from './render';
 import { GOLD, LOGS, SPRITES } from './sprites';
@@ -37,8 +37,8 @@ import {
   updateVision,
 } from './vision';
 import type { BuildingKind, Cost, Kind, Side, UnitKind } from './data';
-import type { Skill } from './factions';
 import type { Action, Entity, Game } from './game';
+import type { Skill } from './leaders';
 import type { Match } from './match';
 import type { Controls, Drag } from './render';
 import type { View } from '../engine/camera';
@@ -101,7 +101,7 @@ type Control = {
   label: string;
   icon: ReactNode;
   price?: ReactNode;
-  info?: Kind | 'age';
+  info?: Kind | 'grade';
   isActive?: boolean;
   isDisabled?: boolean;
   onPress: () => void;
@@ -396,9 +396,9 @@ const GameView = ({ match, onWin, onExit }: Props) => {
     drag.current = null;
   };
 
-  const { wood, gold, queue, age, faction: own } = game.sides[me];
-  const icons = SPRITES[own][age];
-  const { soldiers, special } = FACTIONS[own];
+  const { wood, gold, queue, grade, leader: own } = game.sides[me];
+  const icons = SPRITES[own][grade];
+  const { soldiers, special } = LEADERS[own];
   const units: UnitKind[] = ['elf', ...(isLuke ? [soldiers[0]] : soldiers)];
   const buildings = [...BUILDINGS, special];
 
@@ -443,10 +443,12 @@ const GameView = ({ match, onWin, onExit }: Props) => {
       onPress: () => setPlacing(placing === kind ? null : kind),
     })),
     {
-      label: 'Ny alder',
-      icon: <Icon iconNode={<Crown />} size={24} />,
-      price: AGES[age + 1] && <Price wood={0} gold={AGES[age + 1].gold} />,
-      info: 'age',
+      label: 'Ta eksamen',
+      icon: <Icon iconNode={<GraduationCap />} size={24} />,
+      price: GRADES[grade + 1] && (
+        <Price wood={0} gold={GRADES[grade + 1].gold} />
+      ),
+      info: 'grade',
       isDisabled: !canAdvance(game, me),
       onPress: () => act({ type: 'advance' }),
     },
@@ -559,7 +561,7 @@ const GameView = ({ match, onWin, onExit }: Props) => {
                 : 'Verkstedet ditt falt!'}
             </h2>
             {winner && game.winner !== me && (
-              <p>{FACTIONS[winner.faction].name} vant.</p>
+              <p>{LEADERS[winner.leader].name} vant.</p>
             )}
             {!winner && (
               <p>
@@ -580,7 +582,7 @@ const GameView = ({ match, onWin, onExit }: Props) => {
               <SkillBranch
                 game={game}
                 side={me}
-                skill={FACTIONS[own].skills}
+                skill={LEADERS[own].skills}
                 path={[0]}
                 onLearn={(path) => act({ type: 'learn', path })}
               />
@@ -592,8 +594,8 @@ const GameView = ({ match, onWin, onExit }: Props) => {
         )}
         {info && playing && (
           <div className={styles.info}>
-            {info === 'age' ? (
-              <AgeInfo game={game} side={me} />
+            {info === 'grade' ? (
+              <GradeInfo game={game} side={me} />
             ) : (
               <KindInfo game={game} side={me} kind={info} />
             )}

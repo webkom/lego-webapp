@@ -1,10 +1,10 @@
 import { around, pick } from '../engine/math';
 import { EASY, updateWithBot } from './bot';
-import { FACTION_IDS } from './factions';
 import { addEntity, canPlace, newGame, perform, spawn } from './game';
+import { LEADER_IDS } from './leaders';
 import type { BuildingKind, Side } from './data';
-import type { FactionId } from './factions';
 import type { Action, Game } from './game';
+import type { LeaderId } from './leaders';
 
 /** A game as seen by one player, no matter where it is running */
 export type Match = {
@@ -16,9 +16,9 @@ export type Match = {
   update: (dt: number) => void;
 };
 
-export const playAgainstBot = (faction: FactionId): Match => {
-  const others = FACTION_IDS.filter((id) => id !== faction);
-  const game = newGame([faction, pick(others)]);
+export const playAgainstBot = (leader: LeaderId): Match => {
+  const others = LEADER_IDS.filter((id) => id !== leader);
+  const game = newGame([leader, pick(others)]);
   return {
     mode: 'bot',
     game,
@@ -32,7 +32,7 @@ const READY_BUILDINGS: BuildingKind[] = ['barracks', 'house', 'house'];
 
 /** A short and easy game without gold, and with everything already built */
 export const playLuke = (): Match => {
-  const game = newGame(['abalan', 'abacava']);
+  const game = newGame(['rikke', 'vilde']);
   game.nodes = game.nodes.filter((node) => node.resource === 'wood');
   for (const base of game.entities.filter((e) => e.kind === 'base')) {
     for (const kind of READY_BUILDINGS) {

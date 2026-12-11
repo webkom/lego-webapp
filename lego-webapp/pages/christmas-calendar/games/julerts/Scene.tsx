@@ -4,7 +4,7 @@ import { mulberry } from '../engine/math';
 import { drawTree } from '../engine/scenery';
 import { paint } from '../engine/sprites';
 import styles from './JuleRts.module.css';
-import { FACTIONS, FACTION_IDS } from './factions';
+import { LEADERS, LEADER_IDS } from './leaders';
 import { LOGS, SPRITES } from './sprites';
 import type { Sprite } from './sprites';
 
@@ -107,15 +107,15 @@ const drawScene = (canvas: HTMLCanvasElement, time: number) => {
     ctx.arc(x, 124 - age * 50, 4 + age * 9, 0, Math.PI * 2);
     ctx.fill();
   }
-  drawSprite(ctx, SPRITES.abalan[0].base, 0, 232, 120);
+  drawSprite(ctx, SPRITES.rikke[0].base, 0, 232, 120);
   const light = 0.35 + 0.06 * Math.sin(time * 3);
   drawGlow(ctx, 0, 198, 90, light);
 
-  FACTION_IDS.forEach((id, i) => {
+  LEADER_IDS.forEach((id, i) => {
     const icons = SPRITES[id][0];
     const direction = i < 2 ? -1 : 1;
     // The armies wait on each side of the forest
-    FACTIONS[id].soldiers.forEach((kind, j) => {
+    LEADERS[id].soldiers.forEach((kind, j) => {
       const x = direction * (250 + (i % 2) * 125 + j * 36);
       const hop = Math.max(0, Math.sin(time * 2 + i * 2 + j)) * 3;
       drawSprite(ctx, icons[kind], x, 272 + (j % 2) * 8 - hop, 34);

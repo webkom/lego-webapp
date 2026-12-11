@@ -2,9 +2,9 @@ import { startFrame } from '../engine/camera';
 import { around, distance } from '../engine/math';
 import { drawBar, drawSnow, drawTree } from '../engine/scenery';
 import { paint } from '../engine/sprites';
-import { AGES, STATS } from './data';
-import { FACTIONS } from './factions';
+import { GRADES, STATS } from './data';
 import { STORM_START, find, getSpots, isBuilding } from './game';
+import { LEADERS } from './leaders';
 import { HEIGHT, WIDTH } from './map';
 import { GIFT, GOLD, LOGS, SPRITES, TYPE_SPRITES } from './sprites';
 import { FOG_COLUMNS, FOG_ROWS, isFree, isKnown } from './vision';
@@ -97,7 +97,7 @@ const drawEntity = (
     ctx.lineWidth = 2.5;
     ctx.stroke();
   }
-  const art = SPRITES[owner.faction][owner.age][e.kind];
+  const art = SPRITES[owner.leader][owner.grade][e.kind];
   if (e.complete) {
     sprite(ctx, art, e, size);
   } else {
@@ -126,7 +126,7 @@ const drawEntity = (
     sprite(ctx, cargo, { x: e.x, y: e.y + 7 }, 8 + Math.min(e.load, 14));
   }
   if ((e.complete && e.hp < hp) || e.kind === 'base') {
-    const { color } = FACTIONS[owner.faction];
+    const { color } = LEADERS[owner.leader];
     drawBar(ctx, e.x, e.y - size / 2 - 5, radius * 2, e.hp / hp, color);
   }
 };
@@ -182,7 +182,7 @@ const drawCompletion = (
   ctx.globalAlpha = 1;
 };
 
-const drawAges = (
+const drawGrades = (
   ctx: CanvasRenderingContext2D,
   game: Game,
   vision: Vision,
@@ -200,15 +200,16 @@ const drawAges = (
   ctx.font = 'bold 16px sans-serif';
   ctx.textAlign = 'left';
   const player = game.sides[vision.side];
-  write(AGES[player.age].name, 12, 26, FACTIONS[player.faction].color);
+  write(GRADES[player.grade].name, 12, 26, LEADERS[player.leader].color);
 
   ctx.font = 'bold 18px sans-serif';
   ctx.textAlign = 'center';
   for (const state of game.sides) {
-    const { name, color } = FACTIONS[state.faction];
-    const { age, advancedAt = -Infinity } = state;
+    const { name, color } = LEADERS[state.leader];
+    const { grade, advancedAt = -Infinity } = state;
     if (game.time - advancedAt > NEWS_SECONDS) continue;
-    const text = `${state === player ? 'Du' : name} har nådd ${AGES[age].name}!`;
+    const { name: year, news = `har begynt i ${year}` } = GRADES[grade];
+    const text = `${state === player ? 'Du' : name} ${news}!`;
     const y = clientHeight - (state === player ? 46 : 20);
     write(text, clientWidth / 2, y, color);
   }
@@ -254,7 +255,7 @@ const drawMinimap = (view: View, game: Game, vision: Vision) => {
   }
   for (const e of game.entities) {
     if (!isKnown(vision, e)) continue;
-    const { color } = FACTIONS[game.sides[e.side].faction];
+    const { color } = LEADERS[game.sides[e.side].leader];
     dot(e, isBuilding(e) ? STATS[e.kind].radius * 3 : 35, color);
   }
   drawFog(ctx, vision.fog);
@@ -338,7 +339,7 @@ export const draw = (
 
   if (placing && pointer) {
     const { radius } = STATS[placing];
-    const { faction, age } = game.sides[vision.side];
+    const { leader, grade } = game.sides[vision.side];
     for (const spot of getSpots(placing, drag?.from ?? pointer, pointer)) {
       circle(ctx, spot, radius + 8);
       ctx.fillStyle = isFree(game, vision, placing, spot)
@@ -346,7 +347,7 @@ export const draw = (
         : '#c0392b66';
       ctx.fill();
       ctx.globalAlpha = 0.7;
-      sprite(ctx, SPRITES[faction][age][placing], spot, radius * 2.6);
+      sprite(ctx, SPRITES[leader][grade][placing], spot, radius * 2.6);
       ctx.globalAlpha = 1;
     }
   } else if (drag && isDrag(drag)) {
@@ -368,7 +369,7 @@ export const draw = (
       ctx.fill();
     }
   }
-  drawAges(ctx, game, vision);
+  drawGrades(ctx, game, vision);
   drawMinimap(view, game, vision);
   return view;
 };

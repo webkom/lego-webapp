@@ -1,9 +1,9 @@
 import { ABAKU_ROWS, toDataUri } from '../IceTower/iceTowerSprites';
 import { abakuPalette } from '../engine/sprites';
 import { BUILDINGS } from './data';
-import { FACTIONS } from './factions';
+import { LEADERS } from './leaders';
 import type { Kind, UnitType } from './data';
-import type { FactionId } from './factions';
+import type { LeaderId } from './leaders';
 
 type Palette = Record<string, string>;
 
@@ -349,31 +349,31 @@ const ROWS: Record<Kind, string[]> = {
   wall: WALL,
 };
 
-/** What buildings and armor (A) are made of in each age */
-const AGE_PALETTES: Palette[] = [
+/** What buildings and armor (A) are made of in each grade */
+const GRADE_PALETTES: Palette[] = [
   {},
   { A: '#b5763a', q: '#b9793f', H: '#fff3e0', b: '#d99a55', B: '#8a5226' },
   { A: '#d5ecf7', q: '#93cfe8', H: '#e3f5fc', b: '#bfe3f2', B: '#5b9fc0' },
   { A: '#f2c94c', q: '#e3b437', H: '#fff0b3', b: '#f3d377', B: '#a8741a' },
 ];
 
-const createSprites = (id: FactionId) => {
-  const { color, soldiers, special } = FACTIONS[id];
+const createSprites = (id: LeaderId) => {
+  const { color, soldiers, special } = LEADERS[id];
   const kinds: Kind[] = ['elf', ...soldiers, 'base', ...BUILDINGS, special];
-  return AGE_PALETTES.map((age) => {
-    const palette = { ...PALETTE, ...abakuPalette(color), A: color, ...age };
+  return GRADE_PALETTES.map((grade) => {
+    const palette = { ...PALETTE, ...abakuPalette(color), A: color, ...grade };
     return Object.fromEntries(
       kinds.map((kind) => [kind, createSprite(palette, ROWS[kind])]),
     ) as Record<Kind, Sprite>;
   });
 };
 
-/** Indexed by faction, age and kind, with only the kinds the faction has */
-export const SPRITES: Record<FactionId, Record<Kind, Sprite>[]> = {
-  abalan: createSprites('abalan'),
-  abarun: createSprites('abarun'),
-  abacava: createSprites('abacava'),
-  abacraft: createSprites('abacraft'),
+/** Indexed by leader, grade and kind, with only the kinds the leader has */
+export const SPRITES: Record<LeaderId, Record<Kind, Sprite>[]> = {
+  rikke: createSprites('rikke'),
+  sondre: createSprites('sondre'),
+  vilde: createSprites('vilde'),
+  bjorn: createSprites('bjorn'),
 };
 
 /** Shown on every soldier: a sword, a lightning bolt and a target */
