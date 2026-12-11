@@ -653,11 +653,7 @@ export const createRenderer = (
       0.6,
     );
     if (front) {
-      const glint = projectLocal(
-        item,
-        { x: -0.14, y: MEDAL_Y + 0.14, z },
-        yaw,
-      );
+      const glint = projectLocal(item, { x: -0.14, y: MEDAL_Y + 0.14, z }, yaw);
       ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
       ctx.beginPath();
       ctx.arc(

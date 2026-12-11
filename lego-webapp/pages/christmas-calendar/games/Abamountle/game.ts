@@ -33,11 +33,9 @@ export type ItemColor = {
 };
 
 export type RoundConfig = {
-  name: string;
   hint: string;
   shape: ShapeKind;
   unit: string;
-  startLabel: string;
   glassLabel: string;
   glassTint: string;
   glass: GlassKind;
@@ -49,18 +47,14 @@ export type RoundConfig = {
 };
 
 // Resting pieces ease toward these rotation steps so they lie flat
-const SNAP_STEPS: Partial<
-  Record<ShapeKind, { x: number; z: number; xOffset?: number }>
-> = {
+const SNAP_STEPS: Partial<Record<ShapeKind, { x: number; z: number }>> = {
   lego: { x: Math.PI, z: Math.PI },
   gift: { x: Math.PI / 2, z: Math.PI / 2 },
-  // Flat in its x/y plane, so it lies down when rx = ±π/2
-  medal: { x: Math.PI, z: Math.PI, xOffset: Math.PI / 2 },
   beer: { x: Math.PI / 2, z: Math.PI },
 };
 
-const nearestStep = (angle: number, step: number, offset = 0) =>
-  offset + Math.round((angle - offset) / step) * step;
+const nearestStep = (angle: number, step: number) =>
+  Math.round(angle / step) * step;
 
 const COMMITTEE_PALETTE: ItemColor[] = Object.values(ORGS).map(
   ({ color, light, dark }) => ({ color, light, dark }),
@@ -68,11 +62,9 @@ const COMMITTEE_PALETTE: ItemColor[] = Object.values(ORGS).map(
 
 export const ROUNDS: RoundConfig[] = [
   {
-    name: 'LEGO-klosser fra Webkom',
     hint: 'Webkom har tømt LEGO-kassa i glasset! Dra for å snu glasset og gjett hvor mange klosser som faller oppi.',
     shape: 'lego',
     unit: 'klosser',
-    startLabel: 'Slipp klossene!',
     glassLabel: 'ABAKUS',
     glass: 'jar',
     glassTint: 'rgba(191, 232, 250, 0.10)',
@@ -88,11 +80,9 @@ export const ROUNDS: RoundConfig[] = [
     ],
   },
   {
-    name: 'Abakuler til juletreet',
     hint: 'Røde abakuler og julekuler ruller ned i glasset! Kuler pakker tettere enn klosser – hvor mange er det?',
     shape: 'abakule',
     unit: 'abakuler',
-    startLabel: 'Slipp abakulene!',
     glassLabel: 'ABAKULER',
     glass: 'fishbowl',
     glassTint: 'rgba(210, 236, 255, 0.12)',
@@ -138,11 +128,9 @@ export const ROUNDS: RoundConfig[] = [
     ],
   },
   {
-    name: 'Pils på LaBamba',
     hint: 'LaBamba fyller opp til julebord! Hvor mange pils har havnet i glasset?',
     shape: 'beer',
     unit: 'pils',
-    startLabel: 'Hell oppi pilsen!',
     glassLabel: 'LABAMBA',
     glass: 'tumbler',
     glassTint: 'rgba(255, 224, 150, 0.11)',
@@ -176,25 +164,22 @@ export const ROUNDS: RoundConfig[] = [
     ],
   },
   {
-    name: 'Komitédaljer på Kontoret',
     hint: 'Komiteene har delt ut daljer for innsatsen i år. Hvor mange havnet i vasen på Kontoret?',
     shape: 'medal',
     unit: 'daljer',
-    startLabel: 'Slipp daljene!',
     glassLabel: 'KONTORET',
     glass: 'vase',
     glassTint: 'rgba(191, 232, 250, 0.10)',
     duration: 18,
-    colScale: 0.8,
-    colSquash: 4,
+    // Medals stay tumbled (no flat snapping) so faces and ribbons show
+    colScale: 0.85,
+    colSquash: 1.6,
     palette: COMMITTEE_PALETTE,
   },
   {
-    name: 'Julepakke-innspurten',
     hint: 'Siste runde! Små julepakker i full fart. Få minst 80 % i snitt for å åpne luken!',
     shape: 'gift',
     unit: 'pakker',
-    startLabel: 'Slipp pakkene!',
     glassLabel: 'GOD JUL',
     glass: 'bowl',
     glassTint: 'rgba(255, 236, 180, 0.10)',
@@ -569,7 +554,7 @@ export const createGame = (
         const snap = SNAP_STEPS[c.shape];
         if (snap) {
           const k = 1 - Math.exp(-SNAP_RATE * subDt);
-          c.rx += (nearestStep(c.rx, snap.x, snap.xOffset) - c.rx) * k;
+          c.rx += (nearestStep(c.rx, snap.x) - c.rx) * k;
           c.rz += (nearestStep(c.rz, snap.z) - c.rz) * k;
           c.vrx *= damp;
           c.vrz *= damp;

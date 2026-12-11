@@ -54,6 +54,9 @@ const Abamountle = ({ onComplete }: Props) => {
   const onCompleteRef = useRef(onComplete);
   onCompleteRef.current = onComplete;
   const actionRef = useRef<(() => void) | undefined>(undefined);
+  // Only the first round waits behind the intro; later rounds (and retries)
+  // start dropping right away
+  const autoStart = useRef(false);
 
   const currentRound = ROUNDS[roundIndex];
 
@@ -84,7 +87,12 @@ const Abamountle = ({ onComplete }: Props) => {
     const renderer = createRenderer(ctx, reducedMotion);
 
     game.current = current;
-    setPhase('ready');
+    if (autoStart.current) {
+      current.start();
+      setPhase('playing');
+    } else {
+      setPhase('ready');
+    }
     setRevealReady(false);
     setTimeLeft(ROUNDS[roundIndex].duration);
     setGuessText('');
@@ -231,6 +239,7 @@ const Abamountle = ({ onComplete }: Props) => {
 
   const advanceOrFinish = () => {
     if (roundIndex + 1 < ROUNDS.length) {
+      autoStart.current = true;
       setRoundIndex((previous) => previous + 1);
       return;
     }
@@ -243,6 +252,7 @@ const Abamountle = ({ onComplete }: Props) => {
   };
 
   const restart = () => {
+    autoStart.current = true;
     setDone(null);
     setResults([]);
     setLastResult(null);
@@ -289,7 +299,7 @@ const Abamountle = ({ onComplete }: Props) => {
       ? `Du klarte det! (${avg} % snitt)`
       : done === 'lost'
         ? `Nesten! (${avg} % snitt)`
-        : currentRound.name;
+        : 'Gjett antallet!';
 
   return (
     <div ref={root} className={styles.game}>
@@ -348,8 +358,10 @@ const Abamountle = ({ onComplete }: Props) => {
                 </div>
               ) : (
                 <p>
-                  Se {currentRound.unit} falle og gjett antallet før tiden
-                  renner ut.
+                  {ROUNDS.length} runder, {ROUNDS.length} forskjellige glass. Se
+                  tingene falle oppi, dra for å snu glasset, og gjett hvor mange
+                  det er før tiden renner ut. Du trenger {PASS_AVERAGE} %
+                  presisjon i snitt.
                 </p>
               )}
             </div>
@@ -360,7 +372,7 @@ const Abamountle = ({ onComplete }: Props) => {
               </Button>
             ) : (
               <Button dark size="large" onPress={startRound}>
-                {currentRound.startLabel}
+                Start
               </Button>
             )}
           </div>
