@@ -13,6 +13,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { Enchant } from './Enchant';
 import styles from './JuleRpg.module.css';
 import { ItemSprite } from './PixelIcon';
 import {
@@ -46,7 +47,6 @@ import {
   itemClass,
   setPieceCount,
   upgradeChance,
-  upgradeCost,
   vendorBuyPrice,
   vendorSellPrice,
 } from './data';
@@ -175,19 +175,18 @@ const ItemLine = ({
   </li>
 );
 
-const UpgradeButton = ({ game, item }: { game: Game; item: Item }) => {
+const UpgradeButton = ({
+  item,
+  onOpen,
+}: {
+  item: Item;
+  onOpen: () => void;
+}) => {
+  if (item.type === 'charm') return null;
   const plus = item.upgrade ?? 0;
-  const cost = upgradeCost(item);
-  const chance = upgradeChance(item);
-  const upgradeable = canUpgrade(item);
-  const label =
-    item.type === 'charm'
-      ? 'Sjarm kan ikke oppgraderes'
-      : !upgradeable
-        ? 'Maks +9'
-        : `Oppgrader til +${plus + 1} · ${cost} gull${
-            chance < 100 ? ` · ${chance}% sjanse` : ''
-          }`;
+  const label = canUpgrade(item)
+    ? `Oppgrader til +${plus + 1} · ${upgradeChance(item)}%`
+    : 'Fullt oppgradert';
   return (
     <Tooltip content={label}>
       <Button
@@ -195,29 +194,12 @@ const UpgradeButton = ({ game, item }: { game: Game; item: Item }) => {
         size="small"
         className={cx(styles.actionButton, styles.upgradeButton)}
         aria-label={label}
-        disabled={!upgradeable || game.c.gold < cost}
-        onPress={() => game.upgrade(item)}
+        onPress={onOpen}
       >
         <CircleArrowUp size={16} />
-        {item.type !== 'charm' &&
-          (upgradeable ? `+${plus + 1} · ${cost} g · ${chance}%` : 'Maks')}
+        {canUpgrade(item) ? `+${plus + 1}` : 'Maks'}
       </Button>
     </Tooltip>
-  );
-};
-
-const UpgradeResult = ({ game, item }: { game: Game; item: Item }) => {
-  const result = game.upgradeResult;
-  if (!result || result.itemId !== item.id) return null;
-  return (
-    <span
-      className={cx(
-        styles.upgradeResult,
-        result.kind === 'fail' ? styles.upgradeFail : styles.upgradeSuccess,
-      )}
-    >
-      {result.text}
-    </span>
   );
 };
 
@@ -606,6 +588,7 @@ export const InventoryPanel = ({ game }: { game: Game }) => {
   const [checked, setChecked] = useState<Set<string>>(() => new Set());
   const [dragging, setDragging] = useState(false);
   const [price, setPrice] = useState('50');
+  const [enchantId, setEnchantId] = useState<string | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const dragIds = useRef<string[]>([]);
   const droppedOutside = useRef(false);
@@ -664,6 +647,23 @@ export const InventoryPanel = ({ game }: { game: Game }) => {
     dragIds.current = [];
     droppedOutside.current = false;
   };
+
+  const enchanting = enchantId
+    ? [...c.inventory, ...Object.values(c.equipment)].find(
+        (item) => item?.id === enchantId,
+      )
+    : null;
+  if (enchanting) {
+    return (
+      <div className={styles.panelBody}>
+        <Enchant
+          game={game}
+          item={enchanting}
+          onBack={() => setEnchantId(null)}
+        />
+      </div>
+    );
+  }
 
   return (
     <div ref={panelRef} className={styles.panelBody}>
@@ -780,8 +780,10 @@ export const InventoryPanel = ({ game }: { game: Game }) => {
                     </Button>
                   </Tooltip>
                 )}
-                <UpgradeButton game={game} item={selected} />
-                <UpgradeResult game={game} item={selected} />
+                <UpgradeButton
+                  item={selected}
+                  onOpen={() => setEnchantId(selected.id)}
+                />
               </>
             ) : (
               <>
@@ -801,7 +803,10 @@ export const InventoryPanel = ({ game }: { game: Game }) => {
                     <Button disabled>Krever nivå {selected.level}</Button>
                   )
                 )}
-                <UpgradeButton game={game} item={selected} />
+                <UpgradeButton
+                  item={selected}
+                  onOpen={() => setEnchantId(selected.id)}
+                />
                 <input
                   className={styles.priceInput}
                   type="number"
@@ -1437,6 +1442,7 @@ const HELP_OTHER: HelpKey[] = [
   { keys: 'Enter', what: 'Chat' },
   { keys: 'M', what: 'Kart' },
   { keys: 'I', what: 'Ryggsekk' },
+  { keys: 'T', what: 'Talenter' },
   { keys: 'H', what: 'Raids' },
   { keys: 'U', what: 'Auksjonshus' },
   { keys: '?', what: 'Hjelp' },

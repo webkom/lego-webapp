@@ -1852,3 +1852,528 @@
   border-color: #d1201b;
   box-shadow: 0 0 0 2px rgba(209, 32, 27, 0.3);
 }
+
+.countNew {
+  padding: 0 5px;
+  border-radius: 8px;
+  background: #f2c94c;
+  color: #1a1a1a;
+  animation: ultPulse 1.2s ease-in-out infinite;
+}
+
+.talentTop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-sm);
+  margin-bottom: var(--spacing-sm);
+}
+
+.talentTop > :first-child {
+  flex: 1 1 260px;
+}
+
+.lanes {
+  display: grid;
+  gap: 14px var(--spacing-sm);
+  align-items: stretch;
+}
+
+.laneHead {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  border-bottom: 3px solid var(--border-gray);
+  text-align: center;
+}
+
+.laneHead span {
+  color: var(--secondary-font-color);
+  font-size: 11px;
+}
+
+.laneMine {
+  border-bottom-color: var(--lego-red-color);
+}
+
+.laneLevel {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--lego-font-color);
+  font-size: 12px;
+  font-weight: bold;
+}
+
+.laneLocked {
+  color: var(--secondary-font-color);
+  font-weight: normal;
+}
+
+.sharedRow {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  grid-column: 2 / -1;
+  padding: 8px;
+  border: 1px dashed var(--border-gray);
+  border-radius: var(--border-radius-md);
+  background: var(--additive-background);
+}
+
+.sharedLabel {
+  color: var(--secondary-font-color);
+  font-size: 10px;
+  font-weight: bold;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.sharedCards {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--spacing-sm);
+
+  @media (--small-viewport) {
+    grid-template-columns: 1fr;
+  }
+}
+
+.talent {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-height: 64px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-gray);
+  border-radius: var(--border-radius-md);
+  background: var(--lego-card-color);
+  color: var(--lego-font-color);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  line-height: 1.25;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+
+.talent strong {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.talent span {
+  color: var(--secondary-font-color);
+  font-size: 12px;
+}
+
+.talent:disabled {
+  cursor: default;
+}
+
+.talent.linked::before {
+  content: '';
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  width: 2px;
+  height: 14px;
+  background: var(--border-gray);
+}
+
+.talent.available {
+  border: 2px solid var(--lego-red-color);
+  box-shadow: 0 0 0 3px
+    color-mix(in srgb, var(--lego-red-color) 15%, transparent);
+}
+
+.talent.available:hover {
+  box-shadow: 0 0 0 4px
+    color-mix(in srgb, var(--lego-red-color) 25%, transparent);
+}
+
+.talent.learned {
+  border: 2px solid var(--success-color);
+  background: color-mix(
+    in srgb,
+    var(--success-color) 10%,
+    var(--lego-card-color)
+  );
+}
+
+.talent.learned strong {
+  color: var(--success-color);
+}
+
+.talent.learned.linked::before {
+  background: var(--success-color);
+}
+
+.talent.closed {
+  opacity: 0.4;
+}
+
+.enchant {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--spacing-sm);
+  text-align: center;
+}
+
+.enchantHead {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  align-self: stretch;
+}
+
+.forge {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 190px;
+  height: 190px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--rarity) 22%, transparent) 0%,
+    var(--additive-background) 60%,
+    transparent 72%
+  );
+}
+
+.forgeRing {
+  position: absolute;
+  inset: 0;
+  transform: rotate(-90deg);
+}
+
+.forgeRing circle {
+  fill: none;
+  stroke: var(--border-gray);
+  stroke-width: 3;
+}
+
+.forgeRing .forgeCharge {
+  stroke: var(--rarity);
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-dasharray: 290;
+  stroke-dashoffset: 290;
+}
+
+.forgeItem {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 110px;
+  height: 110px;
+  border: 2px solid var(--rarity);
+  border-radius: 16px;
+  background: var(--lego-card-color);
+  box-shadow: 0 0 0 4px var(--additive-background);
+}
+
+.forgeRays {
+  position: absolute;
+  inset: -20px;
+  border-radius: 50%;
+  opacity: 0;
+  background: repeating-conic-gradient(
+    from 0deg,
+    color-mix(in srgb, var(--rarity) 55%, transparent) 0deg 8deg,
+    transparent 8deg 24deg
+  );
+  mask: radial-gradient(circle, transparent 30%, #000 40%, transparent 70%);
+}
+
+.forgeSpark {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 6px;
+  height: 6px;
+  margin: -3px;
+  opacity: 0;
+  background: var(--rarity);
+  transform: rotate(var(--a)) translateY(-90px);
+}
+
+.forge-charging .forgeCharge {
+  animation: forgeFill 1.3s linear forwards;
+}
+
+.forge-charging .forgeItem {
+  animation: forgeShake 1.3s ease-in forwards;
+}
+
+.forge-charging .forgeSpark {
+  animation: sparkIn 0.45s ease-in infinite;
+  animation-delay: calc(var(--a) / 360deg * 0.45s);
+}
+
+.forge-success .forgeCharge {
+  stroke-dashoffset: 0;
+}
+
+.forge-success .forgeRays {
+  animation: raysSpin 2.2s ease-out forwards;
+}
+
+.forge-success .forgeItem {
+  animation: forgePop 0.6s cubic-bezier(0.2, 1.8, 0.4, 1);
+  box-shadow:
+    0 0 0 4px var(--additive-background),
+    0 0 28px var(--rarity);
+}
+
+.forge-success .forgeSpark {
+  animation: sparkOut 0.9s ease-out forwards;
+}
+
+.forge-fail .forgeItem {
+  animation: forgeHit 0.5s ease-out;
+  border-color: var(--danger-color);
+  filter: grayscale(0.6);
+}
+
+.forge-fail .forgeCharge {
+  stroke: var(--danger-color);
+  stroke-dashoffset: 0;
+  animation: failFade 1.2s ease-out forwards;
+}
+
+.forgePop,
+.forgeFail {
+  position: absolute;
+  z-index: 2;
+  bottom: -6px;
+  font-weight: 900;
+  pointer-events: none;
+}
+
+.forgePop {
+  color: var(--rarity);
+  font-size: 34px;
+  text-shadow:
+    0 2px 0 rgba(0, 0, 0, 0.35),
+    0 0 18px var(--rarity);
+  animation: popText 0.7s cubic-bezier(0.2, 1.8, 0.4, 1);
+}
+
+.forgeFail {
+  display: flex;
+  flex-direction: column;
+  color: var(--danger-color);
+  font-size: 20px;
+  animation: popText 0.5s ease-out;
+}
+
+.forgeFail span {
+  color: var(--secondary-font-color);
+  font-size: 12px;
+  font-weight: bold;
+}
+
+@keyframes forgeFill {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes forgeShake {
+  0% {
+    transform: none;
+  }
+  40% {
+    transform: translate(1px, -1px) rotate(1deg);
+  }
+  55% {
+    transform: translate(-2px, 1px) rotate(-2deg) scale(1.02);
+  }
+  70% {
+    transform: translate(3px, -2px) rotate(3deg) scale(1.04);
+  }
+  80% {
+    transform: translate(-4px, 2px) rotate(-4deg) scale(1.06);
+  }
+  90% {
+    transform: translate(5px, -3px) rotate(5deg) scale(1.08);
+    filter: brightness(1.6);
+  }
+  100% {
+    transform: scale(1.1);
+    filter: brightness(2.2);
+  }
+}
+
+@keyframes sparkIn {
+  0% {
+    opacity: 0;
+    transform: rotate(var(--a)) translateY(-95px);
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(var(--a)) translateY(-30px);
+  }
+}
+
+@keyframes sparkOut {
+  0% {
+    opacity: 1;
+    transform: rotate(var(--a)) translateY(-40px) scale(1.5);
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(var(--a)) translateY(-130px) scale(0.5);
+  }
+}
+
+@keyframes raysSpin {
+  0% {
+    opacity: 0;
+    transform: rotate(0deg) scale(0.6);
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(90deg) scale(1.15);
+  }
+}
+
+@keyframes forgePop {
+  0% {
+    transform: scale(1.25);
+    filter: brightness(2.5);
+  }
+  100% {
+    transform: none;
+    filter: none;
+  }
+}
+
+@keyframes forgeHit {
+  0%,
+  100% {
+    transform: none;
+  }
+  20% {
+    transform: translateX(-8px) rotate(-3deg);
+  }
+  40% {
+    transform: translateX(7px) rotate(2deg);
+  }
+  60% {
+    transform: translateX(-4px);
+  }
+  80% {
+    transform: translateX(2px);
+  }
+}
+
+@keyframes failFade {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes popText {
+  0% {
+    opacity: 0;
+    transform: scale(0.3) translateY(10px);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .forge * {
+    animation-duration: 0.01s !important;
+  }
+}
+
+.enchantLevels {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  font-size: 22px;
+  font-weight: bold;
+}
+
+.enchantNext {
+  color: var(--success-color);
+  font-weight: bold;
+}
+
+.enchantStats {
+  display: grid;
+  gap: 2px;
+  min-width: 240px;
+  font-size: var(--font-size-sm);
+}
+
+.enchantStats > div {
+  display: grid;
+  grid-template-columns: 1fr 60px 90px;
+  gap: var(--spacing-sm);
+  text-align: left;
+}
+
+.enchantChance {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: min(320px, 100%);
+}
+
+.chanceHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+
+.chanceHead strong {
+  font-size: 22px;
+}
+
+.chanceBar {
+  display: flex;
+  height: 10px;
+  overflow: hidden;
+  border-radius: 5px;
+  background: var(--additive-background);
+}
+
+.chanceBar i {
+  height: 100%;
+  background: var(--success-color);
+  transition: width 0.3s;
+}
+
+.chanceBar .chanceStack {
+  background: var(--color-yellow-4);
+}
+
+.enchantButton {
+  min-width: 220px;
+}
+
+.enchantMaxed {
+  margin: 0;
+  color: var(--secondary-font-color);
+}

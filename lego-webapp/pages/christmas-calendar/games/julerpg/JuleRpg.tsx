@@ -20,6 +20,7 @@ import {
   Zap,
   Gavel,
   Ghost,
+  GitFork,
   Lock,
   Orbit,
   ShieldPlus,
@@ -53,11 +54,11 @@ import {
   ShopPanel,
   WorldMap,
 } from './Panels';
+import { TalentTree } from './TalentTree';
 import { createCharacter, maxHp, normalizeCharacter } from './character';
 import {
   CLASS_COLORS,
   CLASS_INFO,
-  DODGE_CD,
   CLASS_NAMES,
   COLORS,
   DRAGONS,
@@ -94,6 +95,7 @@ type Panel =
   | 'help'
   | 'map'
   | 'shop'
+  | 'talents'
   | null;
 
 const KEYS: Record<string, [number, number]> = {
@@ -702,6 +704,8 @@ const GameView = ({
         chatRef.current?.focus();
       } else if (key === '?') {
         setPanel((p) => (p === 'help' ? null : 'help'));
+      } else if (key === 't') {
+        setPanel((p) => (p === 'talents' ? null : 'talents'));
       } else if (key === 'escape') {
         setPanel(null);
       }
@@ -798,6 +802,20 @@ const GameView = ({
           )}
         </div>
         <div className={styles.tools}>
+          <Tooltip content="Talenter (T)">
+            <Button
+              flat
+              aria-label="Talenter"
+              onPress={() => setPanel('talents')}
+            >
+              <Icon iconNode={<GitFork />} size={20} />
+              {game.talentPoints > 0 && (
+                <span className={cx(styles.count, styles.countNew)}>
+                  {game.talentPoints}
+                </span>
+              )}
+            </Button>
+          </Tooltip>
           <Tooltip content="Kart (M)">
             <Button flat aria-label="Kart" onPress={() => setPanel('map')}>
               <Icon iconNode={<MapIcon />} size={20} />
@@ -1131,7 +1149,9 @@ const GameView = ({
             const label =
               skill === 'dodge' ? 'Unnvik' : SKILLS[game.c.cls][skill][0];
             const total =
-              skill === 'dodge' ? DODGE_CD : game.cooldown(skill, now);
+              skill === 'dodge'
+                ? game.dodgeCooldown
+                : game.cooldown(skill, now);
             const frac = total > 0 ? Math.min(1, left / total) : 0;
             const locked = skill === 'ult' && !game.ultUnlocked;
             const starved =
@@ -1228,7 +1248,11 @@ const GameView = ({
         onOpenChange={(open) => {
           if (!open) setPanel(null);
         }}
-        contentClassName={panel === 'auction' ? styles.auctionModal : undefined}
+        contentClassName={
+          panel === 'auction' || panel === 'talents'
+            ? styles.auctionModal
+            : undefined
+        }
         title={
           {
             inventory: 'Ryggsekk',
@@ -1238,6 +1262,7 @@ const GameView = ({
             raids: 'Raids',
             help: 'Hjelp',
             map: 'Kart over Juleverdenen',
+            talents: `Talenter for ${CLASS_NAMES[game.c.cls]}`,
             shop: `Handel med ${
               VILLAGERS.find((villager) => villager.id === shopVillager)
                 ?.name ?? VILLAGERS[0].name
@@ -1246,6 +1271,7 @@ const GameView = ({
         }
       >
         {panel === 'inventory' && <InventoryPanel game={game} />}
+        {panel === 'talents' && <TalentTree game={game} />}
         {panel === 'shop' && (
           <ShopPanel game={game} villagerId={shopVillager ?? VILLAGERS[0].id} />
         )}
