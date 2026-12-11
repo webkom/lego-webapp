@@ -13,6 +13,8 @@ export type Glass = {
   // Narrowest radius from the widest point up to the rim; pieces must fit
   // through it on the way in.
   neckRadius: number;
+  // Volume below USABLE_HEIGHT of the glass; pieces are sized from this so
+  // even wide-topped glasses like the bowl don't overflow
   volume: number;
 };
 
@@ -27,9 +29,11 @@ export const MAX_COUNT = 200;
 const COUNT_MEDIAN = 75;
 const COUNT_SIGMA = 0.45;
 
-const FILL_MIN = 0.3;
-const FILL_MAX = 0.58;
-const PACKING = 0.6;
+const USABLE_HEIGHT = 0.8;
+const FILL_MIN = 0.35;
+const FILL_MAX = 0.7;
+// How densely pieces settle (share of space actually filled)
+export const DEFAULT_PACKING = 0.6;
 
 const MIN_HALF_SIZE = 0.09;
 const MAX_HALF_SIZE = 0.32;
@@ -89,7 +93,7 @@ export const makeGlass = (kind: GlassKind): Glass => {
 
   // Frustum sum from the floor up, in thin slices
   const slices = 60;
-  const dy = (height - GLASS_FLOOR) / slices;
+  const dy = (height * USABLE_HEIGHT - GLASS_FLOOR) / slices;
   for (let i = 0; i < slices; i++) {
     const r = glassRadius(glass, GLASS_FLOOR + (i + 0.5) * dy);
     glass.volume += Math.PI * r * r * dy;
@@ -131,9 +135,10 @@ export const pieceHalfSize = (
   count: number,
   colScale: number,
   colSquash: number,
+  packing = DEFAULT_PACKING,
 ) => {
   const fill = randomRange(FILL_MIN, FILL_MAX);
-  const unitVolume = ((4 / 3) * Math.PI * colScale ** 3) / colSquash / PACKING;
+  const unitVolume = ((4 / 3) * Math.PI * colScale ** 3) / colSquash / packing;
   const size = Math.cbrt((fill * glass.volume) / (count * unitVolume));
   const maxSize = Math.min(MAX_HALF_SIZE, glass.neckRadius * 0.35);
   return Math.max(MIN_HALF_SIZE, Math.min(maxSize, size));

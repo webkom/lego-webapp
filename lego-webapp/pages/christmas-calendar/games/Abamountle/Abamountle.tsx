@@ -1,14 +1,7 @@
 import { Button } from '@webkom/lego-bricks';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import styles from './Abamountle.module.css';
-import {
-  HEIGHT,
-  PASS_AVERAGE,
-  ROUNDS,
-  WIDTH,
-  accuracyComment,
-  createGame,
-} from './game';
+import { HEIGHT, PASS_AVERAGE, ROUNDS, WIDTH, createGame } from './game';
 import { RENDER_SCALE, createRenderer } from './render';
 import type { Game, Phase, RoundResult } from './game';
 import type { ChangeEvent, FormEvent, PointerEvent } from 'react';
@@ -33,7 +26,6 @@ const Abamountle = ({ onComplete }: Props) => {
   const [timeLeft, setTimeLeft] = useState(ROUNDS[0].duration);
   const [guessText, setGuessText] = useState('');
   const [results, setResults] = useState<RoundResult[]>([]);
-  const [lastResult, setLastResult] = useState<RoundResult | null>(null);
   const [revealReady, setRevealReady] = useState(false);
   const [done, setDone] = useState<'won' | 'lost' | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -72,7 +64,6 @@ const Abamountle = ({ onComplete }: Props) => {
     const result = current.submit(validGuess, timedOut);
     setPhase('reveal');
     setRevealReady(false);
-    setLastResult(result);
     setResults((previous) => [...previous, result]);
   }, []);
 
@@ -96,7 +87,6 @@ const Abamountle = ({ onComplete }: Props) => {
     setRevealReady(false);
     setTimeLeft(ROUNDS[roundIndex].duration);
     setGuessText('');
-    setLastResult(null);
 
     let frame = 0;
     let last = performance.now();
@@ -255,7 +245,6 @@ const Abamountle = ({ onComplete }: Props) => {
     autoStart.current = true;
     setDone(null);
     setResults([]);
-    setLastResult(null);
     setRoundIndex(0);
     setAttempt((previous) => previous + 1);
   };
@@ -286,20 +275,25 @@ const Abamountle = ({ onComplete }: Props) => {
   };
 
   const avg = averageAccuracy(results);
+  // How the latest round moved the average (shown while revealing it)
+  const avgDelta =
+    phase === 'reveal' && done === null && results.length > 1
+      ? avg - averageAccuracy(results.slice(0, -1))
+      : null;
   const timerPct = Math.max(
     0,
     Math.min(100, (timeLeft / currentRound.duration) * 100),
   );
   const secondsDisplay = `:${String(Math.ceil(timeLeft)).padStart(2, '0')}`;
-  // Reveal feedback lives in the dialog/controls so the glass stays visible
   const showOverlay = done !== null || phase === 'ready';
 
   const overlayTitle =
     done === 'won'
-      ? `Du klarte det! (${avg} % snitt)`
+      ? 'Du klarte det!'
       : done === 'lost'
-        ? `Nesten! (${avg} % snitt)`
-        : 'Gjett antallet!';
+        ? 'Litt for lite'
+        : 'Gjett antallet';
+  const shortBy = Math.max(0, PASS_AVERAGE - avg);
 
   return (
     <div ref={root} className={styles.game}>
@@ -309,20 +303,16 @@ const Abamountle = ({ onComplete }: Props) => {
             Runde {roundIndex + 1}/{ROUNDS.length}
           </strong>
           <strong>
-            {results.length > 0
-              ? `Snitt: ${avg} % (krav ${PASS_AVERAGE} %)`
-              : `Krav: ${PASS_AVERAGE} % snitt`}
+            {results.length > 0 ? `Snitt ${avg} %` : `Krav ${PASS_AVERAGE} %`}
+            {avgDelta !== null && avgDelta !== 0 && (
+              <span
+                className={avgDelta > 0 ? styles.deltaUp : styles.deltaDown}
+              >
+                {avgDelta > 0 ? ` +${avgDelta}` : ` −${-avgDelta}`}
+              </span>
+            )}
           </strong>
         </div>
-        <p>
-          {done === 'won'
-            ? 'Luken er fullført! Solid øyemål.'
-            : done === 'lost'
-              ? `Du trenger minst ${PASS_AVERAGE} % presisjon i snitt for å åpne luken.`
-              : phase === 'reveal' && lastResult
-                ? `Fasit: ${lastResult.actual} ${currentRound.unit}. Ditt gjett: ${lastResult.guess ?? 'ingen'} (${lastResult.accuracy} %). ${accuracyComment(lastResult)}`
-                : currentRound.hint}
-        </p>
       </div>
 
       <div className={styles.stage}>
@@ -344,24 +334,28 @@ const Abamountle = ({ onComplete }: Props) => {
             <div className={styles.notice}>
               <strong>{overlayTitle}</strong>
               {done !== null ? (
-                <div className={styles.summaryList}>
-                  {results.map((r) => (
-                    <div key={r.roundIndex} className={styles.summaryRow}>
-                      <span>
-                        R{r.roundIndex + 1}: {ROUNDS[r.roundIndex].unit}
-                      </span>
-                      <span>
-                        {r.guess ?? '–'} / {r.actual} ({r.accuracy} %)
-                      </span>
-                    </div>
-                  ))}
-                </div>
+                <>
+                  <p>
+                    {done === 'won'
+                      ? `Snitt ${avg} %, kravet var ${PASS_AVERAGE} %.`
+                      : `Snitt ${avg} %, ${shortBy} prosentpoeng under kravet på ${PASS_AVERAGE} %.`}
+                  </p>
+                  <div className={styles.summaryList}>
+                    {results.map((r) => (
+                      <div key={r.roundIndex} className={styles.summaryRow}>
+                        <span>{ROUNDS[r.roundIndex].unit}</span>
+                        <span>
+                          {r.guess ?? '–'} / {r.actual} ({r.accuracy} %)
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </>
               ) : (
                 <p>
-                  {ROUNDS.length} runder, {ROUNDS.length} forskjellige glass. Se
-                  tingene falle oppi, dra for å snu glasset, og gjett hvor mange
-                  det er før tiden renner ut. Du trenger {PASS_AVERAGE} %
-                  presisjon i snitt.
+                  {ROUNDS.length} glass fylles opp. Gjett hvor mange gjenstander
+                  er i hvert før tiden renner ut. Du trenger {PASS_AVERAGE}% i
+                  snitt.
                 </p>
               )}
             </div>
@@ -440,7 +434,7 @@ const Abamountle = ({ onComplete }: Props) => {
             disabled={!revealReady}
             onClick={advanceOrFinish}
           >
-            {roundIndex + 1 < ROUNDS.length ? 'Neste runde →' : 'Se resultat'}
+            {roundIndex + 1 < ROUNDS.length ? 'Neste runde' : 'Se resultat'}
           </button>
         ) : (
           <button
@@ -448,7 +442,7 @@ const Abamountle = ({ onComplete }: Props) => {
             className={styles.submitButton}
             disabled={phase !== 'playing' || guessText.trim().length === 0}
           >
-            Gjett ↵
+            Gjett
           </button>
         )}
       </form>

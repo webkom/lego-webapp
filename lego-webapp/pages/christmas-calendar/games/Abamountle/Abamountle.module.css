@@ -14,14 +14,17 @@
   composes: dialog from '../IceTower/IceTower.module.css';
 }
 
-@media (--small-viewport) {
-  .dialog {
-    min-height: 7em;
-  }
+.game > .dialog {
+  min-height: 0;
+  padding: var(--spacing-xs) var(--spacing-sm);
 }
 
-.dialog p {
-  margin: var(--spacing-xs) 0 0;
+.deltaUp {
+  color: #1f7a3a;
+}
+
+.deltaDown {
+  color: #d1201b;
 }
 
 .status {

@@ -1,4 +1,3 @@
-import { ORGS } from '../Bodegaen/roster';
 import { HULLS, rotator } from './geometry';
 import {
   GLASS_FLOOR,
@@ -13,17 +12,29 @@ import type { Glass, GlassKind } from './glass';
 export const WIDTH = 280;
 export const HEIGHT = 240;
 
-export const PASS_AVERAGE = 80;
+export const PASS_AVERAGE = 85;
 
+// Position-based dynamics: integrate, push pieces apart a few times, then
+// derive velocity from how far each piece actually moved. Corrections stick,
+// so piles stack instead of slowly sinking into each other.
 const GRAVITY = 14;
 const SUBSTEPS = 4;
-const RELAX_PASSES = 3;
+const SOLVER_ITERATIONS = 8;
+const MAX_SPEED = 9;
+// Per-second damping of sliding/spin while touching something
+const CONTACT_FRICTION = 14;
+const CONTACT_SPIN_DAMPING = 10;
+// Pieces that stay this slow for SLEEP_TIME freeze and act as solid ground
+const SLEEP_SPEED = 0.18;
+const SLEEP_TIME = 0.3;
+// Pair candidates are gathered once per substep with this much slack
+const NEIGHBOR_SLACK = 1.35;
 // Spawn spread grows with the count so big drops don't pile up mid-air
 const SPAWN_BASE = 1.4;
 const SPAWN_PER_ITEM = 0.014;
 const SNAP_RATE = 9;
 
-export type ShapeKind = 'lego' | 'abakule' | 'beer' | 'medal' | 'gift';
+export type ShapeKind = 'lego' | 'ball' | 'beer' | 'duck' | 'gift';
 
 export type ItemColor = {
   color: string;
@@ -33,16 +44,16 @@ export type ItemColor = {
 };
 
 export type RoundConfig = {
-  hint: string;
   shape: ShapeKind;
   unit: string;
-  glassLabel: string;
   glassTint: string;
   glass: GlassKind;
   duration: number;
   colScale: number;
   // Collider squash along y (>1 = flatter), e.g. for flat LEGO bricks
   colSquash?: number;
+  // Share of space the settled pieces fill; lower = smaller pieces
+  packing?: number;
   palette: ItemColor[];
 };
 
@@ -51,21 +62,17 @@ const SNAP_STEPS: Partial<Record<ShapeKind, { x: number; z: number }>> = {
   lego: { x: Math.PI, z: Math.PI },
   gift: { x: Math.PI / 2, z: Math.PI / 2 },
   beer: { x: Math.PI / 2, z: Math.PI },
+  // Rubber ducks always come to rest upright
+  duck: { x: Math.PI * 2, z: Math.PI * 2 },
 };
 
 const nearestStep = (angle: number, step: number) =>
   Math.round(angle / step) * step;
 
-const COMMITTEE_PALETTE: ItemColor[] = Object.values(ORGS).map(
-  ({ color, light, dark }) => ({ color, light, dark }),
-);
-
 export const ROUNDS: RoundConfig[] = [
   {
-    hint: 'Webkom har tømt LEGO-kassa i glasset! Dra for å snu glasset og gjett hvor mange klosser som faller oppi.',
     shape: 'lego',
     unit: 'klosser',
-    glassLabel: 'ABAKUS',
     glass: 'jar',
     glassTint: 'rgba(191, 232, 250, 0.10)',
     duration: 18,
@@ -80,58 +87,21 @@ export const ROUNDS: RoundConfig[] = [
     ],
   },
   {
-    hint: 'Røde abakuler og julekuler ruller ned i glasset! Kuler pakker tettere enn klosser – hvor mange er det?',
-    shape: 'abakule',
-    unit: 'abakuler',
-    glassLabel: 'ABAKULER',
+    shape: 'ball',
+    unit: 'kuler',
     glass: 'fishbowl',
     glassTint: 'rgba(210, 236, 255, 0.12)',
     duration: 18,
     colScale: 1.03,
     palette: [
-      {
-        color: '#d1201b',
-        light: '#e8524a',
-        dark: '#8e0f0c',
-        accent: '#ffd069',
-      },
-      {
-        color: '#c01c17',
-        light: '#df453e',
-        dark: '#7b0d0a',
-        accent: '#ffd069',
-      },
-      {
-        color: '#e22922',
-        light: '#ff7068',
-        dark: '#9b1310',
-        accent: '#ffd069',
-      },
-      {
-        color: '#a81612',
-        light: '#d13b35',
-        dark: '#660a08',
-        accent: '#ffd069',
-      },
-      {
-        color: '#efb300',
-        light: '#ffd069',
-        dark: '#a57800',
-        accent: '#ffd069',
-      },
-      {
-        color: '#f2f2f2',
-        light: '#ffffff',
-        dark: '#bdbdbd',
-        accent: '#ffd069',
-      },
+      { color: '#d1201b', light: '#e8524a', dark: '#8e0f0c' },
+      { color: '#c81d18', light: '#e24a42', dark: '#860d0a' },
+      { color: '#d92520', light: '#ee5a52', dark: '#941210' },
     ],
   },
   {
-    hint: 'LaBamba fyller opp til julebord! Hvor mange pils har havnet i glasset?',
     shape: 'beer',
     unit: 'pils',
-    glassLabel: 'LABAMBA',
     glass: 'tumbler',
     glassTint: 'rgba(255, 224, 150, 0.11)',
     duration: 18,
@@ -164,23 +134,50 @@ export const ROUNDS: RoundConfig[] = [
     ],
   },
   {
-    hint: 'Komiteene har delt ut daljer for innsatsen i år. Hvor mange havnet i vasen på Kontoret?',
-    shape: 'medal',
-    unit: 'daljer',
-    glassLabel: 'KONTORET',
+    shape: 'duck',
+    unit: 'ender',
     glass: 'vase',
     glassTint: 'rgba(191, 232, 250, 0.10)',
     duration: 18,
-    // Medals stay tumbled (no flat snapping) so faces and ribbons show
-    colScale: 0.85,
-    colSquash: 1.6,
-    palette: COMMITTEE_PALETTE,
+    colScale: 0.88,
+    palette: [
+      {
+        color: '#f5c400',
+        light: '#ffe066',
+        dark: '#b38900',
+        accent: '#f0962a',
+      },
+      {
+        color: '#f5c400',
+        light: '#ffe066',
+        dark: '#b38900',
+        accent: '#f0962a',
+      },
+      {
+        color: '#f5c400',
+        light: '#ffe066',
+        dark: '#b38900',
+        accent: '#f0962a',
+      },
+      {
+        color: '#d1201b',
+        light: '#e8524a',
+        dark: '#8e0f0c',
+        accent: '#f0962a',
+      },
+      {
+        color: '#f2f2f2',
+        light: '#ffffff',
+        dark: '#bdbdbd',
+        accent: '#f0962a',
+      },
+    ],
   },
   {
-    hint: 'Siste runde! Små julepakker i full fart. Få minst 80 % i snitt for å åpne luken!',
     shape: 'gift',
     unit: 'pakker',
-    glassLabel: 'GOD JUL',
+    // Big boxes can't fill the bowl's curved bottom, so they pack loosely
+    packing: 0.42,
     glass: 'bowl',
     glassTint: 'rgba(255, 236, 180, 0.10)',
     duration: 16,
@@ -245,6 +242,12 @@ export type Item = {
   accent?: string;
   spawned: boolean;
   spawnAt: number;
+  prevX: number;
+  prevY: number;
+  prevZ: number;
+  touching: boolean;
+  stillTime: number;
+  asleep: boolean;
 };
 
 export type Phase = 'ready' | 'playing' | 'reveal';
@@ -255,6 +258,15 @@ export type RoundResult = {
   guess: number | null;
   accuracy: number;
   timedOut: boolean;
+};
+
+export const accuracyComment = (result: RoundResult): string => {
+  if (result.timedOut && result.guess === null) return 'Tiden gikk ut';
+  if (result.guess === result.actual) return 'Helt riktig!';
+  if (result.accuracy >= 90) return 'Nesten perfekt!';
+  if (result.accuracy >= 75) return 'Bra gjett!';
+  if (result.accuracy >= 50) return 'Et stykke unna';
+  return 'Langt unna';
 };
 
 export type State = {
@@ -314,26 +326,13 @@ const createItem = (
     accent: tone.accent,
     spawned: false,
     spawnAt: (id / Math.max(1, total)) * (SPAWN_BASE + total * SPAWN_PER_ITEM),
+    prevX: 0,
+    prevY: 0,
+    prevZ: 0,
+    touching: false,
+    stillTime: 0,
+    asleep: false,
   };
-};
-
-export const accuracyComment = (result: RoundResult): string => {
-  if (result.timedOut && result.guess === null) {
-    return 'Tiden gikk ut før du fikk gjettet!';
-  }
-  if (result.guess === result.actual) {
-    return 'Spot on! Rett inn i Bankkom!';
-  }
-  if (result.accuracy >= 92) {
-    return 'Imponerende øyemål! Webkom er stolte.';
-  }
-  if (result.accuracy >= 80) {
-    return 'Godt gjettet! Solid kontroll.';
-  }
-  if (result.accuracy >= 60) {
-    return 'Ikke verst, men litt slingringsmonn.';
-  }
-  return 'Litt mye på LaBamba i kveld?';
 };
 
 export type Game = {
@@ -357,9 +356,9 @@ export const createGame = (
     targetCount,
     config.colScale,
     config.colSquash ?? 1,
+    config.packing,
   );
 
-  // Shuffle palette assignment order so colors mix naturally across drops
   const items = Array.from({ length: targetCount }, (_, i) =>
     createItem(i, targetCount, config, glass, halfSize),
   );
@@ -396,174 +395,244 @@ export const createGame = (
     elapsed: 0,
   };
 
-  const pushOffWall = (c: Item, nx: number, nz: number, depth: number) => {
-    c.x -= nx * depth;
-    c.z -= nz * depth;
-    const vRad = c.vx * nx + c.vz * nz;
-    if (vRad > 0) {
-      c.vx -= 1.2 * vRad * nx;
-      c.vz -= 1.2 * vRad * nz;
-      c.vx *= 0.85;
-      c.vz *= 0.85;
-    }
-  };
+  type Pair = { a: Item; b: Item; nx: number; ny: number; nz: number };
 
-  // Keep every hull point above the glass floor and inside the conical wall,
-  // so no corner, stud or handle pokes through the glass.
-  const contain = (c: Item) => {
-    const rotate = rotator(c.rx, c.ry, c.rz);
-    const pts = c.hull ? c.hull.map((v) => rotate(v, c.halfSize)) : null;
+  const squashOf = (a: Item, b: Item) => (a.colSquash + b.colSquash) * 0.5;
 
-    let lowest = -c.halfSize;
-    if (pts) {
-      lowest = Infinity;
-      for (const p of pts) lowest = Math.min(lowest, p.y);
-    }
-    const minY = GLASS_FLOOR - lowest;
-    if (c.y < minY) {
-      c.y = minY;
-      if (c.vy < 0) c.vy = -c.vy * 0.18;
-      c.vx *= 0.78;
-      c.vz *= 0.78;
-      c.vrx *= 0.78;
-      c.vry *= 0.78;
-      c.vrz *= 0.78;
+  // Candidate pairs from a uniform grid, so 200 pieces don't cost 20 000
+  // pair checks per solver iteration
+  const findPairs = (active: Item[]): Pair[] => {
+    const cell = active[0].colRadius * 2 * NEIGHBOR_SLACK;
+    const key = (ix: number, iy: number, iz: number) =>
+      ((ix + 64) * 128 + (iy + 64)) * 128 + (iz + 64);
+    const grid = new Map<number, Item[]>();
+    for (const c of active) {
+      const k = key(
+        Math.floor(c.x / cell),
+        Math.floor(c.y / cell),
+        Math.floor(c.z / cell),
+      );
+      const bucket = grid.get(k);
+      if (bucket) bucket.push(c);
+      else grid.set(k, [c]);
     }
 
-    if (!pts) {
-      const rDist = Math.hypot(c.x, c.z);
-      const depth = rDist - (glassRadius(glass, c.y) - c.halfSize);
-      if (depth > 0 && rDist > 1e-5) {
-        pushOffWall(c, c.x / rDist, c.z / rDist, depth);
-      }
-      return;
-    }
-
-    for (const p of pts) {
-      const px = c.x + p.x;
-      const pz = c.z + p.z;
-      const r = Math.hypot(px, pz);
-      const depth = r - glassRadius(glass, c.y + p.y);
-      if (depth > 0 && r > 1e-5) {
-        pushOffWall(c, px / r, pz / r, depth);
-      }
-    }
-  };
-
-  const stepPhysics = (subDt: number) => {
-    const active: Item[] = [];
-    for (const c of state.items) {
-      if (!c.spawned) continue;
-      active.push(c);
-      c.vy -= GRAVITY * subDt;
-      c.x += c.vx * subDt;
-      c.y += c.vy * subDt;
-      c.z += c.vz * subDt;
-      c.rx += c.vrx * subDt;
-      c.ry += c.vry * subDt;
-      c.rz += c.vrz * subDt;
-    }
-
-    for (let pass = 0; pass < RELAX_PASSES; pass++) {
-      // Pairwise item separation & impulse
-      for (let i = 0; i < active.length; i++) {
-        const a = active[i];
-        for (let j = i + 1; j < active.length; j++) {
-          const b = active[j];
-          const squash = (a.colSquash + b.colSquash) * 0.5;
-          let dx = b.x - a.x;
-          let dy = (b.y - a.y) * squash;
-          let dz = b.z - a.z;
-          let distSq = dx * dx + dy * dy + dz * dz;
-          const minDist = a.colRadius + b.colRadius;
-          if (distSq >= minDist * minDist) continue;
-
-          if (distSq < 1e-8) {
-            dx = 0.01;
-            dy = 0.02;
-            dz = 0.01;
-            distSq = dx * dx + dy * dy + dz * dz;
-          }
-          const dist = Math.sqrt(distSq);
-          const nx = dx / dist;
-          const ny = dy / dist;
-          const nz = dz / dist;
-          const overlap = (minDist - dist) * 0.5;
-
-          a.x -= nx * overlap;
-          a.y -= (ny * overlap) / squash;
-          a.z -= nz * overlap;
-          b.x += nx * overlap;
-          b.y += (ny * overlap) / squash;
-          b.z += nz * overlap;
-
-          const rvx = b.vx - a.vx;
-          const rvy = b.vy - a.vy;
-          const rvz = b.vz - a.vz;
-          const relN = rvx * nx + rvy * ny + rvz * nz;
-
-          if (relN < 0) {
-            const restitution = 0.14;
-            const jImp = -(1 + restitution) * relN * 0.5;
-            a.vx -= jImp * nx;
-            a.vy -= jImp * ny;
-            a.vz -= jImp * nz;
-            b.vx += jImp * nx;
-            b.vy += jImp * ny;
-            b.vz += jImp * nz;
-
-            // Tangential damping & subtle spin transfer on fast impacts
-            const tx = rvx - relN * nx;
-            const ty = rvy - relN * ny;
-            const tz = rvz - relN * nz;
-            a.vx += tx * 0.075;
-            a.vy += ty * 0.075;
-            a.vz += tz * 0.075;
-            b.vx -= tx * 0.075;
-            b.vy -= ty * 0.075;
-            b.vz -= tz * 0.075;
-
-            if (-relN > 0.8) {
-              const spinBoost = Math.min(1.5, -relN * 0.2);
-              a.vrx += tz * spinBoost;
-              a.vrz -= tx * spinBoost;
-              b.vrx -= tz * spinBoost;
-              b.vrz += tx * spinBoost;
+    const pairs: Pair[] = [];
+    for (const a of active) {
+      const ix = Math.floor(a.x / cell);
+      const iy = Math.floor(a.y / cell);
+      const iz = Math.floor(a.z / cell);
+      for (let dx = -1; dx <= 1; dx++) {
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dz = -1; dz <= 1; dz++) {
+            const bucket = grid.get(key(ix + dx, iy + dy, iz + dz));
+            if (!bucket) continue;
+            for (const b of bucket) {
+              if (b.id <= a.id || (a.asleep && b.asleep)) continue;
+              const reach = (a.colRadius + b.colRadius) * NEIGHBOR_SLACK;
+              const ddx = b.x - a.x;
+              const ddy = b.y - a.y;
+              const ddz = b.z - a.z;
+              if (ddx * ddx + ddy * ddy + ddz * ddz < reach * reach) {
+                pairs.push({ a, b, nx: 0, ny: 0, nz: 0 });
+              }
             }
           }
         }
       }
+    }
+    return pairs;
+  };
 
-      for (const c of active) {
-        contain(c);
+  // Push two pieces apart along their (y-squashed) center line. Sleeping
+  // pieces don't move, so everything above them gets pushed out instead.
+  const separate = (pair: Pair) => {
+    const { a, b } = pair;
+    const squash = squashOf(a, b);
+    let dx = b.x - a.x;
+    let dy = (b.y - a.y) * squash;
+    let dz = b.z - a.z;
+    let distSq = dx * dx + dy * dy + dz * dz;
+    const minDist = a.colRadius + b.colRadius;
+    if (distSq >= minDist * minDist) return;
+
+    if (distSq < 1e-8) {
+      dx = 0.01;
+      dy = 0.02;
+      dz = 0.01;
+      distSq = dx * dx + dy * dy + dz * dz;
+    }
+    const dist = Math.sqrt(distSq);
+    pair.nx = dx / dist;
+    pair.ny = dy / dist;
+    pair.nz = dz / dist;
+
+    const wa = a.asleep ? 0 : 1;
+    const wb = b.asleep ? 0 : 1;
+    const depth = (minDist - dist) / (wa + wb);
+    a.x -= pair.nx * depth * wa;
+    a.y -= (pair.ny * depth * wa) / squash;
+    a.z -= pair.nz * depth * wa;
+    b.x += pair.nx * depth * wb;
+    b.y += (pair.ny * depth * wb) / squash;
+    b.z += pair.nz * depth * wb;
+    a.touching = true;
+    b.touching = true;
+  };
+
+  // Keep every hull point above the glass floor and inside the glass wall,
+  // so no corner, stud or handle pokes through the glass. `hull` is the
+  // piece's hull already rotated for this substep (null = sphere).
+  const contain = (c: Item, hull: Vec3[] | null) => {
+    let lowest = -c.halfSize;
+    if (hull) {
+      lowest = Infinity;
+      for (const p of hull) lowest = Math.min(lowest, p.y);
+    }
+    const minY = GLASS_FLOOR - lowest;
+    if (c.y < minY) {
+      c.y = minY;
+      c.touching = true;
+    }
+
+    const points = hull ?? [{ x: 0, y: 0, z: 0 }];
+    const inset = hull ? 0 : c.halfSize;
+    for (const p of points) {
+      const px = c.x + p.x;
+      const pz = c.z + p.z;
+      const r = Math.hypot(px, pz);
+      const depth = r - (glassRadius(glass, c.y + p.y) - inset);
+      if (depth > 0 && r > 1e-5) {
+        c.x -= (px / r) * depth;
+        c.z -= (pz / r) * depth;
+        c.touching = true;
+      }
+    }
+  };
+
+  const snapError = (c: Item) => {
+    const snap = SNAP_STEPS[c.shape];
+    if (!snap) return 0;
+    return Math.max(
+      Math.abs(nearestStep(c.rx, snap.x) - c.rx),
+      Math.abs(nearestStep(c.rz, snap.z) - c.rz),
+    );
+  };
+
+  const stepPhysics = (h: number) => {
+    const active: Item[] = [];
+    const awake: Item[] = [];
+    for (const c of state.items) {
+      if (!c.spawned) continue;
+      active.push(c);
+      if (c.asleep) continue;
+      awake.push(c);
+
+      c.prevX = c.x;
+      c.prevY = c.y;
+      c.prevZ = c.z;
+      c.vy -= GRAVITY * h;
+      c.x += c.vx * h;
+      c.y += c.vy * h;
+      c.z += c.vz * h;
+      c.rx += c.vrx * h;
+      c.ry += c.vry * h;
+      c.rz += c.vrz * h;
+      c.touching = false;
+    }
+    if (awake.length === 0) return;
+
+    // Orientation is fixed during the solve, so rotate each hull once
+    const hulls = new Map<Item, Vec3[] | null>();
+    for (const c of awake) {
+      const rotate = rotator(c.rx, c.ry, c.rz);
+      hulls.set(c, c.hull ? c.hull.map((v) => rotate(v, c.halfSize)) : null);
+    }
+
+    const pairs = findPairs(active);
+    for (let iteration = 0; iteration < SOLVER_ITERATIONS; iteration++) {
+      for (const pair of pairs) separate(pair);
+      for (const c of awake) contain(c, hulls.get(c) ?? null);
+    }
+
+    for (const c of awake) {
+      c.vx = (c.x - c.prevX) / h;
+      c.vy = (c.y - c.prevY) / h;
+      c.vz = (c.z - c.prevZ) / h;
+      const speed = Math.hypot(c.vx, c.vy, c.vz);
+      if (speed > MAX_SPEED) {
+        const k = MAX_SPEED / speed;
+        c.vx *= k;
+        c.vy *= k;
+        c.vz *= k;
       }
     }
 
-    // Settle damping for resting items
-    for (const c of active) {
-      const speedSq = c.vx * c.vx + c.vy * c.vy + c.vz * c.vz;
-      if (speedSq < 0.0625 && c.y < glass.height) {
-        const damp = Math.exp(-8 * subDt);
-        c.vx *= damp;
-        c.vy *= damp;
-        c.vz *= damp;
-        c.vrx *= damp;
-        c.vry *= damp;
-        c.vrz *= damp;
+    // Friction: damp the sliding part of each contact's relative velocity
+    const friction = 1 - Math.exp(-CONTACT_FRICTION * h);
+    for (const { a, b, nx, ny, nz } of pairs) {
+      if (nx === 0 && ny === 0 && nz === 0) continue;
+      const rvx = b.vx - a.vx;
+      const rvy = b.vy - a.vy;
+      const rvz = b.vz - a.vz;
+      const relN = rvx * nx + rvy * ny + rvz * nz;
+      const tx = (rvx - relN * nx) * friction;
+      const ty = (rvy - relN * ny) * friction;
+      const tz = (rvz - relN * nz) * friction;
+      const wa = a.asleep ? 0 : 1;
+      const wb = b.asleep ? 0 : 1;
+      const share = 1 / Math.max(1, wa + wb);
+      a.vx += tx * wa * share;
+      a.vy += ty * wa * share;
+      a.vz += tz * wa * share;
+      b.vx -= tx * wb * share;
+      b.vy -= ty * wb * share;
+      b.vz -= tz * wb * share;
+    }
 
-        const snap = SNAP_STEPS[c.shape];
-        if (snap) {
-          const k = 1 - Math.exp(-SNAP_RATE * subDt);
-          c.rx += (nearestStep(c.rx, snap.x) - c.rx) * k;
-          c.rz += (nearestStep(c.rz, snap.z) - c.rz) * k;
-          c.vrx *= damp;
-          c.vrz *= damp;
+    const spinDamp = Math.exp(-CONTACT_SPIN_DAMPING * h);
+    const airSpinDamp = Math.exp(-1.2 * h);
+    const snapAmount = 1 - Math.exp(-SNAP_RATE * h);
+    for (const c of awake) {
+      if (!c.touching) {
+        c.vrx *= airSpinDamp;
+        c.vry *= airSpinDamp;
+        c.vrz *= airSpinDamp;
+        c.stillTime = 0;
+        continue;
+      }
+
+      // Floor/wall friction on whatever isn't resolved by pair friction
+      c.vx *= 1 - friction * 0.5;
+      c.vz *= 1 - friction * 0.5;
+      c.vrx *= spinDamp;
+      c.vry *= spinDamp;
+      c.vrz *= spinDamp;
+
+      const speed = Math.hypot(c.vx, c.vy, c.vz);
+      const snap = SNAP_STEPS[c.shape];
+      if (snap && speed < SLEEP_SPEED * 2) {
+        c.rx += (nearestStep(c.rx, snap.x) - c.rx) * snapAmount;
+        c.rz += (nearestStep(c.rz, snap.z) - c.rz) * snapAmount;
+      }
+
+      if (speed < SLEEP_SPEED && snapError(c) < 0.03) {
+        c.stillTime += h;
+        if (c.stillTime >= SLEEP_TIME) {
+          c.asleep = true;
+          c.vx = c.vy = c.vz = 0;
+          c.vrx = c.vry = c.vrz = 0;
         }
       } else {
-        const angDamp = Math.exp(-1.2 * subDt);
-        c.vrx *= angDamp;
-        c.vry *= angDamp;
-        c.vrz *= angDamp;
+        c.stillTime = 0;
+      }
+    }
+  };
+
+  const spawnDue = () => {
+    for (const c of state.items) {
+      if (!c.spawned && state.elapsed >= c.spawnAt) {
+        c.spawned = true;
       }
     }
   };
@@ -586,12 +655,7 @@ export const createGame = (
     if (state.phase === 'playing') {
       state.elapsed += dt;
       state.timeLeft = Math.max(0, state.timeLeft - dt);
-
-      for (const c of state.items) {
-        if (!c.spawned && state.elapsed >= c.spawnAt) {
-          c.spawned = true;
-        }
-      }
+      spawnDue();
 
       const subDt = dt / SUBSTEPS;
       for (let s = 0; s < SUBSTEPS; s++) {
@@ -599,7 +663,8 @@ export const createGame = (
       }
     } else if (state.phase === 'reveal') {
       state.elapsed += dt;
-      // Keep physics settling slightly so late drops still rest nicely
+      // Late drops keep falling in and settling during the reveal
+      spawnDue();
       const subDt = dt / SUBSTEPS;
       for (let s = 0; s < SUBSTEPS; s++) {
         stepPhysics(subDt);
@@ -611,9 +676,13 @@ export const createGame = (
   const submit = (guess: number | null, timedOut = false): RoundResult => {
     if (state.lastResult) return state.lastResult;
 
-    // Ensure all items are spawned if submitted early
+    // Submitted early: drop the rest in quick succession rather than all at
+    // once in the same spot
+    let next = state.elapsed;
     for (const c of state.items) {
-      c.spawned = true;
+      if (c.spawned) continue;
+      c.spawnAt = next;
+      next += 0.012;
     }
 
     const accuracy =

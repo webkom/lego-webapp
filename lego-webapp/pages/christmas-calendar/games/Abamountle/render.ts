@@ -1,6 +1,6 @@
 import { ABAKU_PALETTE, ABAKU_ROWS } from '../IceTower/iceTowerSprites';
 import { AWNING, COUNTER } from '../SnowballStand/sprites';
-import { HEIGHT, ROUNDS, WIDTH } from './game';
+import { HEIGHT, ROUNDS, WIDTH, accuracyComment } from './game';
 import {
   BEER_HANDLE_PTS,
   BEER_R_BODY,
@@ -10,35 +10,44 @@ import {
   BEER_Y_MID,
   BEER_Y_TOP,
   BRICK_VERTS,
-  MEDAL_R,
-  MEDAL_T,
-  MEDAL_Y,
-  RIBBON_TIP,
-  RIBBON_TOP,
-  RIBBON_W,
   CUBE_VERTS,
+  DUCK_BEAK,
+  DUCK_BODY,
+  DUCK_EYES,
+  DUCK_HEAD,
   STUD_CENTERS,
   STUD_H,
   STUD_R,
   makeRing,
-  ribbonBottom,
   rotateEuler,
 } from './geometry';
 import { GLASS_FLOOR, glassRadius } from './glass';
 import type { Item, State } from './game';
-import type { Vec3 } from './geometry';
+import type { Ball, Vec3 } from './geometry';
 import type { Sprite } from '../SnowballStand/sprites';
 
 // Canvas backing store is this many times the logical WIDTH × HEIGHT, so the
 // 3D pieces get real detail while pixel-art sprites stay crisp.
 export const RENDER_SCALE = 2;
 
-const CAM_DIST = 6.6;
-const FOCAL = 360;
-const PITCH = 0.28;
+// A farther camera with a longer lens keeps perspective gentle, so glasses
+// don't look like they're pressed up against the lens
+const CAM_DIST = 10;
+const BASE_FOCAL = 600;
+const PITCH = 0.17;
 const GLASS_CENTER_X = Math.round(WIDTH * 0.54);
-const GLASS_BASE_Y = Math.round(HEIGHT * 0.85);
+// Front edge of the bar counter on screen
 const COUNTER_Y = HEIGHT - 22;
+// The bar top is the y = 0 plane the glass stands on, drawn with the same
+// camera. Its edges sit this far in front of / behind the glass base.
+const BAR_FRONT_MARGIN = 0.3;
+const BAR_BACK_MARGIN = 0.45;
+const BAR_PLANK = 0.42;
+// Screen box every glass is fitted into: below the awning and the FASIT
+// badge, and clear of Abaku on the left
+const FIT_TOP = 42;
+const FIT_LEFT = 52;
+const FIT_RIGHT = WIDTH - 12;
 
 const RING_SEGMENTS = 36;
 const FLAKES = 22;
@@ -84,14 +93,12 @@ const paintBackdrop = () => {
   const ctx = canvas.getContext('2d')!;
   ctx.imageSmoothingEnabled = false;
 
-  // Winter night sky behind the bar/stand
   const sky = ctx.createLinearGradient(0, 0, 0, COUNTER_Y);
   sky.addColorStop(0, '#16283a');
   sky.addColorStop(1, '#22364b');
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, WIDTH, COUNTER_Y);
 
-  // Crisp 1px stars
   const stars: [number, number][] = [
     [22, 28],
     [54, 42],
@@ -108,22 +115,16 @@ const paintBackdrop = () => {
     ctx.fillRect(sx, sy, 1, 1);
   }
 
-  // Abakus awning along the top edge
   const awning = bake(AWNING);
   for (let x = 0; x < WIDTH; x += awning.width) {
     ctx.drawImage(awning, x, 0);
   }
 
-  // Wooden Kontoret / LaBamba bar counter across the bottom
   const counter = bake(COUNTER);
   const counterStep = counter.width;
   for (let x = 0; x < WIDTH; x += counterStep) {
     ctx.drawImage(counter, x, COUNTER_Y, counterStep, HEIGHT - COUNTER_Y);
   }
-
-  // Subtle dark trim under the counter top
-  ctx.fillStyle = '#1a2028';
-  ctx.fillRect(0, COUNTER_Y - 1, WIDTH, 1);
 
   return canvas;
 };
@@ -143,43 +144,12 @@ const CUBE_FACES: {
   { indices: [0, 1, 5, 4], normal: { x: 0, y: -1, z: 0 }, isBottom: true }, // -Y
 ];
 
-// Round LEGO studs: base/top rings on the brick's top face
 const STUD_SEGMENTS = 12;
 const STUD_RINGS = STUD_CENTERS.map((c) => ({
   center: { x: c.x, y: c.y + STUD_H, z: c.z },
   base: makeRing(STUD_SEGMENTS, STUD_R, c.y, c.x, c.z),
   top: makeRing(STUD_SEGMENTS, STUD_R, c.y + STUD_H, c.x, c.z),
 }));
-
-const MEDAL_SEGMENTS = 16;
-const METALS = [
-  { color: '#efb300', light: '#ffd966', dark: '#a57800' }, // gold
-  { color: '#c8d4e0', light: '#f2f2f2', dark: '#8a9bae' }, // silver
-  { color: '#c27a3a', light: '#e09a5a', dark: '#7d4a1e' }, // bronze
-];
-
-// Ribbon stripes as [x0, x1, kind]: dark edge, committee color, white middle
-const RIBBON_STRIPES: [number, number, 'edge' | 'main' | 'white'][] = [
-  [-RIBBON_W, -0.4, 'edge'],
-  [-0.4, -0.13, 'main'],
-  [-0.13, 0.13, 'white'],
-  [0.13, 0.4, 'main'],
-  [0.4, RIBBON_W, 'edge'],
-];
-
-const ribbonBand = (x0: number, x1: number, z: number): Vec3[] => [
-  { x: x0, y: RIBBON_TOP, z },
-  { x: x1, y: RIBBON_TOP, z },
-  { x: x1, y: ribbonBottom(x1), z },
-  ...(x0 < 0 && x1 > 0 ? [{ x: 0, y: RIBBON_TIP, z }] : []),
-  { x: x0, y: ribbonBottom(x0), z },
-];
-
-const medalDisc = (r: number, z: number, cy = MEDAL_Y): Vec3[] =>
-  Array.from({ length: MEDAL_SEGMENTS }, (_, i) => {
-    const a = (i / MEDAL_SEGMENTS) * Math.PI * 2;
-    return { x: Math.cos(a) * r, y: cy + Math.sin(a) * r, z };
-  });
 
 const BEER_RING_BOT = makeRing(BEER_SIDES, BEER_R_BODY, BEER_Y_BOT);
 const BEER_RING_MID = makeRing(BEER_SIDES, BEER_R_BODY, BEER_Y_MID);
@@ -259,8 +229,12 @@ export const createRenderer = (
   }));
 
   let time = 0;
-  // Height the camera orbits around; set per glass at the start of draw()
   let pivotY = 1.26;
+  let focal = BASE_FOCAL;
+  let originY = 0;
+  let fittedGlass: State['glass'] | null = null;
+  let barFrontZ = 1;
+  let barBackZ = -1;
 
   const projectPoint = (
     wx: number,
@@ -280,12 +254,11 @@ export const createRenderer = (
     const pz = shiftedY * sp + rz * cp;
 
     const zCam = CAM_DIST - pz;
-    const scale = FOCAL / Math.max(0.5, zCam);
-    const baseOffsetY = (pivotY * FOCAL) / CAM_DIST;
+    const scale = focal / Math.max(0.5, zCam);
 
     return {
       sx: GLASS_CENTER_X + rx * scale,
-      sy: GLASS_BASE_Y - baseOffsetY - py * scale,
+      sy: originY - py * scale,
       zCam,
       scale,
     };
@@ -303,6 +276,68 @@ export const createRenderer = (
       item.rz,
     );
     return projectPoint(item.x + r.x, item.y + r.y, item.z + r.z, yaw);
+  };
+
+  // Zoom and place the camera so the whole glass fits the fit box, standing
+  // on the bar top whose front edge lands exactly on COUNTER_Y. Glasses are
+  // round, so framing doesn't depend on yaw, and screen offsets scale
+  // linearly with focal.
+  const fitCamera = (glass: State['glass']) => {
+    const widest = Math.max(...glass.profile.map((pt) => pt.r));
+    barFrontZ = widest + BAR_FRONT_MARGIN;
+    barBackZ = -(widest + BAR_BACK_MARGIN);
+    pivotY = glass.height * 0.45;
+    focal = BASE_FOCAL;
+    originY = 0;
+
+    let minX = 0;
+    let maxX = 0;
+    let minY = Infinity;
+    for (const { y, r } of glass.profile) {
+      for (let i = 0; i < RING_SEGMENTS; i++) {
+        const a = (i / RING_SEGMENTS) * Math.PI * 2;
+        const pt = projectPoint(Math.cos(a) * r, y, Math.sin(a) * r, 0);
+        minX = Math.min(minX, pt.sx - GLASS_CENTER_X);
+        maxX = Math.max(maxX, pt.sx - GLASS_CENTER_X);
+        minY = Math.min(minY, pt.sy);
+      }
+    }
+    const front = projectPoint(0, 0, barFrontZ, 0).sy;
+    const zoom = Math.min(
+      1,
+      (COUNTER_Y - FIT_TOP) / (front - minY),
+      (GLASS_CENTER_X - FIT_LEFT) / -minX,
+      (FIT_RIGHT - GLASS_CENTER_X) / maxX,
+    );
+    focal = BASE_FOCAL * zoom;
+    originY = COUNTER_Y - front * zoom;
+    fittedGlass = glass;
+  };
+
+  // Screen y of a line across the bar top at depth z (independent of x)
+  const barY = (z: number) => projectPoint(0, 0, z, 0).sy;
+
+  const drawBar = () => {
+    const back = barY(barBackZ);
+    ctx.fillStyle = '#7a5a3e';
+    ctx.fillRect(0, back, WIDTH, COUNTER_Y - back);
+    // Planks run left–right, so seams get closer toward the back
+    let shade = false;
+    for (let z = barFrontZ; z > barBackZ; z -= BAR_PLANK) {
+      const near = barY(z);
+      const far = barY(Math.max(barBackZ, z - BAR_PLANK));
+      if (shade) {
+        ctx.fillStyle = '#84644a';
+        ctx.fillRect(0, far, WIDTH, near - far);
+      }
+      ctx.fillStyle = '#6a4d34';
+      ctx.fillRect(0, far, WIDTH, 0.6);
+      shade = !shade;
+    }
+    ctx.fillStyle = '#3a2a1c';
+    ctx.fillRect(0, back - 0.5, WIDTH, 1);
+    ctx.fillStyle = '#d4b488';
+    ctx.fillRect(0, COUNTER_Y - 1, WIDTH, 1);
   };
 
   const ringPoints = (y: number, radius: number, yaw: number) =>
@@ -396,7 +431,6 @@ export const createRenderer = (
 
       fillPoly(ctx, [p0, p1, p2, p3], fill, strokeColor, lineWidth);
 
-      // Hollow underside of the brick
       if (face.isBottom) {
         fillPoly(
           ctx,
@@ -433,81 +467,74 @@ export const createRenderer = (
     }
   };
 
-  const drawAbakule = (item: Item, yaw: number, highlighted: boolean) => {
-    const center = projectPoint(item.x, item.y, item.z, yaw);
-    const rPx = Math.max(3, item.halfSize * center.scale);
-    const cap = projectLocal(item, { x: 0, y: 1.02, z: 0 }, yaw);
-    const loop = projectLocal(item, { x: 0, y: 1.26, z: 0 }, yaw);
-    const capInFront = cap.zCam <= center.zCam + item.halfSize * 0.25;
+  type Tones = { color: string; light: string; dark: string };
 
-    const drawCap = () => {
-      const capColor = item.accent ?? '#ffd069';
-      ctx.strokeStyle = 'rgba(14, 24, 36, 0.65)';
-      ctx.lineWidth = 1;
+  const shadeSphere = (sx: number, sy: number, r: number, tones: Tones) => {
+    const disc = (x: number, y: number, radius: number, fill: string) => {
+      ctx.fillStyle = fill;
       ctx.beginPath();
-      ctx.moveTo(cap.sx, cap.sy);
-      ctx.lineTo(loop.sx, loop.sy);
-      ctx.stroke();
-
-      ctx.fillStyle = capColor;
-      ctx.beginPath();
-      ctx.arc(cap.sx, cap.sy, Math.max(1.8, rPx * 0.24), 0, Math.PI * 2);
+      ctx.arc(x, y, radius, 0, Math.PI * 2);
       ctx.fill();
-      ctx.stroke();
     };
+    disc(sx, sy, r, tones.dark);
+    disc(sx - r * 0.1, sy - r * 0.1, r * 0.86, tones.color);
+    disc(sx - r * 0.3, sy - r * 0.3, r * 0.42, tones.light);
+    disc(sx - r * 0.38, sy - r * 0.38, Math.max(0.6, r * 0.14), '#ffffff');
+  };
 
-    if (!capInFront) drawCap();
-
-    // Dark base sphere
-    ctx.fillStyle = item.dark;
+  const drawBall = (item: Item, yaw: number, highlighted: boolean) => {
+    const center = projectPoint(item.x, item.y, item.z, yaw);
+    const r = Math.max(2, item.halfSize * center.scale);
+    shadeSphere(center.sx, center.sy, r, item);
+    ctx.strokeStyle = strokeOf(highlighted);
+    ctx.lineWidth = highlighted ? 1.4 : 0.8;
     ctx.beginPath();
-    ctx.arc(center.sx, center.sy, rPx, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Main midtone shifted toward upper-left light
-    ctx.fillStyle = item.color;
-    ctx.beginPath();
-    ctx.arc(
-      center.sx - rPx * 0.1,
-      center.sy - rPx * 0.1,
-      rPx * 0.86,
-      0,
-      Math.PI * 2,
-    );
-    ctx.fill();
-
-    // Cel highlight
-    ctx.fillStyle = item.light;
-    ctx.beginPath();
-    ctx.arc(
-      center.sx - rPx * 0.28,
-      center.sy - rPx * 0.28,
-      rPx * 0.45,
-      0,
-      Math.PI * 2,
-    );
-    ctx.fill();
-
-    // Crisp specular glint
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.arc(
-      center.sx - rPx * 0.36,
-      center.sy - rPx * 0.36,
-      Math.max(1.2, rPx * 0.16),
-      0,
-      Math.PI * 2,
-    );
-    ctx.fill();
-
-    // Outer outline
-    ctx.strokeStyle = highlighted ? '#ffd069' : 'rgba(14, 24, 36, 0.6)';
-    ctx.lineWidth = highlighted ? 1.5 : 1;
-    ctx.beginPath();
-    ctx.arc(center.sx, center.sy, rPx, 0, Math.PI * 2);
+    ctx.arc(center.sx, center.sy, r, 0, Math.PI * 2);
     ctx.stroke();
+  };
 
-    if (capInFront) drawCap();
+  const BEAK_TONES: Tones = {
+    color: '#f0962a',
+    light: '#ffb35c',
+    dark: '#b8661a',
+  };
+
+  const drawDuck = (item: Item, yaw: number, highlighted: boolean) => {
+    const place = ([x, y, z, r]: Ball) => {
+      const pt = projectLocal(item, { x, y, z }, yaw);
+      return { pt, r: r * item.halfSize * pt.scale };
+    };
+    const body = [...DUCK_BODY, DUCK_HEAD].map((ball) => ({
+      ...place(ball),
+      tones: item as Tones,
+    }));
+    const beak = DUCK_BEAK.map((ball) => ({
+      ...place(ball),
+      tones: BEAK_TONES,
+    }));
+    const solids = [...body, ...beak];
+
+    // One outline around the whole silhouette instead of per sphere
+    ctx.fillStyle = strokeOf(highlighted);
+    const grow = highlighted ? 1.4 : 0.8;
+    for (const { pt, r } of solids) {
+      ctx.beginPath();
+      ctx.arc(pt.sx, pt.sy, r + grow, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    const eyes = DUCK_EYES.map((ball) => ({ ...place(ball), tones: null }));
+    const parts = [...solids, ...eyes].sort((a, b) => b.pt.zCam - a.pt.zCam);
+    for (const { pt, r, tones } of parts) {
+      if (tones) {
+        shadeSphere(pt.sx, pt.sy, r, tones);
+      } else {
+        ctx.fillStyle = '#111111';
+        ctx.beginPath();
+        ctx.arc(pt.sx, pt.sy, Math.max(0.6, r), 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
   };
 
   const drawBeer = (item: Item, yaw: number, highlighted: boolean) => {
@@ -541,7 +568,6 @@ export const createRenderer = (
 
     if (handleMidZ > center.zCam) drawHandle();
 
-    // Bottom glass cap
     if (faceWinding(bot[5], bot[4], bot[3]) < 0) {
       fillPoly(
         ctx,
@@ -552,7 +578,6 @@ export const createRenderer = (
       );
     }
 
-    // Amber beer side quads
     for (let i = 0; i < BEER_SIDES; i++) {
       const next = (i + 1) % BEER_SIDES;
       const p0 = bot[i];
@@ -567,7 +592,6 @@ export const createRenderer = (
       fillPoly(ctx, [p0, p1, p2, p3], fill, strokeColor, lineWidth);
     }
 
-    // Creamy foam collar side quads
     for (let i = 0; i < BEER_SIDES; i++) {
       const next = (i + 1) % BEER_SIDES;
       const p0 = foamMid[i];
@@ -581,90 +605,11 @@ export const createRenderer = (
       fillPoly(ctx, [p0, p1, p2, p3], fill, strokeColor, lineWidth);
     }
 
-    // Top foam cap
     if (faceWinding(top[0], top[1], top[2]) < 0) {
       fillPoly(ctx, top, '#ffffff', strokeColor, lineWidth);
     }
 
     if (handleMidZ <= center.zCam) drawHandle();
-  };
-
-  const drawMedal = (item: Item, yaw: number, highlighted: boolean) => {
-    const strokeColor = strokeOf(highlighted);
-    const lineWidth = highlighted ? 1.4 : 0.8;
-    const metal = METALS[item.id % METALS.length];
-    const project = (pts: Vec3[]) => pts.map((v) => projectLocal(item, v, yaw));
-
-    // Which side of the flat medal faces the camera
-    const frontZ = projectLocal(item, { x: 0, y: 0, z: MEDAL_T }, yaw).zCam;
-    const backZ = projectLocal(item, { x: 0, y: 0, z: -MEDAL_T }, yaw).zCam;
-    const front = frontZ <= backZ;
-    const z = front ? MEDAL_T : -MEDAL_T;
-    const lit = shadeNdotL({ x: 0, y: 0, z: front ? 1 : -1 }, item, yaw) > 0.1;
-
-    // Medal thickness: the far face peeks out as a darker rim
-    fillPoly(ctx, project(medalDisc(MEDAL_R, -z)), metal.dark);
-
-    // Striped ribbon (plain dark on the back)
-    for (const [x0, x1, kind] of RIBBON_STRIPES) {
-      const fill = !front
-        ? item.dark
-        : kind === 'edge'
-          ? item.dark
-          : kind === 'white'
-            ? lit
-              ? '#f2f2f2'
-              : '#bdbdbd'
-            : lit
-              ? item.color
-              : item.dark;
-      fillPoly(ctx, project(ribbonBand(x0, x1, z)), fill, fill, 0.4);
-    }
-    fillPoly(
-      ctx,
-      project(ribbonBand(-RIBBON_W, RIBBON_W, z)),
-      'rgba(0, 0, 0, 0)',
-      strokeColor,
-      lineWidth,
-    );
-
-    // Ring that holds the medal
-    fillPoly(
-      ctx,
-      project(medalDisc(0.09, z, RIBBON_TIP - 0.08)),
-      metal.light,
-      metal.dark,
-      0.6,
-    );
-
-    // Medal face with an embossed inner ring and a glint
-    fillPoly(
-      ctx,
-      project(medalDisc(MEDAL_R, z)),
-      lit ? metal.color : metal.dark,
-      strokeColor,
-      lineWidth,
-    );
-    fillPoly(
-      ctx,
-      project(medalDisc(MEDAL_R * 0.68, z)),
-      lit ? metal.light : metal.color,
-      metal.dark,
-      0.6,
-    );
-    if (front) {
-      const glint = projectLocal(item, { x: -0.14, y: MEDAL_Y + 0.14, z }, yaw);
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
-      ctx.beginPath();
-      ctx.arc(
-        glint.sx,
-        glint.sy,
-        Math.max(0.7, item.halfSize * glint.scale * 0.09),
-        0,
-        Math.PI * 2,
-      );
-      ctx.fill();
-    }
   };
 
   const drawGift = (item: Item, yaw: number, highlighted: boolean) => {
@@ -689,7 +634,6 @@ export const createRenderer = (
 
       fillPoly(ctx, [p0, p1, p2, p3], fill, strokeColor, lineWidth);
 
-      // Crossed gift ribbon bands
       const uBand = [
         bilerpPt(p0, p1, p2, p3, 0.36, 0),
         bilerpPt(p0, p1, p2, p3, 0.64, 0),
@@ -754,14 +698,14 @@ export const createRenderer = (
       case 'lego':
         drawLego(item, yaw, highlighted);
         break;
-      case 'abakule':
-        drawAbakule(item, yaw, highlighted);
+      case 'ball':
+        drawBall(item, yaw, highlighted);
         break;
       case 'beer':
         drawBeer(item, yaw, highlighted);
         break;
-      case 'medal':
-        drawMedal(item, yaw, highlighted);
+      case 'duck':
+        drawDuck(item, yaw, highlighted);
         break;
       case 'gift':
         drawGift(item, yaw, highlighted);
@@ -776,13 +720,15 @@ export const createRenderer = (
     ctx.drawImage(backdrop, 0, 0);
 
     const round = ROUNDS[state.roundIndex];
+    const { yaw, glass } = state;
+    if (glass !== fittedGlass) fitCamera(glass);
+    drawBar();
 
-    // Subtle snow in night sky
     if (!reducedMotion) {
       ctx.fillStyle = 'rgba(243, 247, 251, 0.65)';
       for (const flake of flakes) {
         flake.y += flake.speed * dt;
-        if (flake.y > COUNTER_Y - 2) {
+        if (flake.y > barY(barBackZ) - 2) {
           flake.y = 12;
           flake.x = Math.random() * WIDTH;
         }
@@ -792,7 +738,6 @@ export const createRenderer = (
       }
     }
 
-    // Abaku mascot standing on the left bar counter
     const happyHop =
       state.phase === 'reveal' &&
       state.lastResult &&
@@ -806,13 +751,10 @@ export const createRenderer = (
     ctx.drawImage(
       watchingDrop ? abakuLookUp : abakuLook,
       10,
-      Math.round(COUNTER_Y - 30 - happyHop),
+      Math.round(barY(barFrontZ * 0.45) - 31 - happyHop),
       32,
       32,
     );
-
-    const { yaw, glass } = state;
-    pivotY = glass.height * 0.45;
 
     const rings = glass.profile.map((pt) => ringPoints(pt.y, pt.r, yaw));
     const bottomRim = rings[0];
@@ -828,15 +770,16 @@ export const createRenderer = (
     const bottomExt = sides[0];
     const topExt = sides[sides.length - 1];
 
-    // 1. Glass back pass + counter contact shadow
+    // 1. Contact shadow hugging the base, then the glass back pass
     const baseCenter = projectPoint(0, 0, 0, yaw);
-    ctx.fillStyle = 'rgba(10, 18, 28, 0.42)';
+    const baseFront = Math.max(...bottomRim.map((pt) => pt.sy));
+    ctx.fillStyle = 'rgba(30, 18, 10, 0.45)';
     ctx.beginPath();
     ctx.ellipse(
       baseCenter.sx,
-      baseCenter.sy + 3,
-      Math.abs(rightSide[0].sx - leftSide[0].sx) * 0.52,
-      8,
+      baseCenter.sy,
+      Math.abs(rightSide[0].sx - leftSide[0].sx) * 0.53,
+      (baseFront - baseCenter.sy) * 1.12,
       0,
       0,
       Math.PI * 2,
@@ -879,7 +822,7 @@ export const createRenderer = (
       drawItem(item, yaw, item.id < highlightedLimit);
     }
 
-    // 3. Glass front pass (walls, thick glass base, specular streak, round etching)
+    // 3. Glass front pass
     ctx.strokeStyle = 'rgba(215, 238, 252, 0.62)';
     ctx.lineWidth = 1.4;
     for (const side of [leftSide, rightSide]) {
@@ -889,7 +832,6 @@ export const createRenderer = (
       ctx.stroke();
     }
 
-    // Left glass highlight strip, following the glass curve
     const streak: { y: number; x0: number; x1: number }[] = [];
     const streakSteps = 10;
     for (let i = 0; i <= streakSteps; i++) {
@@ -913,19 +855,24 @@ export const createRenderer = (
     ctx.closePath();
     ctx.fill();
 
+    // Solid glass foot between the base rim and the inner floor
+    const footExt = extremaIdx(thickBottom);
+    const foot = [
+      ...arcBetween(bottomRim, bottomExt.left, bottomExt.right, true),
+      ...arcBetween(thickBottom, footExt.right, footExt.left, true),
+    ];
+    ctx.fillStyle = 'rgba(215, 238, 252, 0.16)';
+    ctx.beginPath();
+    ctx.moveTo(foot[0].sx, foot[0].sy);
+    for (const pt of foot) ctx.lineTo(pt.sx, pt.sy);
+    ctx.closePath();
+    ctx.fill();
+
     drawRingSplit(thickBottom, true, 'rgba(191, 232, 250, 0.32)', 1);
     drawRingSplit(bottomRim, true, 'rgba(215, 238, 252, 0.68)', 1.4);
     drawRingSplit(topRim, true, 'rgba(235, 248, 255, 0.82)', 1.5);
 
-    // Subtle frosted etching on glass front
-    ctx.save();
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.24)';
-    ctx.font = 'bold 7px "Courier New", monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText(round.glassLabel, baseCenter.sx, baseCenter.sy - 12);
-    ctx.restore();
-
-    // 4. Subtle in-canvas HUD hints
+    // 4. HUD
     if (
       state.phase === 'playing' &&
       !state.hasDragged &&
@@ -935,7 +882,7 @@ export const createRenderer = (
       ctx.fillStyle = 'rgba(248, 248, 248, 0.72)';
       ctx.font = 'bold 7px "Courier New", monospace';
       ctx.textAlign = 'right';
-      ctx.fillText('◄ dra for å snu ►', WIDTH - 8, 28);
+      ctx.fillText('dra for å snu', WIDTH - 8, 28);
       ctx.restore();
     }
 
@@ -944,16 +891,25 @@ export const createRenderer = (
         state.targetCount,
         Math.ceil(state.revealProgress * state.targetCount),
       );
+      const answer = `FASIT ${shownCount}`;
+      const verdict =
+        state.revealProgress >= 1 && state.lastResult
+          ? ` · ${accuracyComment(state.lastResult)}`
+          : '';
       ctx.save();
+      ctx.font = 'bold 9px "Courier New", monospace';
+      const width = Math.max(54, ctx.measureText(answer + verdict).width) + 16;
+      const left = WIDTH - 8 - width;
       ctx.fillStyle = '#1a2028';
-      ctx.fillRect(WIDTH - 78, 20, 70, 16);
+      ctx.fillRect(left, 20, width, 16);
       ctx.strokeStyle = '#ffd069';
       ctx.lineWidth = 1;
-      ctx.strokeRect(WIDTH - 78, 20, 70, 16);
+      ctx.strokeRect(left, 20, width, 16);
+      ctx.textAlign = 'left';
       ctx.fillStyle = '#ffd069';
-      ctx.font = 'bold 9px "Courier New", monospace';
-      ctx.textAlign = 'center';
-      ctx.fillText(`FASIT: ${shownCount}`, WIDTH - 43, 31);
+      ctx.fillText(answer, left + 8, 31);
+      ctx.fillStyle = '#f2f2f2';
+      ctx.fillText(verdict, left + 8 + ctx.measureText(answer).width, 31);
       ctx.restore();
     }
   };

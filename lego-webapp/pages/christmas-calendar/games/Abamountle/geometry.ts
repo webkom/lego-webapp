@@ -53,19 +53,31 @@ export const BRICK_VERTS: Vec3[] = CUBE_VERTS.map((v) => ({
   y: v.y * BRICK_H,
 }));
 
-// Committee medal ("dalj"): a striped ribbon with a medal hanging below it,
-// flat in the local x/y plane (half-thickness MEDAL_T along z)
-export const MEDAL_T = 0.07;
-export const RIBBON_W = 0.5;
-export const RIBBON_TOP = 0.95;
-export const RIBBON_SIDE = 0.05;
-export const RIBBON_TIP = -0.2;
-export const MEDAL_Y = -0.72;
-export const MEDAL_R = 0.42;
+// Rubber duck, facing +x, built from spheres: [x, y, z, radius]
+export type Ball = [number, number, number, number];
+export const DUCK_BODY: Ball[] = [
+  [-0.22, -0.3, 0, 0.62],
+  [0.18, -0.32, 0, 0.58],
+  [-0.72, -0.08, 0, 0.26],
+];
+export const DUCK_HEAD: Ball = [0.38, 0.48, 0, 0.42];
+export const DUCK_BEAK: Ball[] = [
+  [0.78, 0.42, 0, 0.15],
+  [0.9, 0.4, 0, 0.12],
+];
+export const DUCK_EYES: Ball[] = [
+  [0.6, 0.6, 0.27, 0.07],
+  [0.6, 0.6, -0.27, 0.07],
+];
 
-// Bottom edge of the ribbon's chevron at x
-export const ribbonBottom = (x: number) =>
-  RIBBON_TIP + (RIBBON_SIDE - RIBBON_TIP) * Math.min(1, Math.abs(x) / RIBBON_W);
+const ballExtremes = ([x, y, z, r]: Ball): Vec3[] => [
+  { x: x + r, y, z },
+  { x: x - r, y, z },
+  { x, y: y + r, z },
+  { x, y: y - r, z },
+  { x, y, z: z + r },
+  { x, y, z: z - r },
+];
 
 export const BEER_SIDES = 6;
 export const BEER_R_BODY = 0.78;
@@ -106,19 +118,13 @@ export const HULLS: Record<ShapeKind, Vec3[] | null> = {
       })),
     ),
   ],
-  abakule: null,
+  ball: null,
   beer: [
     ...makeRing(BEER_SIDES, BEER_R_BODY, BEER_Y_BOT),
     ...makeRing(BEER_SIDES, BEER_R_FOAM, BEER_Y_TOP),
     BEER_HANDLE_PTS[1],
     BEER_HANDLE_PTS[2],
   ],
-  medal: [-MEDAL_T, MEDAL_T].flatMap((z) => [
-    { x: -RIBBON_W, y: RIBBON_TOP, z },
-    { x: RIBBON_W, y: RIBBON_TOP, z },
-    { x: -MEDAL_R, y: MEDAL_Y, z },
-    { x: MEDAL_R, y: MEDAL_Y, z },
-    { x: 0, y: MEDAL_Y - MEDAL_R, z },
-  ]),
+  duck: [...DUCK_BODY, DUCK_HEAD, ...DUCK_BEAK].flatMap(ballExtremes),
   gift: [...CUBE_VERTS, { x: 0, y: 1.35, z: 0 }],
 };
