@@ -14,7 +14,7 @@ export type ResourceNode = Vec & {
   amount: number;
 };
 export type Ice = Vec & { radius: number };
-export type GameMap = { bases: Vec[]; nodes: ResourceNode[]; ice: Ice[] };
+type GameMap = { bases: Vec[]; nodes: ResourceNode[]; ice: Ice[] };
 
 const flip =
   (flipX: boolean, flipY: boolean) =>

@@ -15,7 +15,7 @@ import type { Ice, ResourceNode } from './map';
 import type { Vec } from '../engine/math';
 
 export const STORM_START = 480;
-export const GIFT_GOLD = 50;
+const GIFT_GOLD = 50;
 
 const STORM_DAMAGE = 25;
 const MAX_QUEUE = 8;
@@ -64,7 +64,7 @@ export type Entity = Vec & {
   load: number;
 };
 
-export type Training = { kind: UnitKind; progress: number };
+type Training = { kind: UnitKind; progress: number };
 
 export type SideState = Cost & {
   faction: FactionId;
@@ -115,7 +115,7 @@ export const getBase = (game: Game, side: Side) =>
 export const getUnits = (game: Game, side: Side) =>
   game.entities.filter((e) => e.side === side && !isBuilding(e));
 
-export const getBuildings = (game: Game, side: Side, kind: BuildingKind) =>
+const getBuildings = (game: Game, side: Side, kind: BuildingKind) =>
   game.entities.filter((e) => e.side === side && e.kind === kind && e.complete);
 
 export const getRoom = (game: Game, side: Side) =>
@@ -641,7 +641,8 @@ const separate = (entities: Entity[]) => {
       !isBuilding(e) && e.order?.type !== 'gather' && e.order?.type !== 'build',
   );
   units.forEach((a, i) => {
-    for (const b of units.slice(i + 1)) {
+    for (let j = i + 1; j < units.length; j++) {
+      const b = units[j];
       const d = distance(a, b) || 1;
       if (d >= UNIT_SPACING) continue;
       const push = (UNIT_SPACING - d) / d / 4;

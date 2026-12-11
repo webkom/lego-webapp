@@ -483,23 +483,30 @@ const GameView = ({ match, onWin, onExit }: Props) => {
       ]
     : allControls;
 
-  shortcuts.current = {
-    ...Object.fromEntries(
-      controls.map(({ isDisabled, onPress }, i) => [
-        SHORTCUTS[i],
-        () => !isDisabled && onPress(),
-      ]),
-    ),
-    q: () => select((e) => e.kind === 'elf'),
-    h: () => {
-      const base = getBase(game, me);
-      if (base) camera.current = { x: base.x, y: base.y };
-    },
-    escape: () => {
-      setPlacing(null);
-      setShowSkills(false);
-    },
+  const escape = () => {
+    setPlacing(null);
+    setShowSkills(false);
   };
+  // Only closing works while the skill tree covers the controls
+  shortcuts.current = showSkills
+    ? { escape }
+    : {
+        ...Object.fromEntries(
+          controls.map(({ isDisabled, onPress }, i) => [
+            SHORTCUTS[i],
+            () => !isDisabled && onPress(),
+          ]),
+        ),
+        q: () => select((e) => e.kind === 'elf'),
+        h: () => {
+          const base = getBase(game, me);
+          if (base) camera.current = { x: base.x, y: base.y };
+        },
+        escape,
+      };
+
+  // A control can disappear while hovered, and then never gets the pointer leaving
+  const info = controls.some((c) => c.info === hovered) ? hovered : null;
 
   const isDragging = drag.current !== null && isDrag(drag.current);
   const at = placing || showSkills || isDragging ? null : pointer.current;
@@ -583,16 +590,16 @@ const GameView = ({ match, onWin, onExit }: Props) => {
             </Button>
           </div>
         )}
-        {hovered && playing && (
+        {info && playing && (
           <div className={styles.info}>
-            {hovered === 'age' ? (
+            {info === 'age' ? (
               <AgeInfo game={game} side={me} />
             ) : (
-              <KindInfo game={game} side={me} kind={hovered} />
+              <KindInfo game={game} side={me} kind={info} />
             )}
           </div>
         )}
-        {!hovered && pointed && at && view.current && (
+        {!info && pointed && at && view.current && (
           <div
             className={styles.info}
             style={getInfoPosition(view.current, at)}

@@ -1,9 +1,10 @@
 import { mulberry } from './math';
 
 const random = mulberry(1224);
+/** As fractions of the world, so they cover it whatever its size */
 const SNOW_DOTS = Array.from({ length: 500 }, () => ({
-  x: random() * 2400,
-  y: random() * 1600,
+  x: random(),
+  y: random(),
 }));
 
 export const drawSnow = (
@@ -14,7 +15,7 @@ export const drawSnow = (
   ctx.fillStyle = '#eef3f8';
   ctx.fillRect(0, 0, w, h);
   ctx.fillStyle = '#dbe5ef';
-  SNOW_DOTS.forEach((d) => ctx.fillRect(d.x, d.y, 4, 2));
+  SNOW_DOTS.forEach((d) => ctx.fillRect(d.x * w, d.y * h, 4, 2));
 };
 
 export const drawTree = (

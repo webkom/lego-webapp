@@ -1,4 +1,5 @@
 import { Relay } from '../engine/relay';
+import { STATS } from './data';
 import { FACTION_IDS } from './factions';
 import { ageShots, find, getBase, newGame, perform, update } from './game';
 import type { FactionId } from './factions';
@@ -21,7 +22,7 @@ const MAX_CATCH_UP = 1.5;
 /** The server drops messages that are too long */
 const ROWS_PER_MESSAGE = 150;
 
-export type Player = { id: number; name: string; faction: FactionId };
+type Player = { id: number; name: string; faction: FactionId };
 export type Lobby = {
   room: string;
   host: number;
@@ -60,6 +61,32 @@ const toRow = (e: Entity) =>
   ] as const;
 
 type Row = ReturnType<typeof toRow>;
+
+const isVec = (v: unknown): v is Vec =>
+  typeof (v as Vec)?.x === 'number' && typeof (v as Vec)?.y === 'number';
+
+/** Anyone can send anything, and a broken action would break the game for all */
+const isAction = (action: Action | undefined) => {
+  switch (action?.type) {
+    case 'train':
+      return Object.hasOwn(STATS, action.kind);
+    case 'build':
+      return (
+        Object.hasOwn(STATS, action.kind) &&
+        Array.isArray(action.spots) &&
+        action.spots.every(isVec) &&
+        Array.isArray(action.builders)
+      );
+    case 'order':
+      return isVec(action.to) && Array.isArray(action.units);
+    case 'learn':
+      return Array.isArray(action.path);
+    case 'advance':
+      return true;
+    default:
+      return false;
+  }
+};
 
 const fromRow = (row: Row): Entity => {
   const [id, side, kind, x, y, hp, complete, load, cargo, site] = row;
@@ -360,10 +387,12 @@ export class Session {
         }
         break;
       case 'pick':
-        this.setFaction(from, data.faction as FactionId);
+        if (FACTION_IDS.includes(data.faction as FactionId)) {
+          this.setFaction(from, data.faction as FactionId);
+        }
         break;
       case 'act':
-        if (this.game && side >= 0) {
+        if (this.game && side >= 0 && isAction(data.action as Action)) {
           perform(this.game, side, data.action as Action);
         }
         break;
@@ -433,6 +462,9 @@ export class Session {
     if (data.ids) {
       const ids = new Set(data.ids as number[]);
       game.entities = game.entities.filter((e) => ids.has(e.id));
+      for (const id of this.targets.keys()) {
+        if (!ids.has(id)) this.targets.delete(id);
+      }
     }
     if (data.nodes) {
       const nodes = new Set(data.nodes as number[]);

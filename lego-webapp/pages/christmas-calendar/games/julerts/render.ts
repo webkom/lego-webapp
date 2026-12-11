@@ -274,7 +274,8 @@ export const draw = (
   vision: Vision,
   { camera, selected, drag, marker, placing, pointer }: Controls,
 ) => {
-  const ratio = window.devicePixelRatio || 1;
+  // Sharper than this costs a lot more drawing, and pixel art does not need it
+  const ratio = Math.min(window.devicePixelRatio || 1, 2);
   const width = Math.round(canvas.clientWidth * ratio);
   const height = Math.round(canvas.clientHeight * ratio);
   if (canvas.width !== width || canvas.height !== height) {

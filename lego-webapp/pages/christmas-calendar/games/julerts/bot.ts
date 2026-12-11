@@ -34,7 +34,7 @@ type Level = {
   develops: boolean;
 };
 
-export const NORMAL: Level = {
+const NORMAL: Level = {
   army: 3,
   secondsPerSoldier: 35,
   firstAttack: 150,

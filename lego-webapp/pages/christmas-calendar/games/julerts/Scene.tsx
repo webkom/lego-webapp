@@ -63,9 +63,17 @@ const drawGlow = (
 const drawScene = (canvas: HTMLCanvasElement, time: number) => {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
-  const ratio = window.devicePixelRatio || 1;
-  canvas.width = Math.round(canvas.clientWidth * ratio);
-  canvas.height = Math.round(canvas.clientHeight * ratio);
+  // Sharper than this costs a lot more drawing, and pixel art does not need it
+  const ratio = Math.min(window.devicePixelRatio || 1, 2);
+  const width = Math.round(canvas.clientWidth * ratio);
+  const height = Math.round(canvas.clientHeight * ratio);
+  // Setting the size clears the canvas, but also makes a new one every frame
+  if (canvas.width !== width || canvas.height !== height) {
+    canvas.width = width;
+    canvas.height = height;
+  }
+  ctx.resetTransform();
+  ctx.clearRect(0, 0, width, height);
   const scale = canvas.height / HEIGHT;
   ctx.setTransform(scale, 0, 0, scale, canvas.width / 2, 0);
   ctx.imageSmoothingEnabled = false;
@@ -141,7 +149,19 @@ const Scene = () => {
       drawScene(canvas, 0);
       return;
     }
-    return runLoop((_, now) => drawScene(canvas, now));
+    // Only animates while it can be seen
+    let stop: (() => void) | undefined;
+    const observer = new IntersectionObserver(([entry]) => {
+      stop?.();
+      stop = entry.isIntersecting
+        ? runLoop((_, now) => drawScene(canvas, now))
+        : undefined;
+    });
+    observer.observe(canvas);
+    return () => {
+      observer.disconnect();
+      stop?.();
+    };
   }, []);
 
   return <canvas ref={canvasRef} className={styles.scene} />;

@@ -11,7 +11,7 @@ const KEYS: Record<string, [number, number]> = {
   arrowright: [1, 0],
 };
 
-export const isMoveKey = (key: string) => key in KEYS;
+export const isMoveKey = (key: string) => Object.hasOwn(KEYS, key);
 
 /** The direction of all the WASD and arrow keys that are held down */
 export const getMove = (held: Set<string>): Vec => {

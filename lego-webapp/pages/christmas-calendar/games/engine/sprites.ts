@@ -15,20 +15,7 @@ export const abakuPalette = (color: string): Record<string, string> => ({
   K: '#111111',
 });
 
-export const setPixels = (
-  rows: string[],
-  pixels: [number, number, string][],
-) => {
-  const grid = rows.map((row) => row.split(''));
-  pixels.forEach(([r, c, ch]) => {
-    if (grid[r]?.[c] !== undefined) grid[r][c] = ch;
-  });
-  return grid.map((row) => row.join(''));
-};
-
 const sprites = new Map<string, HTMLCanvasElement>();
-
-export const getSprite = (key: string) => sprites.get(key);
 
 /** Each sprite is only painted once, and then found again by its key */
 export const paint = (
