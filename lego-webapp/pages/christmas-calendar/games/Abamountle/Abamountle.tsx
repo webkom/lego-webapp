@@ -297,22 +297,18 @@ const Abamountle = ({ onComplete }: Props) => {
 
   return (
     <div ref={root} className={styles.game}>
-      <div className={styles.dialog}>
-        <div className={styles.status}>
-          <strong>
-            Runde {roundIndex + 1}/{ROUNDS.length}
-          </strong>
-          <strong>
-            {results.length > 0 ? `Snitt ${avg} %` : `Krav ${PASS_AVERAGE} %`}
-            {avgDelta !== null && avgDelta !== 0 && (
-              <span
-                className={avgDelta > 0 ? styles.deltaUp : styles.deltaDown}
-              >
-                {avgDelta > 0 ? ` +${avgDelta}` : ` −${-avgDelta}`}
-              </span>
-            )}
-          </strong>
-        </div>
+      <div className={styles.status}>
+        <strong>
+          Runde {roundIndex + 1}/{ROUNDS.length}
+        </strong>
+        <strong>
+          {results.length > 0 ? `Snitt ${avg} %` : `Krav ${PASS_AVERAGE} %`}
+          {avgDelta !== null && avgDelta !== 0 && (
+            <span className={avgDelta > 0 ? styles.deltaUp : styles.deltaDown}>
+              {avgDelta > 0 ? ` +${avgDelta}` : ` −${-avgDelta}`}
+            </span>
+          )}
+        </strong>
       </div>
 
       <div className={styles.stage}>

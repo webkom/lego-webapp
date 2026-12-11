@@ -10,27 +10,30 @@
   margin: 0 auto;
 }
 
-.dialog {
-  composes: dialog from '../IceTower/IceTower.module.css';
-}
-
-.game > .dialog {
-  min-height: 0;
-  padding: var(--spacing-xs) var(--spacing-sm);
-}
-
-.deltaUp {
-  color: #1f7a3a;
-}
-
-.deltaDown {
-  color: #d1201b;
+.panel {
+  width: 100%;
+  border: 3px solid var(--color-gray-3);
+  border-radius: var(--border-radius-md);
+  background: var(--lego-card-color);
+  color: var(--lego-font-color);
+  font-family: 'Courier New', monospace;
+  font-weight: bold;
 }
 
 .status {
+  composes: panel;
   display: flex;
   justify-content: space-between;
   gap: var(--spacing-sm);
+  padding: var(--spacing-xs) var(--spacing-md);
+}
+
+.deltaUp {
+  color: var(--success-color);
+}
+
+.deltaDown {
+  color: var(--danger-color);
 }
 
 .stage {
@@ -38,7 +41,7 @@
   width: 100%;
   overflow: hidden;
   border: 4px solid #2b3a4a;
-  border-radius: 4px;
+  border-radius: var(--border-radius-md);
   background: #16283a;
 }
 
@@ -110,11 +113,10 @@
 
 .timerTrack {
   flex: 1;
-  height: 14px;
+  height: 8px;
   overflow: hidden;
-  border: 3px solid #2b3a4a;
   border-radius: 4px;
-  background: #1a2028;
+  background: var(--border-gray);
 }
 
 .timerFill {
@@ -124,36 +126,24 @@
 }
 
 .timerLow {
-  background: #e8524a;
+  background: var(--danger-color);
 }
 
 .timerText {
   min-width: 2.5rem;
-  font-family: 'Courier New', monospace;
-  font-size: var(--font-size-md);
+  font-variant-numeric: tabular-nums;
   font-weight: bold;
   text-align: right;
 }
 
 .controls {
+  composes: panel;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: var(--spacing-sm);
-  width: 100%;
   padding: var(--spacing-sm) var(--spacing-md);
-  border: 4px solid #4a5868;
-  border-radius: 10px;
-  box-shadow: inset 0 0 0 3px #2b3a4a;
-  background: #1a2430;
-  color: #f8f8f8;
-  font-family: 'Courier New', monospace;
-  font-weight: bold;
-}
-
-.prompt {
-  font-size: var(--font-size-md);
 }
 
 .stepper {
@@ -162,46 +152,45 @@
   gap: var(--spacing-xs);
 }
 
-.stepButton {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  border: 3px solid #4a5868;
-  border-radius: 8px;
-  background: #2b3a4a;
-  color: #f8f8f8;
-  font-family: 'Courier New', monospace;
-  font-size: 1.4rem;
+.stepButton,
+.guessInput,
+.submitButton {
+  height: 40px;
+  border: 3px solid var(--color-gray-3);
+  border-radius: var(--border-radius-md);
+  font-family: inherit;
+  font-size: var(--font-size-lg);
   font-weight: bold;
+}
+
+.stepButton,
+.submitButton {
   cursor: pointer;
   touch-action: manipulation;
   user-select: none;
 }
 
-.stepButton:hover:not(:disabled) {
-  border-color: #86c6e8;
-  background: #3a4c60;
+/* Chunky press-down buttons to match the pixel art */
+.stepButton {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  box-shadow: 0 3px 0 var(--color-gray-3);
+  background: var(--lego-background-color);
+  color: var(--lego-font-color);
 }
 
-.stepButton:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
+.stepButton:hover:not(:disabled) {
+  background: var(--additive-background);
 }
 
 .guessInput {
-  width: 5.5rem;
-  height: 44px;
+  width: 5rem;
   padding: 0 var(--spacing-xs);
-  border: 3px solid #86c6e8;
-  border-radius: 8px;
-  background: #0e1824;
-  color: #ffffff;
-  font-family: 'Courier New', monospace;
-  font-size: 1.4rem;
-  font-weight: bold;
+  background: var(--lego-background-color);
+  color: var(--lego-font-color);
+  font-variant-numeric: tabular-nums;
   text-align: center;
-  letter-spacing: 0.08em;
 }
 
 .guessInput:focus {
@@ -209,41 +198,45 @@
   outline: none;
 }
 
-.guessInput:disabled {
-  opacity: 0.5;
-}
-
 .submitButton {
-  height: 44px;
   padding: 0 var(--spacing-md);
-  border: 3px solid #8e0f0c;
-  border-radius: 8px;
+  border-color: #8e0f0c;
+  box-shadow: 0 3px 0 #8e0f0c;
   background: #d1201b;
-  color: #ffffff;
-  font-family: 'Courier New', monospace;
-  font-size: var(--font-size-md);
-  font-weight: bold;
-  cursor: pointer;
-  touch-action: manipulation;
-  user-select: none;
+  color: #fff;
 }
 
 .submitButton:hover:not(:disabled) {
-  background: #e8524a;
+  background: #e0302a;
+}
+
+.stepButton:active:not(:disabled),
+.submitButton:active:not(:disabled) {
+  box-shadow: none;
+  transform: translateY(3px);
+}
+
+.stepButton:focus-visible,
+.submitButton:focus-visible {
+  outline: 2px solid var(--lego-font-color);
+  outline-offset: 2px;
 }
 
 .submitButton:disabled {
-  border-color: #3a4656;
-  background: #2b3a4a;
-  color: #8a9bae;
+  border-color: var(--color-gray-3);
+  box-shadow: 0 3px 0 var(--color-gray-3);
+  background: var(--color-gray-2);
+  color: var(--secondary-font-color);
+  cursor: not-allowed;
+}
+
+.stepButton:disabled,
+.guessInput:disabled {
+  opacity: 0.5;
   cursor: not-allowed;
 }
 
 @media (--small-viewport) {
-  .controls {
-    padding: var(--spacing-sm);
-  }
-
   .prompt {
     width: 100%;
     text-align: center;
