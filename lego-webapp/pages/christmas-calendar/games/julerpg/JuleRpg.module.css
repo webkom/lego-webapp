@@ -2152,7 +2152,7 @@
 }
 
 .forgePop,
-.forgeFail {
+.forgeFailText {
   position: absolute;
   z-index: 2;
   bottom: -6px;
@@ -2169,7 +2169,7 @@
   animation: popText 0.7s cubic-bezier(0.2, 1.8, 0.4, 1);
 }
 
-.forgeFail {
+.forgeFailText {
   display: flex;
   flex-direction: column;
   color: var(--danger-color);
@@ -2177,7 +2177,7 @@
   animation: popText 0.5s ease-out;
 }
 
-.forgeFail span {
+.forgeFailText span {
   color: var(--secondary-font-color);
   font-size: 12px;
   font-weight: bold;
