@@ -10,12 +10,18 @@ import {
   BEER_Y_MID,
   BEER_Y_TOP,
   BRICK_VERTS,
-  BUTTON_H,
+  MEDAL_R,
+  MEDAL_T,
+  MEDAL_Y,
+  RIBBON_TIP,
+  RIBBON_TOP,
+  RIBBON_W,
   CUBE_VERTS,
   STUD_CENTERS,
   STUD_H,
   STUD_R,
   makeRing,
+  ribbonBottom,
   rotateEuler,
 } from './geometry';
 import { GLASS_FLOOR, glassRadius } from './glass';
@@ -145,18 +151,35 @@ const STUD_RINGS = STUD_CENTERS.map((c) => ({
   top: makeRing(STUD_SEGMENTS, STUD_R, c.y + STUD_H, c.x, c.z),
 }));
 
-const BUTTON_SEGMENTS = 16;
-const BUTTON_RING_BOT = makeRing(BUTTON_SEGMENTS, 1, -BUTTON_H);
-const BUTTON_RING_TOP = makeRing(BUTTON_SEGMENTS, 1, BUTTON_H);
-const BUTTON_FACE = makeRing(BUTTON_SEGMENTS, 0.62, BUTTON_H);
-const BUTTON_BACK = makeRing(BUTTON_SEGMENTS, 0.5, -BUTTON_H);
-const BUTTON_SIDE_NORMALS: Vec3[] = Array.from(
-  { length: BUTTON_SEGMENTS },
-  (_, i) => {
-    const a = ((i + 0.5) / BUTTON_SEGMENTS) * Math.PI * 2;
-    return { x: Math.cos(a), y: 0, z: -Math.sin(a) };
-  },
-);
+const MEDAL_SEGMENTS = 16;
+const METALS = [
+  { color: '#efb300', light: '#ffd966', dark: '#a57800' }, // gold
+  { color: '#c8d4e0', light: '#f2f2f2', dark: '#8a9bae' }, // silver
+  { color: '#c27a3a', light: '#e09a5a', dark: '#7d4a1e' }, // bronze
+];
+
+// Ribbon stripes as [x0, x1, kind]: dark edge, committee color, white middle
+const RIBBON_STRIPES: [number, number, 'edge' | 'main' | 'white'][] = [
+  [-RIBBON_W, -0.4, 'edge'],
+  [-0.4, -0.13, 'main'],
+  [-0.13, 0.13, 'white'],
+  [0.13, 0.4, 'main'],
+  [0.4, RIBBON_W, 'edge'],
+];
+
+const ribbonBand = (x0: number, x1: number, z: number): Vec3[] => [
+  { x: x0, y: RIBBON_TOP, z },
+  { x: x1, y: RIBBON_TOP, z },
+  { x: x1, y: ribbonBottom(x1), z },
+  ...(x0 < 0 && x1 > 0 ? [{ x: 0, y: RIBBON_TIP, z }] : []),
+  { x: x0, y: ribbonBottom(x0), z },
+];
+
+const medalDisc = (r: number, z: number, cy = MEDAL_Y): Vec3[] =>
+  Array.from({ length: MEDAL_SEGMENTS }, (_, i) => {
+    const a = (i / MEDAL_SEGMENTS) * Math.PI * 2;
+    return { x: Math.cos(a) * r, y: cy + Math.sin(a) * r, z };
+  });
 
 const BEER_RING_BOT = makeRing(BEER_SIDES, BEER_R_BODY, BEER_Y_BOT);
 const BEER_RING_MID = makeRing(BEER_SIDES, BEER_R_BODY, BEER_Y_MID);
@@ -566,30 +589,73 @@ export const createRenderer = (
     if (handleMidZ <= center.zCam) drawHandle();
   };
 
-  const drawButton = (item: Item, yaw: number, highlighted: boolean) => {
-    const bot = BUTTON_RING_BOT.map((v) => projectLocal(item, v, yaw));
-    const top = BUTTON_RING_TOP.map((v) => projectLocal(item, v, yaw));
+  const drawMedal = (item: Item, yaw: number, highlighted: boolean) => {
     const strokeColor = strokeOf(highlighted);
-    const lineWidth = highlighted ? 1.4 : 0.9;
+    const lineWidth = highlighted ? 1.4 : 0.8;
+    const metal = METALS[item.id % METALS.length];
+    const project = (pts: Vec3[]) => pts.map((v) => projectLocal(item, v, yaw));
 
-    // Rolled edge: the printed face wraps around the side
-    for (let i = 0; i < BUTTON_SEGMENTS; i++) {
-      const next = (i + 1) % BUTTON_SEGMENTS;
-      const quad = [bot[i], bot[next], top[next], top[i]];
-      if (faceWinding(quad[0], quad[1], quad[2]) >= 0) continue;
-      const ndotl = shadeNdotL(BUTTON_SIDE_NORMALS[i], item, yaw);
-      const fill = ndotl > 0.3 ? item.color : item.dark;
-      fillPoly(ctx, quad, fill, fill, 0.6);
+    // Which side of the flat medal faces the camera
+    const frontZ = projectLocal(item, { x: 0, y: 0, z: MEDAL_T }, yaw).zCam;
+    const backZ = projectLocal(item, { x: 0, y: 0, z: -MEDAL_T }, yaw).zCam;
+    const front = frontZ <= backZ;
+    const z = front ? MEDAL_T : -MEDAL_T;
+    const lit = shadeNdotL({ x: 0, y: 0, z: front ? 1 : -1 }, item, yaw) > 0.1;
+
+    // Medal thickness: the far face peeks out as a darker rim
+    fillPoly(ctx, project(medalDisc(MEDAL_R, -z)), metal.dark);
+
+    // Striped ribbon (plain dark on the back)
+    for (const [x0, x1, kind] of RIBBON_STRIPES) {
+      const fill = !front
+        ? item.dark
+        : kind === 'edge'
+          ? item.dark
+          : kind === 'white'
+            ? lit
+              ? '#f2f2f2'
+              : '#bdbdbd'
+            : lit
+              ? item.color
+              : item.dark;
+      fillPoly(ctx, project(ribbonBand(x0, x1, z)), fill, fill, 0.4);
     }
+    fillPoly(
+      ctx,
+      project(ribbonBand(-RIBBON_W, RIBBON_W, z)),
+      'rgba(0, 0, 0, 0)',
+      strokeColor,
+      lineWidth,
+    );
 
-    if (faceWinding(top[0], top[1], top[2]) < 0) {
-      // Printed front: committee color with a light inner ring and a glint
-      fillPoly(ctx, top, item.color, strokeColor, lineWidth);
-      const face = BUTTON_FACE.map((v) => projectLocal(item, v, yaw));
-      fillPoly(ctx, face, item.light, item.dark, 0.6);
+    // Ring that holds the medal
+    fillPoly(
+      ctx,
+      project(medalDisc(0.09, z, RIBBON_TIP - 0.08)),
+      metal.light,
+      metal.dark,
+      0.6,
+    );
+
+    // Medal face with an embossed inner ring and a glint
+    fillPoly(
+      ctx,
+      project(medalDisc(MEDAL_R, z)),
+      lit ? metal.color : metal.dark,
+      strokeColor,
+      lineWidth,
+    );
+    fillPoly(
+      ctx,
+      project(medalDisc(MEDAL_R * 0.68, z)),
+      lit ? metal.light : metal.color,
+      metal.dark,
+      0.6,
+    );
+    if (front) {
       const glint = projectLocal(
         item,
-        { x: -0.45, y: BUTTON_H, z: -0.45 },
+        { x: -0.14, y: MEDAL_Y + 0.14, z },
         yaw,
       );
       ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
@@ -597,25 +663,11 @@ export const createRenderer = (
       ctx.arc(
         glint.sx,
         glint.sy,
-        Math.max(0.8, item.halfSize * glint.scale * 0.14),
+        Math.max(0.7, item.halfSize * glint.scale * 0.09),
         0,
         Math.PI * 2,
       );
       ctx.fill();
-    } else {
-      // Metal back with the pin clasp
-      const ringOrder = [...bot].reverse();
-      fillPoly(ctx, ringOrder, '#c8d4e0', strokeColor, lineWidth);
-      const back = BUTTON_BACK.map((v) => projectLocal(item, v, yaw));
-      fillPoly(ctx, [...back].reverse(), '#8a9bae');
-      const pinA = projectLocal(item, { x: -0.7, y: -BUTTON_H, z: 0 }, yaw);
-      const pinB = projectLocal(item, { x: 0.7, y: -BUTTON_H, z: 0 }, yaw);
-      ctx.strokeStyle = '#4a5868';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(pinA.sx, pinA.sy);
-      ctx.lineTo(pinB.sx, pinB.sy);
-      ctx.stroke();
     }
   };
 
@@ -712,8 +764,8 @@ export const createRenderer = (
       case 'beer':
         drawBeer(item, yaw, highlighted);
         break;
-      case 'button':
-        drawButton(item, yaw, highlighted);
+      case 'medal':
+        drawMedal(item, yaw, highlighted);
         break;
       case 'gift':
         drawGift(item, yaw, highlighted);

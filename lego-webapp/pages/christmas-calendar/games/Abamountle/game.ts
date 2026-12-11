@@ -23,7 +23,7 @@ const SPAWN_BASE = 1.4;
 const SPAWN_PER_ITEM = 0.014;
 const SNAP_RATE = 9;
 
-export type ShapeKind = 'lego' | 'abakule' | 'beer' | 'button' | 'gift';
+export type ShapeKind = 'lego' | 'abakule' | 'beer' | 'medal' | 'gift';
 
 export type ItemColor = {
   color: string;
@@ -49,15 +49,18 @@ export type RoundConfig = {
 };
 
 // Resting pieces ease toward these rotation steps so they lie flat
-const SNAP_STEPS: Partial<Record<ShapeKind, { x: number; z: number }>> = {
+const SNAP_STEPS: Partial<
+  Record<ShapeKind, { x: number; z: number; xOffset?: number }>
+> = {
   lego: { x: Math.PI, z: Math.PI },
   gift: { x: Math.PI / 2, z: Math.PI / 2 },
-  button: { x: Math.PI, z: Math.PI },
+  // Flat in its x/y plane, so it lies down when rx = ±π/2
+  medal: { x: Math.PI, z: Math.PI, xOffset: Math.PI / 2 },
   beer: { x: Math.PI / 2, z: Math.PI },
 };
 
-const nearestStep = (angle: number, step: number) =>
-  Math.round(angle / step) * step;
+const nearestStep = (angle: number, step: number, offset = 0) =>
+  offset + Math.round((angle - offset) / step) * step;
 
 const COMMITTEE_PALETTE: ItemColor[] = Object.values(ORGS).map(
   ({ color, light, dark }) => ({ color, light, dark }),
@@ -173,17 +176,17 @@ export const ROUNDS: RoundConfig[] = [
     ],
   },
   {
-    name: 'Komité-buttons på Kontoret',
-    hint: 'Alle komiteene har tømt buttons-skuffen sin på Kontoret. Tell nøye!',
-    shape: 'button',
-    unit: 'buttons',
-    startLabel: 'Slipp buttonsene!',
+    name: 'Komitédaljer på Kontoret',
+    hint: 'Komiteene har delt ut daljer for innsatsen i år. Hvor mange havnet i vasen på Kontoret?',
+    shape: 'medal',
+    unit: 'daljer',
+    startLabel: 'Slipp daljene!',
     glassLabel: 'KONTORET',
     glass: 'vase',
     glassTint: 'rgba(191, 232, 250, 0.10)',
     duration: 18,
-    colScale: 1.0,
-    colSquash: 3,
+    colScale: 0.8,
+    colSquash: 4,
     palette: COMMITTEE_PALETTE,
   },
   {
@@ -566,7 +569,7 @@ export const createGame = (
         const snap = SNAP_STEPS[c.shape];
         if (snap) {
           const k = 1 - Math.exp(-SNAP_RATE * subDt);
-          c.rx += (nearestStep(c.rx, snap.x) - c.rx) * k;
+          c.rx += (nearestStep(c.rx, snap.x, snap.xOffset) - c.rx) * k;
           c.rz += (nearestStep(c.rz, snap.z) - c.rz) * k;
           c.vrx *= damp;
           c.vrz *= damp;

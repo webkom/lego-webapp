@@ -53,8 +53,19 @@ export const BRICK_VERTS: Vec3[] = CUBE_VERTS.map((v) => ({
   y: v.y * BRICK_H,
 }));
 
-// Pin-back committee button: a flat disc (radius 1, half-thickness BUTTON_H)
-export const BUTTON_H = 0.2;
+// Committee medal ("dalj"): a striped ribbon with a medal hanging below it,
+// flat in the local x/y plane (half-thickness MEDAL_T along z)
+export const MEDAL_T = 0.07;
+export const RIBBON_W = 0.5;
+export const RIBBON_TOP = 0.95;
+export const RIBBON_SIDE = 0.05;
+export const RIBBON_TIP = -0.2;
+export const MEDAL_Y = -0.72;
+export const MEDAL_R = 0.42;
+
+// Bottom edge of the ribbon's chevron at x
+export const ribbonBottom = (x: number) =>
+  RIBBON_TIP + (RIBBON_SIDE - RIBBON_TIP) * Math.min(1, Math.abs(x) / RIBBON_W);
 
 export const BEER_SIDES = 6;
 export const BEER_R_BODY = 0.78;
@@ -102,6 +113,12 @@ export const HULLS: Record<ShapeKind, Vec3[] | null> = {
     BEER_HANDLE_PTS[1],
     BEER_HANDLE_PTS[2],
   ],
-  button: [...makeRing(8, 1, -BUTTON_H), ...makeRing(8, 1, BUTTON_H)],
+  medal: [-MEDAL_T, MEDAL_T].flatMap((z) => [
+    { x: -RIBBON_W, y: RIBBON_TOP, z },
+    { x: RIBBON_W, y: RIBBON_TOP, z },
+    { x: -MEDAL_R, y: MEDAL_Y, z },
+    { x: MEDAL_R, y: MEDAL_Y, z },
+    { x: 0, y: MEDAL_Y - MEDAL_R, z },
+  ]),
   gift: [...CUBE_VERTS, { x: 0, y: 1.35, z: 0 }],
 };
