@@ -105,7 +105,7 @@ export const Enchant = ({
           <strong className={styles.forgePop}>+{plus}!</strong>
         )}
         {phase === 'fail' && (
-          <strong className={styles.forgeFail}>
+          <strong className={styles.forgeFailText}>
             Mislyktes
             <span>+{FAIL_STACK_BONUS}% neste gang</span>
           </strong>

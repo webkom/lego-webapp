@@ -5,6 +5,7 @@ import { usePageContext } from 'vike-react/usePageContext';
 import AbaRun from '~/pages/christmas-calendar/games/AbaRun/AbaRun';
 import AbakuaDoors from '~/pages/christmas-calendar/games/AbakuaDoors/AbakuaDoors';
 import AbakuaHappy from '~/pages/christmas-calendar/games/AbakuaHappy/AbakuaHappy';
+import Abamountle from '~/pages/christmas-calendar/games/Abamountle/Abamountle';
 import Abaorbs from '~/pages/christmas-calendar/games/Abaorbs/Abaorbs';
 import Bodegaen from '~/pages/christmas-calendar/games/Bodegaen/Bodegaen';
 import CircleSpin from '~/pages/christmas-calendar/games/CircleSpin/CircleSpin';
@@ -35,6 +36,7 @@ const games: Record<string, ComponentType<GameProps>> = {
   '8': AbaRun,
   '9': CircleSpin,
   '10': Bodegaen,
+  '11': Abamountle,
   '14': JuleRpg,
   '17': SnowballStand,
 };
