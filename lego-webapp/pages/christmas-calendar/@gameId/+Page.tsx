@@ -12,6 +12,7 @@ import Inspera from '~/pages/christmas-calendar/games/Inspera/Inspera';
 import SnowballStand from '~/pages/christmas-calendar/games/SnowballStand/SnowballStand';
 import SubwaySurfers from '~/pages/christmas-calendar/games/SubwaySurfers/SubwaySurfers';
 import Timeline from '~/pages/christmas-calendar/games/Timeline/Timeline';
+import Julekroa from '~/pages/christmas-calendar/games/Julekroa/Julekroa';
 import JuleRpg from '~/pages/christmas-calendar/games/julerpg/JuleRpg';
 import { updateChristmasSlots } from '~/redux/actions/UserActions';
 import { useAppDispatch } from '~/redux/hooks';
@@ -32,6 +33,7 @@ const games: Record<string, ComponentType<GameProps>> = {
   '6': AbakuaDoors,
   '7': AbakuaHappy,
   '8': AbaRun,
+  '9': Julekroa,
   '10': Bodegaen,
   '14': JuleRpg,
   '17': SnowballStand,

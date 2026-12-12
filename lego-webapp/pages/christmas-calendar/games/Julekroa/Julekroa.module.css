@@ -1,0 +1,1806 @@
+@import url('styles/custom-media.css');
+
+/*
+ * Selve spillverdenen (vegger, gulv, ovner, tallerken) har faste farger,
+ * så den ser lik ut i lys og mørk modus. Knapper, avstander, radiuser,
+ * skygger og animasjoner kommer fra styles/variables.css.
+ */
+
+.game {
+  --ink: #2a1a10;
+  --paper: #fffaf0;
+  --wood: #8a5a32;
+
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto;
+  font-family:
+    ui-rounded, 'Nunito', 'Arial Rounded MT Bold', 'Trebuchet MS', system-ui,
+    sans-serif;
+  user-select: none;
+}
+
+.muted {
+  color: var(--secondary-font-color);
+  font-size: var(--font-size-sm);
+}
+
+.link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--lego-link-color);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* ---------- Knapper ---------- */
+
+.button {
+  padding: var(--spacing-sm) var(--spacing-md);
+  border: 3px solid var(--ink);
+  border-radius: var(--border-radius-lg);
+  font: inherit;
+  font-size: var(--font-size-md);
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 3px 0 var(--ink);
+  transition:
+    transform var(--easing-fast),
+    box-shadow var(--easing-fast),
+    background-color var(--easing-fast);
+}
+
+.button:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 0 var(--ink);
+}
+
+.button:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 0 0 var(--ink);
+}
+
+.button:focus-visible,
+.tab:focus-visible,
+.slip:focus-visible,
+.bin:focus-visible,
+.takeOrder:focus-visible {
+  outline: 3px solid var(--color-blue-6);
+  outline-offset: 2px;
+}
+
+.button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+  box-shadow: none;
+}
+
+.primary {
+  background: var(--color-green-6);
+  color: var(--color-absolute-black);
+}
+
+.danger {
+  background: var(--lego-red-color);
+  color: var(--color-absolute-white);
+}
+
+.neutral {
+  background: var(--color-absolute-white);
+  color: var(--ink);
+}
+
+.large {
+  padding: var(--spacing-sm) var(--spacing-lg);
+  font-size: var(--font-size-lg);
+}
+
+/* ---------- Intro og oppsummering ---------- */
+
+.card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--spacing-md);
+  padding: var(--spacing-lg);
+  border: 4px solid var(--ink);
+  border-radius: var(--border-radius-lg);
+  background: var(--paper);
+  color: var(--ink);
+  text-align: center;
+  box-shadow: 0 6px 0 var(--ink);
+}
+
+.card h3,
+.card p {
+  margin: 0;
+}
+
+.card .muted {
+  color: #6b5a4a;
+}
+
+.dayChip {
+  padding: var(--spacing-xs) var(--spacing-md);
+  border-radius: 999px;
+  background: var(--lego-red-color);
+  color: var(--color-absolute-white);
+  font-weight: 700;
+  font-size: var(--font-size-sm);
+}
+
+.unlocks {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: var(--spacing-sm);
+}
+
+.unlock {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  padding: 2px var(--spacing-sm);
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  background: #f9e7c4;
+}
+
+.results {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.results li {
+  display: grid;
+  grid-template-columns: auto 1fr auto auto;
+  align-items: center;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-xs) 0;
+  border-bottom: 2px dashed #e2cfa8;
+  text-align: left;
+}
+
+@media (--small-viewport) {
+  .results li {
+    grid-template-columns: auto 1fr auto;
+  }
+
+  .results li .muted {
+    display: none;
+  }
+}
+
+/* ---------- Mat og kuer ---------- */
+
+.food {
+  display: inline-block;
+  flex-shrink: 0;
+  background-size: 100% 100%;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+
+.cow {
+  flex-shrink: 0;
+  image-rendering: pixelated;
+}
+
+.orderLine {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+}
+
+.portion {
+  display: inline-flex;
+  align-items: flex-end;
+}
+
+.portion small {
+  font-weight: 700;
+  font-size: var(--font-size-xs);
+}
+
+/* ---------- Toppstripe og lappelista ---------- */
+
+/* Lappene henger på en tråd, som i Papa's */
+
+.patience {
+  display: block;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: #e4dccb;
+}
+
+.patience span {
+  display: block;
+  height: 100%;
+}
+
+/* ---------- Stasjonene og fanene ---------- */
+
+.station {
+  position: relative;
+  min-height: 380px;
+  overflow: hidden;
+  border: 4px solid var(--ink);
+  border-radius: var(--border-radius-lg);
+  background: #f4e4c1;
+  color: var(--ink);
+}
+
+.hint {
+  margin: 0;
+  text-align: center;
+  font-weight: 600;
+}
+
+/* ---------- Disk ---------- */
+
+.scene {
+  position: relative;
+  height: 380px;
+}
+
+.wall {
+  position: absolute;
+  inset: 0 0 34%;
+  background:
+    repeating-linear-gradient(90deg, transparent 0 46px, #f0d9a8 46px 50px),
+    #fbe9c3;
+  border-bottom: 10px solid var(--wood);
+}
+
+.garland {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 18px;
+  background:
+    radial-gradient(circle at 12px 12px, #e21617 4px, transparent 5px) 0 0 /
+      48px 18px,
+    radial-gradient(circle at 36px 12px, #ffcf3a 4px, transparent 5px) 0 0 /
+      48px 18px,
+    linear-gradient(#2f7a3a 0 6px, transparent 6px);
+}
+
+.window {
+  position: absolute;
+  top: 40px;
+  width: 22%;
+  height: 120px;
+  border: 8px solid #fffaf0;
+  outline: 4px solid var(--ink);
+  background:
+    linear-gradient(90deg, transparent 47%, #fffaf0 47% 53%, transparent 53%),
+    linear-gradient(transparent 47%, #fffaf0 47% 53%, transparent 53%),
+    radial-gradient(circle at 30% 30%, #fff 2px, transparent 3px) 0 0 / 22px
+      22px,
+    linear-gradient(#1d3557, #457b9d);
+}
+
+.windowLeft {
+  left: 40%;
+}
+
+.windowRight {
+  left: 70%;
+}
+
+.sign {
+  position: absolute;
+  top: 30px;
+  left: 4%;
+  padding: var(--spacing-xs) var(--spacing-sm);
+  border: 3px solid var(--ink);
+  border-radius: var(--border-radius-md);
+  background: var(--lego-red-color);
+  color: var(--color-absolute-white);
+  font-weight: 800;
+  transform: rotate(-3deg);
+}
+
+.floor {
+  position: absolute;
+  inset: 66% 0 0;
+  background: repeating-conic-gradient(#2f7a3a 0 25%, #4f9a4a 0 50%) 0 0 / 44px
+    44px;
+}
+
+.chef {
+  position: absolute;
+  left: 6%;
+  bottom: 112px;
+  z-index: 2;
+}
+
+.desk {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  z-index: 3;
+  width: 30%;
+  height: 120px;
+  border: 4px solid var(--ink);
+  border-left: none;
+  border-radius: 0 var(--border-radius-lg) 0 0;
+  background: linear-gradient(#59c24a 0 18px, #3f9a35 18px);
+}
+
+.bell {
+  position: absolute;
+  top: -16px;
+  right: 18%;
+  width: 26px;
+  height: 16px;
+  border: 3px solid var(--ink);
+  border-radius: 14px 14px 2px 2px;
+  background: #ffcf3a;
+}
+
+.takeOrder {
+  position: absolute;
+  top: 70px;
+  left: 20%;
+  z-index: 20;
+  padding: var(--spacing-sm) var(--spacing-md);
+  border: 4px solid var(--ink);
+  border-radius: 999px;
+  background: var(--color-green-6);
+  color: var(--color-absolute-black);
+  font: inherit;
+  font-size: var(--font-size-lg);
+  font-weight: 800;
+  text-transform: uppercase;
+  cursor: pointer;
+  box-shadow: 0 4px 0 var(--ink);
+  animation: bob 0.9s var(--easing) infinite alternate;
+}
+
+/* Den lille spissen nederst på snakkeboblen */
+.takeOrder::after {
+  content: '';
+  position: absolute;
+  bottom: -16px;
+  left: 30%;
+  border: 8px solid transparent;
+  border-top-color: var(--ink);
+}
+
+@keyframes bob {
+  to {
+    transform: translateY(-4px);
+  }
+}
+
+.guest {
+  position: absolute;
+  bottom: 30px;
+  transition: left var(--easing-slow);
+}
+
+.more {
+  position: absolute;
+  right: 3%;
+  bottom: 8px;
+  color: var(--color-absolute-white);
+  font-weight: 700;
+}
+
+.waitingArea {
+  position: absolute;
+  top: 176px;
+  right: 2%;
+  display: flex;
+  flex-wrap: wrap-reverse;
+  justify-content: flex-end;
+  align-items: flex-end;
+  max-width: 34%;
+}
+
+.waitingArea span {
+  flex-basis: 100%;
+  text-align: right;
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+}
+
+.orderBubble {
+  position: absolute;
+  top: 24px;
+  left: 34%;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+  max-width: 300px;
+  padding: var(--spacing-sm) var(--spacing-md);
+  border: 4px solid var(--ink);
+  border-radius: var(--border-radius-lg);
+  background: var(--color-absolute-white);
+  box-shadow: 0 4px 0 var(--ink);
+}
+
+.empty {
+  position: absolute;
+  left: 40%;
+  bottom: 60px;
+  color: var(--color-absolute-white);
+  font-weight: 700;
+}
+
+@media (--small-viewport) {
+  .chef {
+    left: 2%;
+  }
+
+  .windowLeft {
+    display: none;
+  }
+
+  .waitingArea {
+    display: none;
+  }
+}
+
+/* ---------- Kjøkken ---------- */
+
+.kitchen {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--spacing-md);
+  min-height: 380px;
+  padding: var(--spacing-md);
+  background:
+    linear-gradient(#cfd6dd 0 4px, transparent 4px) 0 0 / 100% 48px,
+    #e9edf1;
+}
+
+.ovens {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--spacing-sm);
+  width: 100%;
+}
+
+@media (--small-viewport) {
+  .ovens {
+    grid-template-columns: 1fr;
+  }
+}
+
+.oven {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-sm);
+  border: 4px solid var(--ink);
+  border-radius: var(--border-radius-lg);
+  background: linear-gradient(#6b737c, #4a5159);
+  color: var(--color-absolute-white);
+}
+
+.ovenWindow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 96px;
+  border: 4px solid var(--ink);
+  border-radius: var(--border-radius-md);
+  background: #1c1f22;
+}
+
+.ovenWindow.on {
+  background: radial-gradient(circle, #ffb24a 0%, #c2410c 70%, #7c2d12 100%);
+}
+
+.burnt .ovenWindow.on {
+  background: radial-gradient(circle, #555 0%, #111 100%);
+  animation: smoke 0.6s infinite alternate;
+}
+
+@keyframes smoke {
+  to {
+    filter: brightness(1.7);
+  }
+}
+
+.ovenLabel {
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+}
+
+.meter {
+  position: relative;
+  width: 100%;
+  height: 16px;
+  border: 3px solid var(--ink);
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    var(--color-blue-4) 0%,
+    var(--color-yellow-3) 60%,
+    var(--lego-red-color) 100%
+  );
+}
+
+.zone {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  border: 2px solid var(--color-absolute-white);
+  border-radius: var(--border-radius-sm);
+  background: var(--color-green-6);
+}
+
+.needle {
+  position: absolute;
+  top: -7px;
+  bottom: -7px;
+  width: 5px;
+  margin-left: -2px;
+  border-radius: 2px;
+  background: var(--ink);
+}
+
+/* ---------- Tilbehør ---------- */
+
+.toppings {
+  display: grid;
+  grid-template-columns: minmax(140px, 180px) minmax(0, 1fr) minmax(
+      170px,
+      200px
+    );
+  gap: var(--spacing-md);
+  align-items: start;
+  min-height: 380px;
+  padding: var(--spacing-md);
+  background:
+    radial-gradient(circle at 50% 45%, #c7ced6 0 40%, transparent 41%), #aeb7c1;
+}
+
+@media (--small-viewport) {
+  .toppings {
+    grid-template-columns: 1fr;
+  }
+}
+
+.toppings > .hint {
+  grid-column: 1 / -1;
+  align-self: center;
+}
+
+/* Skålene står i en blå bue, som i Papa's */
+.bins {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--spacing-xs);
+  padding: var(--spacing-sm);
+  border: 4px solid var(--ink);
+  border-radius: var(--border-radius-lg) 60px 60px var(--border-radius-lg);
+  background:
+    repeating-linear-gradient(
+      -45deg,
+      transparent 0 8px,
+      rgb(255 255 255 / 8%) 8px 16px
+    ),
+    var(--color-blue-6);
+}
+
+@media (--small-viewport) {
+  .bins {
+    grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+    border-radius: var(--border-radius-lg);
+  }
+}
+
+.bin {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: var(--spacing-xs);
+  border: none;
+  background: none;
+  color: var(--color-absolute-white);
+  font: inherit;
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  cursor: grab;
+  touch-action: none;
+}
+
+.bin:active {
+  cursor: grabbing;
+}
+
+.bowl {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 62px;
+  height: 62px;
+  border: 3px solid var(--ink);
+  border-radius: 50%;
+  background: radial-gradient(circle, #f2f2f2 55%, #c9c9c9 56%);
+  transition: transform var(--bounce);
+}
+
+.bin:hover .bowl {
+  transform: scale(1.08);
+}
+
+.pourBin .bowl {
+  background: radial-gradient(circle, #fff4d6 55%, #e8c56b 56%);
+}
+
+.plateColumn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--spacing-md);
+}
+
+/* Tallerkenen på skrå: en ellipse med en tykk kant under, så den ser 3D ut */
+.plate {
+  position: relative;
+  aspect-ratio: 1 / 0.62;
+  border: 4px solid var(--ink);
+  border-radius: 50%;
+  background: radial-gradient(
+    ellipse at 50% 46%,
+    #ffffff 0 58%,
+    #e6e9ee 60% 66%,
+    #ffffff 68% 80%,
+    #dfe3e8 100%
+  );
+  box-shadow:
+    0 9px 0 0 #b9c0c8,
+    0 9px 0 4px var(--ink),
+    0 22px 18px rgb(0 0 0 / 25%);
+  touch-action: none;
+}
+
+.mainOnPlate {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 46%;
+  aspect-ratio: 1;
+  transform: translate(-50%, -78%);
+  pointer-events: none;
+}
+
+/* Bitene står oppå tallerkenen med «føttene» i punktet de ble sluppet */
+.piece {
+  position: absolute;
+  aspect-ratio: 1;
+  transform: translate(-50%, -82%);
+  cursor: grab;
+  touch-action: none;
+}
+
+.piece.lifted {
+  opacity: 0.25;
+}
+
+/* Sausen ligger oppå bitene, litt gjennomsiktig, så den ser helt over ut */
+/* Sausen er flate, myke dråper som følger tallerkenens skråning */
+.drop {
+  position: absolute;
+  width: 8.5%;
+  aspect-ratio: 1 / 0.62;
+  border-radius: 50%;
+  opacity: 0.88;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  mask-image: radial-gradient(ellipse, #000 45%, transparent 72%);
+}
+
+.plateActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--spacing-sm);
+}
+
+.done {
+  color: #166534;
+}
+
+.done::after {
+  content: '✓';
+  margin-left: auto;
+}
+
+.missing {
+  color: #b21c17;
+}
+
+/* Det du drar følger fingeren, oppå alt annet */
+.ghost {
+  position: fixed;
+  z-index: 1000;
+  transform: translate(-50%, -50%) scale(1.1);
+  pointer-events: none;
+  filter: drop-shadow(0 6px 4px rgb(0 0 0 / 35%));
+}
+
+/* Når du heller, vippes øsa rundt kanten, så sausen renner akkurat der du peker */
+.pouring {
+  transform: translate(-14%, -46%) rotate(-40deg);
+  transform-origin: 14% 46%;
+  transition: transform var(--easing-medium);
+}
+
+/* Ketchupflaska snus opp ned rundt tuten */
+.squeezing {
+  transform: translate(-50%, -8%) rotate(160deg);
+  transform-origin: 50% 8%;
+  transition: transform var(--easing-medium);
+}
+
+.stream {
+  position: absolute;
+  left: 12%;
+  top: 46%;
+  width: 5px;
+  height: 18px;
+  border-radius: 3px;
+  transform: rotate(40deg);
+  transform-origin: top;
+}
+
+.squeezing .stream {
+  left: 48%;
+  top: 8%;
+  transform: rotate(-160deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .takeOrder,
+  .burnt .ovenWindow.on {
+    animation: none;
+  }
+}
+
+/* ---------- Tilbehør: benken og tom varmeovn ---------- */
+
+.counterTop {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  padding: var(--spacing-lg) var(--spacing-sm) var(--spacing-xl);
+  border: 4px solid var(--ink);
+  border-radius: var(--border-radius-lg);
+  background:
+    linear-gradient(rgb(255 255 255 / 25%), transparent 40%),
+    repeating-linear-gradient(90deg, #c98d55 0 60px, #b97d47 60px 62px);
+}
+
+.emptyShelf {
+  grid-column: 1 / -1;
+  align-self: center;
+  margin: 0;
+  font-weight: 700;
+  text-align: center;
+}
+
+/* ---------- Kjøkken: kjølerom, ovner og varmeovn ---------- */
+
+.fridge,
+.warmer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-sm);
+  width: 100%;
+  padding: var(--spacing-sm) var(--spacing-md);
+  border: 4px solid var(--ink);
+  border-radius: var(--border-radius-lg);
+}
+
+.fridge {
+  background: linear-gradient(#e6f4ff, #b7d5f8);
+}
+
+.warmer {
+  min-height: 72px;
+  background:
+    radial-gradient(ellipse at 50% 0, rgb(255 140 40 / 45%), transparent 70%),
+    #5a3a22;
+  color: var(--color-absolute-white);
+}
+
+.warmer .muted {
+  color: #e9d6c0;
+}
+
+.rawList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-sm);
+}
+
+.raw {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 84px;
+  padding: var(--spacing-xs) var(--spacing-sm);
+  border: 3px solid var(--ink);
+  border-radius: var(--border-radius-md);
+  background: var(--color-absolute-white);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 3px 0 var(--ink);
+  transition: transform var(--easing-fast);
+}
+
+.raw:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: none;
+}
+
+.raw:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.ovenDials {
+  display: flex;
+  gap: var(--spacing-sm);
+  align-self: flex-end;
+}
+
+.ovenDials i {
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: #cfd6dd;
+}
+
+.ovenDials i.lit {
+  background: var(--color-orange-6);
+  box-shadow: 0 0 6px var(--color-orange-6);
+}
+
+.shelfDish {
+  display: flex;
+  padding: 2px;
+  border-radius: var(--border-radius-md);
+}
+
+.shelfDish.first {
+  outline: 3px solid var(--color-yellow-3);
+}
+
+/* ---------- Servering: Abaku titter ut og gjesten smaker ---------- */
+
+.peek {
+  position: absolute;
+  left: -38px;
+  bottom: 120px;
+  z-index: 2;
+  transform: rotate(16deg);
+  animation: peek 0.5s var(--bounce) both;
+}
+
+@keyframes peek {
+  from {
+    transform: translateX(-120px) rotate(16deg);
+  }
+}
+
+.wideDesk {
+  width: 48%;
+}
+
+.servedPlate {
+  position: absolute;
+  top: -70px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.critic {
+  position: absolute;
+  left: 34%;
+  bottom: 26px;
+  z-index: 4;
+}
+
+/* Rå lutefisk: gjesten ligger rett ut på gulvet */
+.fallen {
+  bottom: 70px;
+  transform: rotate(-90deg);
+  transform-origin: bottom center;
+  transition: transform 0.6s var(--easing);
+}
+
+.review {
+  position: absolute;
+  top: 18px;
+  right: 2%;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+  width: min(260px, 40%);
+  padding: var(--spacing-sm) var(--spacing-md);
+  border: 4px solid var(--ink);
+  border-radius: var(--border-radius-lg);
+  background: var(--paper);
+  box-shadow: 0 5px 0 var(--ink);
+}
+
+.quote {
+  font-weight: 600;
+}
+
+.deadNote {
+  margin: 0;
+  color: #b21c17;
+  font-weight: 700;
+}
+
+.reviewRow {
+  display: grid;
+  grid-template-columns: 70px 1fr 30px;
+  align-items: center;
+  gap: var(--spacing-xs);
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+}
+
+.reviewBar {
+  height: 12px;
+  overflow: hidden;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  background: #e9e1d0;
+}
+
+.reviewBar span {
+  display: block;
+  height: 100%;
+  background: var(--color-green-6);
+  animation: fill 0.6s var(--easing) both;
+}
+
+@keyframes fill {
+  from {
+    width: 0;
+  }
+}
+
+.reviewTotal {
+  font-weight: 800;
+  font-size: var(--font-size-lg);
+}
+
+@media (--small-viewport) {
+  .review {
+    position: relative;
+    top: auto;
+    right: auto;
+    width: auto;
+    margin: var(--spacing-sm);
+  }
+
+  .critic,
+  .peek {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .peek,
+  .reviewBar span {
+    animation: none;
+  }
+}
+
+/* ================== Papa's-preg ================== */
+
+/* Hvit tekst med tykk mørk kant, som overskriftene i Papa's */
+.outlined {
+  color: var(--color-absolute-white);
+  font-weight: 900;
+  text-shadow:
+    -2px -2px 0 var(--ink),
+    2px -2px 0 var(--ink),
+    -2px 2px 0 var(--ink),
+    2px 2px 0 var(--ink),
+    0 4px 0 var(--ink);
+}
+
+/* ---------- Toppstripa ---------- */
+
+.hud {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--spacing-sm);
+}
+
+.plaque {
+  padding: var(--spacing-xs) var(--spacing-md);
+  border: 3px solid var(--ink);
+  border-radius: var(--border-radius-lg);
+  background: var(--lego-red-color);
+  color: var(--color-absolute-white);
+  font-weight: 900;
+  box-shadow: 0 3px 0 var(--ink);
+}
+
+/* En prikk per gjest i dag; de som er servert blir grønne */
+.served {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.served i {
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: var(--color-absolute-white);
+}
+
+.served i.servedOn {
+  background: var(--color-green-6);
+}
+
+.coins {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  padding: 2px var(--spacing-sm) 2px 4px;
+  border: 3px solid var(--ink);
+  border-radius: 999px;
+  background: #fff4c4;
+  color: var(--ink);
+  font-weight: 900;
+}
+
+/* ---------- Lappetråden ---------- */
+
+.rail {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spacing-sm);
+  min-height: 150px;
+  padding: 18px var(--spacing-sm) var(--spacing-sm);
+  overflow-x: auto;
+  border: 4px solid var(--ink);
+  border-radius: var(--border-radius-lg);
+  background:
+    linear-gradient(#5b6772 0 12px, transparent 12px),
+    repeating-linear-gradient(90deg, #44505b 0 2px, #3b4652 2px 26px);
+}
+
+.wire {
+  position: absolute;
+  top: 12px;
+  left: 0;
+  right: 0;
+  height: 4px;
+  background: #c9d1d9;
+  box-shadow: 0 2px 0 var(--ink);
+}
+
+.railEmpty {
+  position: relative;
+  align-self: center;
+  margin: auto;
+  color: #d5dde5;
+  font-weight: 800;
+}
+
+/* ---------- Lappene ---------- */
+
+.slip {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex-shrink: 0;
+  width: 96px;
+  padding: 22px 6px 6px;
+  border: 3px solid var(--ink);
+  border-radius: 2px 2px 4px 4px;
+  background:
+    repeating-linear-gradient(transparent 0 23px, #e8eef5 23px 25px),
+    var(--paper);
+  color: var(--ink);
+  text-align: left;
+  font: inherit;
+  font-size: var(--font-size-xs);
+  cursor: pointer;
+  transform-origin: top center;
+  transition: transform var(--bounce);
+  box-shadow: 0 4px 0 rgb(0 0 0 / 25%);
+}
+
+/* Klesklypa som holder lappen på tråden */
+.slip::before {
+  content: '';
+  position: absolute;
+  top: -12px;
+  left: 50%;
+  width: 16px;
+  height: 20px;
+  margin-left: -8px;
+  border: 2px solid var(--ink);
+  border-radius: 3px;
+  background: #d8a24a;
+}
+
+.slip:hover {
+  transform: rotate(-2deg);
+}
+
+.slip.selected {
+  border-color: var(--ink);
+  background:
+    repeating-linear-gradient(transparent 0 23px, #f5e6b5 23px 25px), #fff6d0;
+  box-shadow:
+    0 0 0 3px var(--color-yellow-3),
+    0 6px 0 rgb(0 0 0 / 30%);
+  transform: translateY(6px);
+}
+
+.slipNo {
+  position: absolute;
+  top: 2px;
+  left: 6px;
+  color: var(--lego-red-color);
+  font-weight: 900;
+  font-size: var(--font-size-sm);
+}
+
+.slipGuest {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-bottom: 2px;
+  border-bottom: 2px dashed #cbb991;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.slipRows {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.slipRow {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.slipLabel {
+  flex: 1;
+  font-weight: 700;
+}
+
+.slipCount {
+  color: var(--lego-red-color);
+  font-weight: 900;
+}
+
+/* Når lappen skrives, kommer radene inn én og én */
+.written {
+  animation: write 0.35s var(--bounce) both;
+}
+
+@keyframes write {
+  from {
+    opacity: 0;
+    transform: scale(0.3) rotate(-12deg);
+  }
+}
+
+.slipLarge {
+  width: auto;
+  min-width: 190px;
+  padding-top: 26px;
+  font-size: var(--font-size-sm);
+  cursor: default;
+}
+
+.slipLarge:hover {
+  transform: none;
+}
+
+.slipLarge .slipNo {
+  font-size: var(--font-size-lg);
+}
+
+.patience {
+  margin-top: 2px;
+}
+
+/* ---------- Lappen i tilbehør ---------- */
+
+.bigTicket {
+  gap: var(--spacing-xs);
+  min-width: 0;
+  font-weight: 700;
+}
+
+.bigTicket .button {
+  margin-top: var(--spacing-sm);
+}
+
+.bigTicket > span:not(.slipNo) {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+}
+
+/* ---------- Stasjonslinja nederst ---------- */
+
+.stationBar {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--spacing-sm);
+  padding: var(--spacing-sm);
+  border: 4px solid var(--ink);
+  border-radius: var(--border-radius-lg);
+  background: linear-gradient(#3f9a35, #2f7a2a);
+}
+
+.tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-xs) var(--spacing-sm);
+  border: 3px solid var(--ink);
+  border-radius: var(--border-radius-lg);
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 900;
+  font-size: var(--font-size-lg);
+  cursor: pointer;
+  box-shadow: 0 4px 0 var(--ink);
+  transition: transform var(--easing-fast);
+}
+
+.tab:hover:not(:disabled) {
+  transform: translateY(-2px);
+}
+
+.tab.active {
+  background: var(--color-yellow-3);
+  transform: translateY(4px);
+  box-shadow: none;
+}
+
+.tab:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.badge {
+  position: absolute;
+  top: -12px;
+  right: -6px;
+  min-width: 26px;
+  padding: 0 6px;
+  border: 3px solid var(--ink);
+  border-radius: 999px;
+  background: var(--lego-red-color);
+  color: var(--color-absolute-white);
+  font-size: var(--font-size-sm);
+  line-height: 20px;
+}
+
+.alert {
+  background: var(--color-orange-6);
+  color: var(--ink);
+  animation: pulse 0.6s var(--easing) infinite alternate;
+}
+
+@keyframes pulse {
+  to {
+    transform: scale(1.25);
+  }
+}
+
+@media (--small-viewport) {
+  .tab span:not(.badge) {
+    display: none;
+  }
+}
+
+/* ---------- Disken: dør, tre og kunder som går inn ---------- */
+
+.door {
+  position: absolute;
+  right: 4%;
+  bottom: 0;
+  width: 15%;
+  height: 74%;
+  border: 4px solid var(--ink);
+  border-bottom: none;
+  border-radius: 10px 10px 0 0;
+  background:
+    linear-gradient(90deg, transparent 80%, #ffcf3a 80% 86%, transparent 86%) 0
+      55% / 100% 10px no-repeat,
+    linear-gradient(#a8693a, #7a4a26);
+}
+
+.wreath {
+  position: absolute;
+  top: 14%;
+  left: 50%;
+  width: 46%;
+  aspect-ratio: 1;
+  border: 8px solid #2f7a3a;
+  border-radius: 50%;
+  outline: 3px solid var(--ink);
+  transform: translateX(-50%);
+}
+
+.wreath::after {
+  content: '';
+  position: absolute;
+  bottom: -12px;
+  left: 50%;
+  width: 14px;
+  height: 10px;
+  margin-left: -7px;
+  border-radius: 3px;
+  background: #e21617;
+}
+
+.tree {
+  position: absolute;
+  right: 21%;
+  bottom: 96px;
+  width: 70px;
+}
+
+.guest canvas {
+  animation: walkIn 1.4s var(--easing) both;
+}
+
+/* Gjesten kommer inn fra døra til høyre og hopper litt for hvert skritt */
+@keyframes walkIn {
+  0% {
+    transform: translateX(380px);
+  }
+
+  25% {
+    transform: translateX(285px) translateY(-6px);
+  }
+
+  50% {
+    transform: translateX(190px);
+  }
+
+  75% {
+    transform: translateX(95px) translateY(-6px);
+  }
+
+  100% {
+    transform: translateX(0);
+  }
+}
+
+.writing {
+  position: absolute;
+  top: 18px;
+  left: 50%;
+  z-index: 40;
+  transform: translateX(-50%);
+  animation: slipIn 0.4s var(--bounce) both;
+}
+
+@keyframes slipIn {
+  from {
+    transform: translateX(-50%) translateY(-40px) rotate(-8deg);
+    opacity: 0;
+  }
+}
+
+/* ---------- Stekeklokka ---------- */
+
+.dial {
+  width: 86px;
+  height: 86px;
+  filter: drop-shadow(0 3px 0 rgb(0 0 0 / 30%));
+}
+
+/* ---------- Vurderingen ---------- */
+
+.stars {
+  display: flex;
+  gap: 2px;
+  font-size: 1.6rem;
+  line-height: 1;
+}
+
+.starOn,
+.starOff {
+  -webkit-text-stroke: 2px var(--ink);
+  animation: star 0.3s var(--bounce) both;
+}
+
+.starOn {
+  color: var(--color-yellow-3);
+}
+
+.starOff {
+  color: #e2d8c4;
+}
+
+@keyframes star {
+  from {
+    transform: scale(0);
+  }
+}
+
+.tip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: var(--spacing-sm);
+  color: #8a6a08;
+  animation: coin 0.6s var(--bounce) 2.2s both;
+}
+
+@keyframes coin {
+  from {
+    transform: translateY(16px) scale(0.4);
+    opacity: 0;
+  }
+}
+
+/* ---------- Tavla med dagens meny ---------- */
+
+.chalkboard {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--spacing-md);
+  padding: var(--spacing-xl) var(--spacing-lg);
+  border: 14px solid #8a5a32;
+  border-radius: var(--border-radius-md);
+  outline: 4px solid var(--ink);
+  background:
+    radial-gradient(ellipse at 30% 20%, rgb(255 255 255 / 8%), transparent 60%),
+    #24372c;
+  color: #f4f1e6;
+  text-align: center;
+  font-family: 'Chalkboard SE', 'Segoe Print', 'Bradley Hand', cursive;
+  box-shadow: 0 8px 0 var(--ink);
+}
+
+.chalkboard p {
+  max-width: 520px;
+  margin: 0;
+  font-size: var(--font-size-lg);
+}
+
+.chalkDay {
+  color: #ffd27a;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.chalkTitle {
+  margin: 0;
+  font-size: 2.2rem;
+  text-decoration: underline wavy #e8524a;
+}
+
+.chalkHeading {
+  display: block;
+  margin-bottom: var(--spacing-sm);
+  color: #9fd8a0;
+  font-weight: 700;
+}
+
+.chalkboard .unlock {
+  flex-direction: column;
+  padding: var(--spacing-sm);
+  border: 2px dashed rgb(244 241 230 / 50%);
+  border-radius: var(--border-radius-md);
+  background: rgb(255 255 255 / 6%);
+  color: #f4f1e6;
+}
+
+.chalkSmall {
+  opacity: 0.8;
+}
+
+.chalkLink {
+  padding: 0;
+  border: none;
+  background: none;
+  color: #f4f1e6;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+  opacity: 0.8;
+}
+
+/* ---------- Utklippstavla med kveldens oppgjør ---------- */
+
+.clipboard {
+  position: relative;
+  padding: 34px 18px 18px;
+  border: 4px solid var(--ink);
+  border-radius: var(--border-radius-lg);
+  background: linear-gradient(#b07a45, #8a5a32);
+  box-shadow: 0 8px 0 var(--ink);
+}
+
+.clip {
+  position: absolute;
+  top: -14px;
+  left: 50%;
+  width: 120px;
+  height: 40px;
+  border: 4px solid var(--ink);
+  border-radius: 10px;
+  background: linear-gradient(#e6e9ee, #9aa5b1);
+  transform: translateX(-50%);
+}
+
+.paper {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--spacing-md);
+  padding: var(--spacing-lg);
+  border: 3px solid var(--ink);
+  background:
+    repeating-linear-gradient(transparent 0 27px, #dde7f2 27px 29px),
+    var(--paper);
+  color: var(--ink);
+  text-align: center;
+}
+
+.paper h3 {
+  margin: 0;
+  font-size: 1.8rem;
+}
+
+.tally {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: var(--spacing-lg);
+  font-size: var(--font-size-lg);
+}
+
+.bigStars {
+  color: var(--color-yellow-3);
+  font-size: 2rem;
+  -webkit-text-stroke: 2px var(--ink);
+}
+
+.bigStars i {
+  color: #e2d8c4;
+  font-style: normal;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .guest canvas,
+  .writing,
+  .written,
+  .starOn,
+  .starOff,
+  .tip,
+  .alert {
+    animation: none;
+  }
+}
+
+/* ---------- Fryser og eske ---------- */
+
+.cold {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: var(--spacing-sm);
+  width: 100%;
+}
+
+.cold .fridge {
+  flex: 1 1 auto;
+  width: auto;
+}
+
+.freezer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-sm) var(--spacing-md);
+  border: 4px solid var(--ink);
+  border-radius: var(--border-radius-lg);
+  background:
+    radial-gradient(circle at 20% 30%, #fff 1.5px, transparent 2.5px) 0 0 / 18px
+      18px,
+    linear-gradient(#dff6ff, #9fd6f0);
+}
+
+/* Benken der du river opp esken */
+.bench {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--spacing-xs) var(--spacing-md);
+  border: 4px solid var(--ink);
+  border-radius: var(--border-radius-lg);
+  background: repeating-linear-gradient(
+    90deg,
+    #c98d55 0 40px,
+    #b97d47 40px 42px
+  );
+}
+
+.boxButton {
+  position: relative;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  transition: transform var(--easing-fast);
+}
+
+.boxButton:hover:not(:disabled) {
+  transform: rotate(-3deg) scale(1.04);
+}
+
+.boxButton:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+.boxButton:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.scraps {
+  position: absolute;
+  top: 30%;
+  left: 50%;
+  pointer-events: none;
+}
+
+.scraps i {
+  position: absolute;
+  width: 10px;
+  height: 7px;
+  border: 2px solid var(--ink);
+  border-radius: 2px;
+  animation: scrap 0.6s var(--easing) both;
+}
+
+@keyframes scrap {
+  to {
+    opacity: 0;
+    transform: translate(var(--dx), var(--dy)) rotate(var(--spin));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scraps i {
+    animation: none;
+    opacity: 0;
+  }
+}
+
+/* ---------- Pizzaesken (bildet i assets/grandiosa.jpg er lokket) ---------- */
+
+.box {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: stretch;
+  perspective: 600px;
+  filter: drop-shadow(0 6px 4px rgb(0 0 0 / 30%));
+}
+
+/* Toppen av esken vippes bakover, så den ligger på benken */
+.boxTop {
+  position: relative;
+  aspect-ratio: 1;
+  border: 3px solid var(--ink);
+  border-radius: 3px;
+  overflow: hidden;
+  transform: rotateX(50deg);
+  transform-origin: bottom center;
+  margin-top: -18%;
+}
+
+.boxInside {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background:
+    repeating-linear-gradient(
+      90deg,
+      transparent 0 6px,
+      rgb(0 0 0 / 5%) 6px 7px
+    ),
+    #c9a577;
+  box-shadow: inset 0 0 12px rgb(0 0 0 / 35%);
+}
+
+.boxLid {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: clip-path var(--easing-medium);
+}
+
+/* Forsiden av esken: en rød kant som gir esken tykkelse */
+.boxFront {
+  height: 12%;
+  min-height: 8px;
+  margin-top: -1px;
+  border: 3px solid var(--ink);
+  border-top: none;
+  border-radius: 0 0 3px 3px;
+  background: linear-gradient(#c8202a, #9c1218);
+}
+
+/* ---------- Dra og slipp ---------- */
+
+/* Skyggen av biten der den vil lande hvis du slipper nå */
+.preview {
+  opacity: 0.55;
+  pointer-events: none;
+  filter: drop-shadow(0 0 0 #fff) drop-shadow(0 0 3px var(--color-yellow-3));
+}
+
+/* Over tallerkenen: biten i hånda blir litt mindre og gjennomsiktig */
+.carried {
+  opacity: 0.5;
+  transform: translate(-50%, -50%) scale(0.8);
+}
+
+/* Utenfor tallerkenen: slipper du her, skjer ingenting */
+.nope {
+  opacity: 0.6;
+  filter: grayscale(1) drop-shadow(0 6px 4px rgb(0 0 0 / 35%));
+}
