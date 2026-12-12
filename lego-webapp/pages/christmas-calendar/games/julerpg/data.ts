@@ -1,3 +1,5 @@
+import { pick, rand } from '../engine/math';
+
 export type Cls = 'tank' | 'healer' | 'damage';
 export type SkillKey = 'primary' | 'secondary' | 'q' | 'e' | 'ult' | 'dodge';
 export type Rarity =
@@ -59,6 +61,7 @@ export type Item = {
   name: string;
   level: number;
   upgrade: number;
+  fails?: number;
   set?: SetId;
   base?: ItemStats;
   atk: number;
@@ -378,10 +381,21 @@ const UPGRADE_RARITY_PENALTY: Record<Rarity, number> = {
   celestial: 12,
 };
 
-export const upgradeCost = (item: Item) =>
-  UPGRADE_BASE_COST[item.rarity] * ((item.upgrade ?? 0) + 1);
+export const FAIL_STACK_BONUS = 2;
 
-export const upgradeChance = (item: Item) => {
+export const upgradeCost = (item: Item) => {
+  const level = item.level ?? 1;
+  return Math.round(
+    UPGRADE_BASE_COST[item.rarity] *
+      (1 + level * 0.12 + level * level * 0.004) *
+      ((item.upgrade ?? 0) + 1) ** 1.25,
+  );
+};
+
+export const upgradeChance = (item: Item) =>
+  Math.min(100, baseUpgradeChance(item) + FAIL_STACK_BONUS * (item.fails ?? 0));
+
+export const baseUpgradeChance = (item: Item) => {
   const target = (item.upgrade ?? 0) + 1;
   if (target < FIRST_RISKY_UPGRADE) return 100;
   const base =
@@ -392,19 +406,25 @@ export const upgradeChance = (item: Item) => {
 
 const UPGRADE_STAT_GAIN = 0.02;
 
-const refreshItemStats = (item: Item) => {
-  const base = item.base;
-  if (!base) return;
-  const mult = 1 + UPGRADE_STAT_GAIN * (item.upgrade ?? 0);
+export const statsAt = (item: Item, upgrade: number): ItemStats => {
+  const base = item.base ?? item;
+  const mult = 1 + UPGRADE_STAT_GAIN * upgrade;
   const grow = (value: number) =>
     value > 0 && mult > 1
       ? Math.max(value + 1, Math.round(value * mult))
       : Math.round(value * mult);
-  item.atk = grow(base.atk);
-  item.def = grow(base.def);
-  item.hp = grow(base.hp);
-  item.crit = grow(base.crit);
-  item.haste = grow(base.haste);
+  return {
+    atk: grow(base.atk),
+    def: grow(base.def),
+    hp: grow(base.hp),
+    crit: grow(base.crit),
+    haste: grow(base.haste),
+  };
+};
+
+const refreshItemStats = (item: Item) => {
+  if (!item.base) return;
+  Object.assign(item, statsAt(item, item.upgrade ?? 0));
 };
 
 // Older saves already had the old compounding +10% stats applied.
@@ -431,25 +451,20 @@ export const applyUpgrade = (item: Item) => {
 
 export const newId = () => Math.random().toString(36).slice(2, 12);
 
-const between = (lo: number, hi: number) => lo + Math.random() * (hi - lo);
-
-const pick = <T>(list: readonly T[]) =>
-  list[Math.floor(Math.random() * list.length)];
-
 const rollStat = (base: number, rarity: Rarity) =>
-  Math.max(1, Math.round(base * RARITY_MULT[rarity] * between(0.85, 1.15)));
+  Math.max(1, Math.round(base * RARITY_MULT[rarity] * rand(0.85, 1.15)));
 
 const addBonuses = (item: Item) => {
   for (let i = 0; i < BONUS_ROLLS[item.rarity]; i++) {
     const stat = pick(['atk', 'def', 'hp', 'crit', 'haste'] as const);
-    const spread = between(0.7, 1.3);
+    const spread = rand(0.7, 1.3);
     if (stat === 'atk') item.atk += Math.round(1 + item.level * 0.4 * spread);
     if (stat === 'def') item.def += Math.round(1 + item.level * 0.2 * spread);
     if (stat === 'hp') item.hp += Math.round(5 + item.level * 2 * spread);
     if (stat === 'crit')
-      item.crit += Math.round(between(1, 3) * RARITY_MULT[item.rarity]);
+      item.crit += Math.round(rand(1, 3) * RARITY_MULT[item.rarity]);
     if (stat === 'haste')
-      item.haste += Math.round(between(2, 4) * RARITY_MULT[item.rarity]);
+      item.haste += Math.round(rand(2, 4) * RARITY_MULT[item.rarity]);
   }
   item.base = {
     atk: item.atk,
@@ -606,7 +621,7 @@ export const vendorBuyPrice = (item: Item) =>
   Math.max(
     1,
     Math.round(
-      (8 + item.level * 3) *
+      (10 + item.level * 3 + item.level * item.level * 0.08) *
         (item.rarity === 'rare' ? 1.8 : 1) *
         (1 + (item.upgrade ?? 0) * 0.2),
     ),
@@ -723,7 +738,7 @@ export const CHARM_BREAK = 0.5;
 export const makeCharm = (level: number): Item => {
   const charm = pick(CHARMS);
   const scale = (value: number) =>
-    value ? Math.round(value * (0.5 + level / 20) * between(0.85, 1.15)) : 0;
+    value ? Math.round(value * (0.5 + level / 20) * rand(0.85, 1.15)) : 0;
   return addBonuses({
     id: newId(),
     type: 'charm',
@@ -788,13 +803,18 @@ export const mobXp = (mobLevel: number, playerLevel: number) => {
   return Math.max(1, Math.round((16 + 9 * mobLevel) * Math.pow(1.06, diff)));
 };
 
+export const mobGold = (level: number): [number, number] => {
+  const base = Math.round(2 + 1.2 * level + 0.035 * level * level);
+  return [base, Math.round(base * 1.6)];
+};
+
 export const mobStats = (kind: MobKind, level: number) => {
   const t = level - 1;
   return {
     hp: Math.round(MOB_TYPES[kind].hp * (1 + 0.62 * t + 0.012 * t * t)),
     dmg: MOB_TYPES[kind].dmg * (1 + 0.42 * t + 0.007 * t * t),
     xp: mobXp(level, level),
-    gold: [level + 1, level * 2 + 4] as [number, number],
+    gold: mobGold(level),
   };
 };
 
@@ -1093,7 +1113,7 @@ export const BAM_TYPES: BamDef[] = [
     name: 'Frostbjørnen',
     region: 'vest',
     level: 28,
-    hp: 90000,
+    hp: 225000,
     dmg: 950,
     speed: 105,
     radius: 900,
@@ -1105,7 +1125,7 @@ export const BAM_TYPES: BamDef[] = [
     name: 'Pepperkakekongen',
     region: 'sor',
     level: 48,
-    hp: 220000,
+    hp: 550000,
     dmg: 1900,
     speed: 95,
     radius: 900,
@@ -1117,7 +1137,7 @@ export const BAM_TYPES: BamDef[] = [
     name: 'Isdragen',
     region: 'nordost',
     level: 58,
-    hp: 380000,
+    hp: 950000,
     dmg: 3100,
     speed: 110,
     radius: 900,
@@ -1129,7 +1149,7 @@ export const BAM_TYPES: BamDef[] = [
     name: 'Nordlysjotnen',
     region: 'sorvest',
     level: 68,
-    hp: 650000,
+    hp: 1600000,
     dmg: 4500,
     speed: 90,
     radius: 900,

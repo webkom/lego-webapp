@@ -3306,7 +3306,7 @@ export const draw = (canvas: HTMLCanvasElement, game: Game, now: number) => {
     dodge: now < game.iframesUntil,
     block: game.block,
     bless: now < game.blessUntil,
-    dp: now < game.dpUntil,
+    dp: now < game.dpUntil ? 1 : 0,
     thrall: game.thrall,
     gear: Object.fromEntries(
       Object.entries(game.c.equipment).map(([slot, item]) => [

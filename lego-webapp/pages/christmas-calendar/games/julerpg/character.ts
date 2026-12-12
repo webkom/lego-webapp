@@ -11,6 +11,7 @@ import {
   makeWeapon,
   normalizeItemUpgrade,
 } from './data';
+import { talentMods } from './talents';
 import type { Accessory, Cls, Item, RegionId, Slot } from './data';
 
 export type Listing = { id: string; item: Item; price: number };
@@ -31,6 +32,7 @@ export type Character = {
   seenRegions?: RegionId[];
   hideGoal?: boolean;
   helpSeen?: boolean;
+  talents?: string[];
 };
 
 export const normalizeCharacter = (character: Character): Character => {
@@ -40,6 +42,7 @@ export const normalizeCharacter = (character: Character): Character => {
   character.bossClears ??= {};
   character.gates ??= [];
   character.helpSeen ??= false;
+  character.talents ??= [];
   character.seenRegions ??= ['town'];
   if (!character.seenRegions.includes('town')) {
     character.seenRegions.push('town');
@@ -98,6 +101,7 @@ export const createCharacter = (
   gates: [],
   seenRegions: ['town'],
   helpSeen: false,
+  talents: [],
 });
 
 const gear = (c: Character) =>
@@ -105,34 +109,45 @@ const gear = (c: Character) =>
 
 const bonus = (c: Character) => activeSetBonuses(gear(c));
 
+export const mods = (c: Character) => talentMods(c.cls, c.talents);
+
 export const maxHp = (c: Character) =>
   Math.round(
-    BASE_HP[c.cls] * (1 + 0.25 * (c.level - 1)) +
+    (BASE_HP[c.cls] * (1 + 0.25 * (c.level - 1)) +
       gear(c).reduce((sum, item) => sum + item.hp, 0) +
-      bonus(c).hp,
+      bonus(c).hp) *
+      (1 + (mods(c).hp ?? 0)),
   );
 
 export const attack = (c: Character) =>
-  10 +
-  4 * (c.level - 1) +
-  gear(c).reduce((sum, item) => sum + item.atk, 0) +
-  bonus(c).atk;
+  Math.round(
+    (10 +
+      4 * (c.level - 1) +
+      gear(c).reduce((sum, item) => sum + item.atk, 0) +
+      bonus(c).atk) *
+      (1 + (mods(c).atk ?? 0)),
+  );
 
 export const critRating = (c: Character) =>
-  gear(c).reduce((sum, item) => sum + (item.crit ?? 0), 0) + bonus(c).crit;
+  gear(c).reduce((sum, item) => sum + (item.crit ?? 0), 0) +
+  bonus(c).crit +
+  (mods(c).crit ?? 0);
 
 export const critChance = (c: Character) =>
   Math.min(100, 5 + 12 * Math.log(1 + critRating(c) / 4));
 
 export const haste = (c: Character) =>
-  gear(c).reduce((sum, item) => sum + (item.haste ?? 0), 0) + bonus(c).haste;
+  gear(c).reduce((sum, item) => sum + (item.haste ?? 0), 0) +
+  bonus(c).haste +
+  (mods(c).haste ?? 0);
 
 export const defense = (c: Character) =>
   Math.round(
     (gear(c).reduce((sum, item) => sum + item.def, 0) +
       (c.level - 1) +
       bonus(c).def) *
-      (c.cls === 'tank' ? 1.5 : 1),
+      (c.cls === 'tank' ? 1.5 : 1) *
+      (1 + (mods(c).def ?? 0)),
   );
 
 // Relative to attacker level so stacked armor never makes you immune

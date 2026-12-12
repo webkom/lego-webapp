@@ -20,6 +20,7 @@ import {
   Zap,
   Gavel,
   Ghost,
+  GitFork,
   Lock,
   Orbit,
   ShieldPlus,
@@ -37,6 +38,8 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import { useAppSelector } from '~/redux/hooks';
 import { useCurrentUser } from '~/redux/slices/auth';
+import { getMove, isMoveKey, runLoop } from '../engine/loop';
+import { Relay } from '../engine/relay';
 import styles from './JuleRpg.module.css';
 import {
   AuctionPanel,
@@ -53,11 +56,11 @@ import {
   ShopPanel,
   WorldMap,
 } from './Panels';
+import { TalentTree } from './TalentTree';
 import { createCharacter, maxHp, normalizeCharacter } from './character';
 import {
   CLASS_COLORS,
   CLASS_INFO,
-  DODGE_CD,
   CLASS_NAMES,
   COLORS,
   DRAGONS,
@@ -73,7 +76,6 @@ import {
   xpNext,
 } from './data';
 import { Game, partyGroups } from './game';
-import { Relay } from './relay';
 import { draw, previewSprite, screenToWorld } from './render';
 import type { Character } from './character';
 import type { Accessory, Cls, RaidKind, SkillKey } from './data';
@@ -94,18 +96,8 @@ type Panel =
   | 'help'
   | 'map'
   | 'shop'
+  | 'talents'
   | null;
-
-const KEYS: Record<string, [number, number]> = {
-  w: [0, -1],
-  arrowup: [0, -1],
-  s: [0, 1],
-  arrowdown: [0, 1],
-  a: [-1, 0],
-  arrowleft: [-1, 0],
-  d: [1, 0],
-  arrowright: [1, 0],
-};
 
 const MENU: [Exclude<Panel, null>, ReactNode, string, string][] = [
   ['inventory', <Backpack key="inventory" />, 'Ryggsekk', 'I'],
@@ -613,19 +605,12 @@ const GameView = ({
     resize();
     const observer = new ResizeObserver(resize);
     observer.observe(wrap);
-    let frame = 0;
-    let last = performance.now() / 1000;
-    const loop = () => {
-      const now = performance.now() / 1000;
-      const dt = Math.min(0.05, now - last);
-      last = now;
+    const stop = runLoop((dt, now) => {
       game.update(dt, now);
       viewRef.current = draw(canvas, game, now);
-      frame = requestAnimationFrame(loop);
-    };
-    frame = requestAnimationFrame(loop);
+    });
     return () => {
-      cancelAnimationFrame(frame);
+      stop();
       observer.disconnect();
     };
   }, [game]);
@@ -634,19 +619,13 @@ const GameView = ({
     if (!game) return;
     const held = new Set<string>();
     const syncMove = () => {
-      let x = 0;
-      let y = 0;
-      held.forEach((key) => {
-        x += KEYS[key][0];
-        y += KEYS[key][1];
-      });
-      game.move = { x, y };
+      game.move = getMove(held);
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).closest('input, textarea, select')) return;
       const key = e.key.toLowerCase();
       const now = performance.now() / 1000;
-      if (KEYS[key]) {
+      if (isMoveKey(key)) {
         e.preventDefault();
         held.add(key);
         syncMove();
@@ -702,6 +681,8 @@ const GameView = ({
         chatRef.current?.focus();
       } else if (key === '?') {
         setPanel((p) => (p === 'help' ? null : 'help'));
+      } else if (key === 't') {
+        setPanel((p) => (p === 'talents' ? null : 'talents'));
       } else if (key === 'escape') {
         setPanel(null);
       }
@@ -798,6 +779,20 @@ const GameView = ({
           )}
         </div>
         <div className={styles.tools}>
+          <Tooltip content="Talenter (T)">
+            <Button
+              flat
+              aria-label="Talenter"
+              onPress={() => setPanel('talents')}
+            >
+              <Icon iconNode={<GitFork />} size={20} />
+              {game.talentPoints > 0 && (
+                <span className={cx(styles.count, styles.countNew)}>
+                  {game.talentPoints}
+                </span>
+              )}
+            </Button>
+          </Tooltip>
           <Tooltip content="Kart (M)">
             <Button flat aria-label="Kart" onPress={() => setPanel('map')}>
               <Icon iconNode={<MapIcon />} size={20} />
@@ -1131,7 +1126,9 @@ const GameView = ({
             const label =
               skill === 'dodge' ? 'Unnvik' : SKILLS[game.c.cls][skill][0];
             const total =
-              skill === 'dodge' ? DODGE_CD : game.cooldown(skill, now);
+              skill === 'dodge'
+                ? game.dodgeCooldown
+                : game.cooldown(skill, now);
             const frac = total > 0 ? Math.min(1, left / total) : 0;
             const locked = skill === 'ult' && !game.ultUnlocked;
             const starved =
@@ -1228,7 +1225,11 @@ const GameView = ({
         onOpenChange={(open) => {
           if (!open) setPanel(null);
         }}
-        contentClassName={panel === 'auction' ? styles.auctionModal : undefined}
+        contentClassName={
+          panel === 'auction' || panel === 'talents'
+            ? styles.auctionModal
+            : undefined
+        }
         title={
           {
             inventory: 'Ryggsekk',
@@ -1238,6 +1239,7 @@ const GameView = ({
             raids: 'Raids',
             help: 'Hjelp',
             map: 'Kart over Juleverdenen',
+            talents: `Talenter for ${CLASS_NAMES[game.c.cls]}`,
             shop: `Handel med ${
               VILLAGERS.find((villager) => villager.id === shopVillager)
                 ?.name ?? VILLAGERS[0].name
@@ -1246,6 +1248,7 @@ const GameView = ({
         }
       >
         {panel === 'inventory' && <InventoryPanel game={game} />}
+        {panel === 'talents' && <TalentTree game={game} />}
         {panel === 'shop' && (
           <ShopPanel game={game} villagerId={shopVillager ?? VILLAGERS[0].id} />
         )}

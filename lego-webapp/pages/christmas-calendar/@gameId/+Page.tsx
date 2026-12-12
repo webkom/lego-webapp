@@ -5,8 +5,10 @@ import { usePageContext } from 'vike-react/usePageContext';
 import AbaRun from '~/pages/christmas-calendar/games/AbaRun/AbaRun';
 import AbakuaDoors from '~/pages/christmas-calendar/games/AbakuaDoors/AbakuaDoors';
 import AbakuaHappy from '~/pages/christmas-calendar/games/AbakuaHappy/AbakuaHappy';
+import Abamountle from '~/pages/christmas-calendar/games/Abamountle/Abamountle';
 import Abaorbs from '~/pages/christmas-calendar/games/Abaorbs/Abaorbs';
 import Bodegaen from '~/pages/christmas-calendar/games/Bodegaen/Bodegaen';
+import CircleSpin from '~/pages/christmas-calendar/games/CircleSpin/CircleSpin';
 import IceTower from '~/pages/christmas-calendar/games/IceTower/IceTower';
 import Inspera from '~/pages/christmas-calendar/games/Inspera/Inspera';
 import SnowballStand from '~/pages/christmas-calendar/games/SnowballStand/SnowballStand';
@@ -14,6 +16,7 @@ import SubwaySurfers from '~/pages/christmas-calendar/games/SubwaySurfers/Subway
 import Timeline from '~/pages/christmas-calendar/games/Timeline/Timeline';
 import Julekroa from '~/pages/christmas-calendar/games/Julekroa/Julekroa';
 import JuleRpg from '~/pages/christmas-calendar/games/julerpg/JuleRpg';
+import JuleRts from '~/pages/christmas-calendar/games/julerts/JuleRts';
 import { updateChristmasSlots } from '~/redux/actions/UserActions';
 import { useAppDispatch } from '~/redux/hooks';
 import { useCurrentUser } from '~/redux/slices/auth';
@@ -33,9 +36,12 @@ const games: Record<string, ComponentType<GameProps>> = {
   '6': AbakuaDoors,
   '7': AbakuaHappy,
   '8': AbaRun,
-  '9': Julekroa,
+  '9': CircleSpin,
   '10': Bodegaen,
+  '11': Abamountle,
+  '12': JuleRts,
   '14': JuleRpg,
+  '15': Julekroa,
   '17': SnowballStand,
 };
 
