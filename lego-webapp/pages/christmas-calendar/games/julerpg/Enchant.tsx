@@ -1,7 +1,7 @@
 import { Button } from '@webkom/lego-bricks';
 import cx from 'classnames';
-import { ArrowLeft, Coins } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { Coins, Hammer, X } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import styles from './JuleRpg.module.css';
 import { ItemSprite } from './PixelIcon';
 import {
@@ -30,19 +30,47 @@ const STAT_LABELS: [keyof ItemStats, string][] = [
 
 type Phase = 'idle' | 'charging' | 'success' | 'fail';
 
+const PHASE_CLASS: Record<Phase, string | undefined> = {
+  idle: undefined,
+  charging: styles.phaseCharging,
+  success: styles.phaseSuccess,
+  fail: styles.phaseFail,
+};
+
 export const Enchant = ({
   game,
   item,
-  onBack,
+  from,
+  onClose,
 }: {
   game: Game;
   item: Item;
-  onBack: () => void;
+  from: DOMRect | null;
+  onClose: () => void;
 }) => {
   const [phase, setPhase] = useState<Phase>('idle');
   const [run, setRun] = useState(0);
   const timer = useRef<number>();
+  const slot = useRef<HTMLDivElement>(null);
   useEffect(() => () => window.clearTimeout(timer.current), []);
+
+  useLayoutEffect(() => {
+    const target = slot.current?.getBoundingClientRect();
+    if (!from || !target || !slot.current?.animate) return;
+    const dx = from.left + from.width / 2 - (target.left + target.width / 2);
+    const dy = from.top + from.height / 2 - (target.top + target.height / 2);
+    slot.current.animate(
+      [
+        {
+          transform: `translate(${dx}px, ${dy}px) scale(${from.width / target.width})`,
+          opacity: 0.6,
+        },
+        { transform: 'translate(0, 0) scale(1.12)', opacity: 1, offset: 0.8 },
+        { transform: 'none', opacity: 1 },
+      ],
+      { duration: 520, easing: 'cubic-bezier(0.3, 0.9, 0.4, 1)' },
+    );
+  }, [item.id, from]);
 
   const plus = item.upgrade ?? 0;
   const maxed = !canUpgrade(item);
@@ -70,57 +98,63 @@ export const Enchant = ({
   };
 
   return (
-    <div className={styles.enchant}>
+    <aside className={styles.enchant}>
       <div className={styles.enchantHead}>
-        <Button flat onPress={onBack} disabled={busy}>
-          <ArrowLeft size={16} /> Tilbake
+        <Hammer size={18} />
+        <strong>Smie</strong>
+        <Button flat aria-label="Lukk smien" disabled={busy} onPress={onClose}>
+          <X size={18} />
         </Button>
+      </div>
+      <div className={styles.enchantName}>
         <strong style={{ color: RARITY_COLORS[item.rarity] }}>
+          {plus > 0 && `+${plus} `}
           {item.name}
-          {plus > 0 && ` +${plus}`}
         </strong>
+        <span className={styles.itemMeta}>Nivå {item.level}</span>
       </div>
 
-      <div
-        key={run}
-        className={cx(styles.forge, styles[`forge-${phase}`])}
-        style={{ '--rarity': RARITY_COLORS[item.rarity] } as CSSProperties}
-      >
-        <svg className={styles.forgeRing} viewBox="0 0 100 100" aria-hidden>
-          <circle cx="50" cy="50" r="46" />
-          <circle cx="50" cy="50" r="46" className={styles.forgeCharge} />
-        </svg>
-        <div className={styles.forgeRays} />
-        <div className={styles.forgeItem}>
-          <ItemSprite item={item} size={88} />
+      <div className={styles.forgeStage}>
+        <span className={styles.forgePlus}>+{plus}</span>
+        <div
+          key={run}
+          className={cx(styles.forge, PHASE_CLASS[phase])}
+          style={{ '--rarity': RARITY_COLORS[item.rarity] } as CSSProperties}
+        >
+          <svg className={styles.forgeRing} viewBox="0 0 100 100" aria-hidden>
+            <circle cx="50" cy="50" r="46" />
+            <circle cx="50" cy="50" r="46" className={styles.forgeCharge} />
+          </svg>
+          <div className={styles.forgeRays} />
+          <div ref={slot} className={styles.forgeItem}>
+            <ItemSprite item={item} size={64} />
+          </div>
+          {Array.from({ length: 12 }, (_, i) => (
+            <i
+              key={i}
+              className={styles.forgeSpark}
+              style={{ '--a': `${i * 30}deg` } as CSSProperties}
+            />
+          ))}
+          {phase === 'success' && (
+            <strong className={styles.forgePop}>+{plus}!</strong>
+          )}
+          {phase === 'fail' && (
+            <strong className={styles.forgeFailText}>
+              Mislyktes
+              <span>+{FAIL_STACK_BONUS}% neste gang</span>
+            </strong>
+          )}
         </div>
-        {Array.from({ length: 12 }, (_, i) => (
-          <i
-            key={i}
-            className={styles.forgeSpark}
-            style={{ '--a': `${i * 30}deg` } as CSSProperties}
-          />
-        ))}
-        {phase === 'success' && (
-          <strong className={styles.forgePop}>+{plus}!</strong>
-        )}
-        {phase === 'fail' && (
-          <strong className={styles.forgeFailText}>
-            Mislyktes
-            <span>+{FAIL_STACK_BONUS}% neste gang</span>
-          </strong>
-        )}
+        <span className={cx(styles.forgePlus, styles.forgePlusNext)}>
+          {maxed ? 'Maks' : `+${plus + 1}`}
+        </span>
       </div>
 
       {maxed ? (
         <p className={styles.enchantMaxed}>Gjenstanden er fullt oppgradert.</p>
       ) : (
         <>
-          <div className={styles.enchantLevels}>
-            <span>+{plus}</span>
-            <span>→</span>
-            <span className={styles.enchantNext}>+{plus + 1}</span>
-          </div>
           <div className={styles.enchantStats}>
             {STAT_LABELS.filter(([key]) => next[key] > 0).map(
               ([key, label]) => (
@@ -177,6 +211,6 @@ export const Enchant = ({
           )}
         </>
       )}
-    </div>
+    </aside>
   );
 };

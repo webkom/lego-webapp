@@ -23,6 +23,8 @@ import {
   CHARM_DROP_MOB,
   COVER_POSITIONS,
   DODGE_CD,
+  DODGE_CHARGES,
+  DODGE_WINDOW,
   DRAGONS,
   FAIL_STACK_BONUS,
   DRAGON_POSITIONS,
@@ -64,8 +66,10 @@ import {
   mobStats,
   mobXp,
   newId,
-  randomSpotInRegion,
+  mobSpawns,
+  neighbours,
   regionAt,
+  respawnPoint,
   rollBossLoot,
   rollMobLoot,
   setForLevel,
@@ -100,7 +104,10 @@ import type { Vec } from '../engine/math';
 import type { Relay, RelayMessage } from '../engine/relay';
 
 export const WORLD = 'world';
+const regionRoom = (id: RegionId) => `w-${id}`;
+const partyRoom = (id: string) => `p-${id}`;
 const PRESENCE_EVERY = 0.1;
+const PARTY_PRESENCE_EVERY = 0.5;
 const BOSS_SYNC_EVERY = 0.08;
 const STALE_AFTER = 4;
 const PVP_SCALE = 0.6;
@@ -120,6 +127,7 @@ const BLESS_HASTE = 15;
 const THRALL_DURATION = 15;
 const THRALL_RADIUS = 250;
 const COMBO_DECAY_AFTER = 6;
+const MOB_RESPAWN = 35;
 const MOB_CHASE = 0.9;
 const BAM_CHASE = 0.95;
 const RUSH_SPEED = 900;
@@ -159,6 +167,7 @@ export type PlayerView = {
   gear: Record<Slot, Rarity | null>;
   weaponUpgrade?: number;
   shieldPower?: number;
+  zone?: string;
   atk?: number;
   sk?: string;
 };
@@ -199,8 +208,10 @@ export type Enemy = {
   displayName?: string;
   scale?: number;
   engagedUntil?: number;
+  origin?: Vec;
   rush?: { x: number; y: number; at: number };
   nextLunge?: number;
+  steer?: number;
 };
 
 type Boss = Enemy & {
@@ -504,6 +515,7 @@ export class Game {
   dead = false;
   respawnAt = 0;
   dash: { vx: number; vy: number; until: number } | null = null;
+  dodgeWindow = 0;
   weakUntil = 0;
   slowUntil = 0;
   slowFactor = 1;
@@ -553,6 +565,7 @@ export class Game {
   block = false;
   blockStartedAt = 0;
   holdPrimary = false;
+  autoAttack = false;
   keyboardAim = false;
   popup: Popup | null = null;
   areaPopup: { text: string; until: number } | null = null;
@@ -587,6 +600,8 @@ export class Game {
   connected = false;
 
   private nextPresence = 0;
+  private nextPartyPresence = 0;
+  private rooms = new Set<string>();
   private nextBossSync = 0;
   private nextBamSync = 0;
   private saveTimer: number | undefined;
@@ -626,40 +641,21 @@ export class Game {
       this.mobs.push(guardian);
     });
     REGIONS.forEach((region) => {
-      const spawns = region.mobs.flatMap((spawn) => {
-        const [lo, hi] = spawn.levels;
-        return Array.from({ length: spawn.count }, () => ({
-          kind: spawn.kind,
-          lvl: lo + Math.floor(Math.random() * (hi - lo + 1)),
-        }));
-      });
-      spawns.sort((a, b) => a.lvl - b.lvl);
-      const cols = Math.max(
-        1,
-        Math.ceil(Math.sqrt(spawns.length * (region.w / region.h))),
-      );
-      const rows = Math.max(1, Math.ceil(spawns.length / cols));
-      spawns.forEach((spawn, i) => {
-        const col = i % cols;
-        const row = Math.floor(i / cols);
-        const x = region.x + ((col + 0.5) / cols) * region.w + rand(-22, 22);
-        const y = region.y + ((row + 0.5) / rows) * region.h + rand(-22, 22);
-        this.mobs.push(
-          makeEnemy(
-            spawn.kind,
-            x,
-            y,
-            mobStats(spawn.kind, spawn.lvl).hp,
-            spawn.lvl,
-            region.id,
-          ),
+      mobSpawns(region.id).forEach((spawn) => {
+        const mob = makeEnemy(
+          spawn.kind,
+          spawn.x,
+          spawn.y,
+          mobStats(spawn.kind, spawn.lvl).hp,
+          spawn.lvl,
+          region.id,
         );
+        mob.origin = { x: spawn.x, y: spawn.y };
+        this.mobs.push(mob);
       });
     });
     BAM_TYPES.forEach((def) => {
-      const region = REGIONS.find((r) => r.id === def.region);
-      if (!region) return;
-      const spot = randomSpotInRegion(region);
+      const spot = def.lairs[Math.floor(Math.random() * def.lairs.length)];
       const bam = makeEnemy(
         'soldat',
         spot.x,
@@ -717,8 +713,8 @@ export class Game {
     this.log = [...this.log.slice(-5), { text, at: now }];
   }
 
-  gain(item: Item, now: number) {
-    if (this.c.inventory.length >= INVENTORY_SIZE) {
+  gain(item: Item, now: number, force = false) {
+    if (!force && this.c.inventory.length >= INVENTORY_SIZE) {
       this.say(`Ryggsekken er full, ${item.name} ble liggende.`, now);
       return;
     }
@@ -1019,7 +1015,7 @@ export class Game {
     if (this.pendingBuy !== listing.id) return;
     this.pendingBuy = null;
     this.c.gold = Math.max(0, this.c.gold - listing.price);
-    this.gain(listing.item, performance.now() / 1000);
+    this.gain(listing.item, performance.now() / 1000, true);
     this.save();
   }
 
@@ -1331,7 +1327,12 @@ export class Game {
       case 'p': {
         const view = data.v as PlayerView;
         const existing = this.remotes.get(from);
-        const zone = room === WORLD ? WORLD : room;
+        const zone =
+          typeof view.zone === 'string'
+            ? view.zone
+            : room === WORLD || room.startsWith('w-')
+              ? WORLD
+              : room;
         this.remotes.set(from, {
           ...view,
           id: from,
@@ -1897,6 +1898,28 @@ export class Game {
     });
   }
 
+  // Only nearby areas and your party are sent to you, so the world scales with players
+  private syncRooms() {
+    const wanted = new Set<string>();
+    if (!this.raid) {
+      const here = this.region.id;
+      [here, ...neighbours(here)].forEach((id) => wanted.add(regionRoom(id)));
+    }
+    if (this.party) wanted.add(partyRoom(this.party.id));
+    this.rooms.forEach((room) => {
+      if (!wanted.has(room)) {
+        this.relay.leave(room);
+        this.rooms.delete(room);
+      }
+    });
+    wanted.forEach((room) => {
+      if (!this.rooms.has(room)) {
+        this.relay.join(room);
+        this.rooms.add(room);
+      }
+    });
+  }
+
   private presence(now: number) {
     const view: Omit<PlayerView, 'id' | 'name'> = {
       cls: this.c.cls,
@@ -1925,10 +1948,18 @@ export class Game {
       ) as Record<Slot, Rarity | null>,
       weaponUpgrade: this.c.equipment.weapon?.upgrade ?? 0,
       shieldPower: shieldPower(this.c.equipment.weapon),
+      zone: this.zone,
       atk: this.attacks,
       sk: this.lastSkill,
     };
-    this.relay.send(this.zone, { t: 'p', v: view });
+    this.relay.send(this.raid ? this.zone : regionRoom(this.region.id), {
+      t: 'p',
+      v: view,
+    });
+    if (this.party && now >= this.nextPartyPresence) {
+      this.nextPartyPresence = now + PARTY_PRESENCE_EVERY;
+      this.relay.send(partyRoom(this.party.id), { t: 'p', v: view });
+    }
   }
 
   // Combat --------------------------------------------------------------------
@@ -2153,7 +2184,8 @@ export class Game {
       if (killer) this.pvpDeath(killer, now);
       else if (this.raid)
         this.say('Du ble slått ut! En helbreder kan reise deg.', now);
-      else this.say('Du ble slått ut! Du våkner i Julebyen.', now);
+      else
+        this.say('Du ble slått ut! Du våkner ved inngangen til området.', now);
     }
   }
 
@@ -2239,7 +2271,7 @@ export class Game {
       this.c.gold += bag.gold;
       this.toastGold(bag.gold, now);
     }
-    if (bag.item) this.gain(bag.item, now);
+    if (bag.item) this.gain(bag.item, now, true);
     this.save();
   }
 
@@ -2314,10 +2346,8 @@ export class Game {
     if (rage)
       dmg *= 1 + 0.02 * Math.floor((1 - this.hp / this.maxHp) * 10) * rage;
     const back = isBackAttack(this.x, this.y, enemy.x, enemy.y, enemy.ang);
-    const execute = this.mod('executeCrit') > 0 && enemy.hp < enemy.maxHp * 0.3;
     const crit =
       forceCrit ||
-      execute ||
       Math.random() * 100 < critChance(this.c) + (back ? BACK_CRIT_CHANCE : 0);
     if (crit) {
       dmg *= (back ? BACK_CRIT_MULT : 1.6) + this.mod('critDmg');
@@ -2337,9 +2367,6 @@ export class Game {
           next: now + 0.5,
           mult: (mult * this.mod('bleed')) / 6,
         });
-      }
-      if (this.mod('critFreeze') && enemy.kind !== 'boss') {
-        enemy.stunnedUntil = Math.max(enemy.stunnedUntil, now + 1);
       }
     }
     if (this.mod('lifesteal') && !this.dead) {
@@ -2371,7 +2398,11 @@ export class Game {
           );
           if (enemy.hp <= 0) this.killBam(enemy, now);
         } else {
-          this.relay.send(WORLD, { t: 'bam_hit', id: enemy.id, v: dmg });
+          this.relay.send(regionRoom(enemy.bam.region), {
+            t: 'bam_hit',
+            id: enemy.id,
+            v: dmg,
+          });
         }
       } else {
         enemy.hp -= dmg;
@@ -2397,7 +2428,7 @@ export class Game {
       .filter(([id, damage]) => id === this.uid || damage >= threshold)
       .map(([id]) => id);
     if (!contributors.includes(this.uid)) contributors.push(this.uid);
-    this.relay.send(WORLD, {
+    this.relay.send(regionRoom(def.region), {
       t: 'bam_died',
       id: enemy.id,
       contributors,
@@ -2424,8 +2455,8 @@ export class Game {
       pickArmorSlot(),
       def.level,
     );
-    if (first || Math.random() < 0.35) this.gain(item, now);
-    if (Math.random() < 0.45) this.gain(rollMobLoot(def.level), now);
+    if (first || Math.random() < 0.35) this.gain(item, now, true);
+    if (Math.random() < 0.45) this.gain(rollMobLoot(def.level), now, true);
     this.say(`${def.name} er beseiret!`, now);
     this.shout = { text: `${def.name} er beseiret!`, until: now + 5 };
     this.fx.push({
@@ -2442,7 +2473,7 @@ export class Game {
     const spec = mobStats(enemy.kind as MobKind, enemy.lvl);
     enemy.dead = true;
     enemy.hp = 0;
-    enemy.respawnAt = now + 15;
+    enemy.respawnAt = now + MOB_RESPAWN;
     enemy.threat.clear();
     if (enemy.gate) {
       enemy.respawnAt = Number.POSITIVE_INFINITY;
@@ -2461,7 +2492,6 @@ export class Game {
       rand(spec.gold[0], spec.gold[1]) * (1 + this.mod('gold')),
     );
     this.c.gold += gold;
-    this.onKill(now);
     if (grantXp(this.c, mobXp(enemy.lvl, this.c.level))) {
       this.hp = this.maxHp;
       this.say(`Nivå ${this.c.level}!`, now);
@@ -2505,7 +2535,6 @@ export class Game {
     if (enemy.hp > 0) return;
     enemy.hp = 0;
     enemy.dead = true;
-    if (from === this.uid) this.onKill(now);
     if (raid.fimbul) {
       if (enemy.variant === 'dragon' && enemy.dragon) {
         if (!raid.fimbul.killed.includes(enemy.dragon)) {
@@ -2577,8 +2606,11 @@ export class Game {
     }
     const first = !(this.c.bossClears[raid.kind] > 0);
     this.c.bossClears[raid.kind] = (this.c.bossClears[raid.kind] ?? 0) + 1;
-    rollBossLoot(raid.kind, first).forEach((item) => this.gain(item, now));
-    if (Math.random() < CHARM_DROP_BOSS) this.gain(makeCharm(def.level), now);
+    rollBossLoot(raid.kind, first).forEach((item) =>
+      this.gain(item, now, true),
+    );
+    if (Math.random() < CHARM_DROP_BOSS)
+      this.gain(makeCharm(def.level), now, true);
     const gold =
       raid.kind === 'dragon20'
         ? 60000
@@ -2617,9 +2649,9 @@ export class Game {
     return DODGE_CD * (1 - this.mod('dodgeCd'));
   }
 
-  private onKill(now: number) {
-    this.addCombo(this.mod('killCombo'), now);
-    if (this.mod('killResetQ')) this.cds.q = 0;
+  dodgeCharges(now: number) {
+    if (now < this.dodgeWindow) return 1;
+    return now >= (this.cds.dodge ?? 0) ? DODGE_CHARGES : 0;
   }
 
   private stepDots(now: number) {
@@ -2694,10 +2726,12 @@ export class Game {
       this.ultCast = null;
     }
     if (skill === 'dodge') {
-      if (!this.ready('dodge', now)) return;
+      const charges = this.dodgeCharges(now);
+      if (charges < 1) return;
       const moving = this.move.x || this.move.y;
       const ang = moving ? Math.atan2(this.move.y, this.move.x) : this.ang;
-      this.cds.dodge = now + this.dodgeCooldown;
+      this.dodgeWindow = charges > 1 ? now + DODGE_WINDOW : 0;
+      this.cds.dodge = Math.max(now, this.dodgeWindow) + this.dodgeCooldown;
       this.iframesUntil = now + 0.35;
       this.dash = {
         vx: Math.cos(ang) * 720,
@@ -2914,23 +2948,7 @@ export class Game {
           });
         return;
       case 'tank:e':
-        if (this.mod('chargeTaunt')) {
-          const ex = this.x + Math.cos(ang) * 150;
-          const ey = this.y + Math.sin(ang) * 150;
-          this.enemies
-            .filter((e) => segmentDist(e.x, e.y, this.x, this.y, ex, ey) < 50)
-            .forEach((e) => {
-              e.taunt = { uid: this.uid, until: now + 6 };
-              e.threat.set(this.uid, Math.max(0, ...e.threat.values()) + 100);
-            });
-        }
-        this.dashHit(
-          ang,
-          150,
-          1.8 * this.power('e'),
-          now,
-          1.5 + this.mod('stunTime'),
-        );
+        this.dashHit(ang, 150, 1.8 * this.power('e'), now, 1.5);
         return;
       case 'tank:ult':
         this.dpUntil = now + DP_DURATION + this.mod('dpTime');
@@ -2994,8 +3012,7 @@ export class Game {
           .filter((e) => dist(e.x, e.y, this.x, this.y) < frost)
           .forEach((e) => {
             this.strike(e, 1.4 * this.power('secondary'), now);
-            if (e.kind !== 'boss')
-              e.stunnedUntil = now + 1 + this.mod('freeze');
+            if (e.kind !== 'boss') e.stunnedUntil = now + 1;
           });
         this.pvpTargets
           .filter((r) => dist(r.x, r.y, this.x, this.y) < frost)
@@ -3111,18 +3128,7 @@ export class Game {
       r: 70,
       arc: rad(80),
     });
-    const execute =
-      this.mod('executeBackstab') > 0 &&
-      target.kind !== 'boss' &&
-      !target.bam &&
-      !target.variant &&
-      target.hp < target.maxHp * 0.15;
-    this.strike(
-      target,
-      execute ? 50 : 2.2 * this.power('e'),
-      now,
-      this.mod('backstabCrit') > 0,
-    );
+    this.strike(target, 2.2 * this.power('e'), now);
     this.addCombo(2, now);
   }
 
@@ -3306,6 +3312,18 @@ export class Game {
     if (this.holdPrimary) {
       if (this.keyboardAim) this.autoAim('primary');
       this.useSkill('primary', now);
+    } else if (this.autoAttack && !this.dead) {
+      const reach = this.c.cls === 'healer' ? 460 : 120;
+      const target = [...this.enemies, ...this.pvpTargets]
+        .filter((e) => dist(e.x, e.y, this.x, this.y) < reach)
+        .sort(
+          (a, b) =>
+            dist(a.x, a.y, this.x, this.y) - dist(b.x, b.y, this.x, this.y),
+        )[0];
+      if (target) {
+        this.aim = { x: target.x, y: target.y };
+        this.useSkill('primary', now);
+      }
     }
     this.stepSelf(dt, now);
     this.stepUlt(now);
@@ -3354,6 +3372,7 @@ export class Game {
     if (this.popup && now > this.popup.until) this.popup = null;
     if (this.areaPopup && now > this.areaPopup.until) this.areaPopup = null;
     if (this.shout && now > this.shout.until) this.shout = null;
+    this.syncRooms();
     if (now >= this.nextPresence) {
       this.nextPresence = now + PRESENCE_EVERY;
       this.presence(now);
@@ -3366,8 +3385,9 @@ export class Game {
         this.dead = false;
         this.hp = this.maxHp;
         this.slowUntil = 0;
-        this.x = SPAWN.x;
-        this.y = SPAWN.y;
+        const spot = respawnPoint(this.x, this.y);
+        this.x = spot.x;
+        this.y = spot.y;
       }
       return;
     }
@@ -3404,10 +3424,9 @@ export class Game {
       if (this.canWalk(nextX, nextY)) {
         this.x = nextX;
         this.y = nextY;
-      } else {
-        if (this.canWalk(nextX, this.y)) this.x = nextX;
-        else if (this.canWalk(this.x, nextY)) this.y = nextY;
-      }
+      } else if (this.canWalk(nextX, this.y)) this.x = nextX;
+      else if (this.canWalk(this.x, nextY)) this.y = nextY;
+      else this.slide(vx * dt, vy * dt);
       if (now - this.lastHurt > 5 && this.hp < this.maxHp) {
         this.hp = Math.min(this.maxHp, this.hp + this.maxHp * 0.03 * dt);
       }
@@ -3416,6 +3435,23 @@ export class Game {
     if (regen && this.hp < this.maxHp) {
       this.hp = Math.min(this.maxHp, this.hp + this.maxHp * regen * dt);
     }
+  }
+
+  private slide(dx: number, dy: number) {
+    const ang = Math.atan2(dy, dx);
+    const len = Math.hypot(dx, dy);
+    for (const turn of [0.5, 1, 1.4, 1.57])
+      for (const dir of [1, -1]) {
+        const a = ang + turn * dir;
+        const step = len * Math.max(0.4, Math.cos(turn));
+        const nx = this.x + Math.cos(a) * step;
+        const ny = this.y + Math.sin(a) * step;
+        if (this.canWalk(nx, ny)) {
+          this.x = nx;
+          this.y = ny;
+          return;
+        }
+      }
   }
 
   private resolveMechaObstacles() {
@@ -3649,7 +3685,15 @@ export class Game {
     };
     this.tele.push(tele);
     if (src.startsWith('bam:')) {
-      this.relay.send(WORLD, { t: 'bam_tele', tele, windup, delay });
+      const bam = this.bams.find((b) => b.id === src)?.bam;
+      if (bam) {
+        this.relay.send(regionRoom(bam.region), {
+          t: 'bam_tele',
+          tele,
+          windup,
+          delay,
+        });
+      }
     } else if (this.raid && this.raid.host === this.uid) {
       this.relay.send(this.raid.id, { t: 'tele', tele, windup, delay });
     }
@@ -3713,8 +3757,25 @@ export class Game {
     if (d < 1) return;
     e.ang = Math.atan2(ty - e.y, tx - e.x);
     const step = Math.min(d, speed * dt);
-    e.x += Math.cos(e.ang) * step;
-    e.y += Math.sin(e.ang) * step;
+    const tryStep = (ang: number) => {
+      const nx = e.x + Math.cos(ang) * step;
+      const ny = e.y + Math.sin(ang) * step;
+      if (!this.raid && !isWalkable(nx, ny)) return false;
+      e.x = nx;
+      e.y = ny;
+      return true;
+    };
+    if (tryStep(e.ang)) {
+      e.steer = 0;
+      return;
+    }
+    const side = e.steer || (Math.random() < 0.5 ? 1 : -1);
+    for (const dir of [side, -side])
+      for (const turn of [0.5, 1, 1.5, 2])
+        if (tryStep(e.ang + turn * dir)) {
+          e.steer = dir;
+          return;
+        }
   }
 
   private stepBams(dt: number, now: number) {
@@ -3724,9 +3785,7 @@ export class Game {
       if (this.bamHostId(def) !== this.uid) continue;
       if (bam.dead) {
         if (now >= bam.respawnAt) {
-          const spawnRegion = REGIONS.find((r) => r.id === def.region);
-          if (!spawnRegion) continue;
-          const spot = randomSpotInRegion(spawnRegion);
+          const spot = def.lairs[Math.floor(Math.random() * def.lairs.length)];
           Object.assign(bam, {
             x: spot.x,
             y: spot.y,
@@ -3901,7 +3960,7 @@ export class Game {
     this.nextBamSync = now + 0.15;
     this.bams.forEach((bam) => {
       if (!bam.bam || this.bamHostId(bam.bam!) !== this.uid) return;
-      this.relay.send(WORLD, {
+      this.relay.send(regionRoom(bam.bam.region), {
         t: 'bam_state',
         id: bam.id,
         x: Math.round(bam.x),
@@ -3983,19 +4042,12 @@ export class Game {
     for (const e of mobs) {
       const spec = MOB_TYPES[e.kind as MobKind];
       if (e.dead) {
-        if (e.region && now >= e.respawnAt) {
-          const region = REGIONS.find((r) => r.id === e.region);
-          if (!region) continue;
-          const spawn = region.mobs.find((m) => m.kind === e.kind);
-          const [lo, hi] = spawn?.levels ?? [e.lvl, e.lvl];
-          const lvl = lo + Math.floor(Math.random() * (hi - lo + 1));
-          const spot = randomSpotInRegion(region, spawn?.band);
-          const maxHp = mobStats(e.kind as MobKind, lvl).hp;
+        if (e.origin && now >= e.respawnAt) {
+          const maxHp = mobStats(e.kind as MobKind, e.lvl).hp;
           Object.assign(e, {
-            x: spot.x,
-            y: spot.y,
-            home: spot,
-            lvl,
+            x: e.origin.x,
+            y: e.origin.y,
+            home: { ...e.origin },
             maxHp,
             hp: maxHp,
             dead: false,
@@ -4017,11 +4069,13 @@ export class Game {
           this.stepToward(e, e.home.x, e.home.y, spec.speed, dt);
           e.hp = Math.min(e.maxHp, e.hp + e.maxHp * 0.2 * dt);
         } else if (Math.random() < 0.01) {
-          const region = e.region
-            ? REGIONS.find((r) => r.id === e.region)
-            : undefined;
-          if (region) {
-            e.home = randomSpotInRegion(region);
+          const origin = e.origin;
+          if (origin) {
+            const spot = {
+              x: origin.x + rand(-110, 110),
+              y: origin.y + rand(-110, 110),
+            };
+            if (isWalkable(spot.x, spot.y)) e.home = spot;
           } else {
             e.home = {
               x: clamp(e.x + rand(-80, 80), 40, OVERWORLD.w - 40),

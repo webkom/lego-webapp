@@ -177,8 +177,8 @@ const SET_PALETTE: Record<SetId, [string, string, string]> = {
   vintervakt: ['#334b66', '#6f96b8', '#d4e7f5'],
   frostskog: ['#2f5a45', '#5fa87f', '#c8f0d8'],
   isfjell: ['#2a6d85', '#61c3df', '#d8f8ff'],
-  kanel: ['#7a2a20', '#b84938', '#f0c05a'],
   mekanisk: ['#4a3a26', '#8f6a32', '#f0b45a'],
+  troll: ['#2f3d24', '#5f7a3c', '#c9b26a'],
   evig: ['#352456', '#6e55a8', '#cbb6ff'],
 };
 

@@ -31,6 +31,7 @@ import {
   LogOut,
   Map as MapIcon,
   Palette,
+  Repeat,
   Store,
   Swords,
   Users,
@@ -597,7 +598,13 @@ const GameView = ({
     const resize = () => {
       const ratio = Math.min(window.devicePixelRatio || 1, 1.5);
       const width = wrap.clientWidth;
-      const height = width < 600 ? width * 1.1 : width * 0.6;
+      const height =
+        width < 600
+          ? Math.max(
+              width * 1.1,
+              Math.min(window.innerHeight * 0.74, width * 1.6),
+            )
+          : width * 0.6;
       canvas.style.height = `${height}px`;
       canvas.width = Math.round(width * ratio);
       canvas.height = Math.round(height * ratio);
@@ -622,8 +629,18 @@ const GameView = ({
       game.move = getMove(held);
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement).closest('input, textarea, select')) return;
+      const target = e.target as HTMLElement;
+      if (target.closest('input, textarea, select')) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
       const key = e.key.toLowerCase();
+      if (
+        (key === ' ' || key === 'enter') &&
+        target.closest('button') &&
+        !target.closest('[role="dialog"]')
+      ) {
+        e.stopPropagation();
+        target.blur();
+      }
       const now = performance.now() / 1000;
       if (isMoveKey(key)) {
         e.preventDefault();
@@ -700,11 +717,11 @@ const GameView = ({
       game.holdPrimary = false;
       game.setBlock(false, performance.now() / 1000);
     };
-    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keydown', onKeyDown, true);
     window.addEventListener('keyup', onKeyUp);
     window.addEventListener('blur', onBlur);
     return () => {
-      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keydown', onKeyDown, true);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
     };
@@ -755,7 +772,7 @@ const GameView = ({
         : null;
 
   return (
-    <div className={styles.game}>
+    <div className={cx(styles.game, touch && styles.touch)}>
       <div className={styles.topbar}>
         <div className={styles.who}>
           <strong>{name}</strong>
@@ -1121,8 +1138,25 @@ const GameView = ({
           </div>
         )}
         <div className={styles.skills}>
+          {touch && (
+            <Button
+              className={cx(styles.skill, game.autoAttack && styles.autoOn)}
+              aria-label="Slå autoangrep av eller på"
+              aria-pressed={game.autoAttack}
+              onPress={() => {
+                game.autoAttack = !game.autoAttack;
+              }}
+            >
+              <Repeat />
+              <kbd className={styles.key}>Auto</kbd>
+            </Button>
+          )}
           {SKILL_KEYS.map(([skill, key, keyName]) => {
-            const left = Math.max(0, (game.cds[skill] ?? 0) - now);
+            const charges = skill === 'dodge' ? game.dodgeCharges(now) : 0;
+            const left =
+              skill === 'dodge' && charges > 0
+                ? 0
+                : Math.max(0, (game.cds[skill] ?? 0) - now);
             const label =
               skill === 'dodge' ? 'Unnvik' : SKILLS[game.c.cls][skill][0];
             const total =
@@ -1174,6 +1208,9 @@ const GameView = ({
                     SKILL_ICONS[game.c.cls][skill]
                   )}
                   {!touch && <kbd className={styles.key}>{key}</kbd>}
+                  {skill === 'dodge' && (
+                    <span className={styles.charges}>{charges}</span>
+                  )}
                   {chain > 0 && (
                     <span className={styles.chain}>
                       {[1, 2, 3].map((n) => (
@@ -1202,7 +1239,7 @@ const GameView = ({
       </div>
 
       {hint && <p className={styles.gameHint}>{hint}</p>}
-      <div className={styles.controlsBar}>
+      <div className={cx(styles.controlsBar, touch && styles.hidden)}>
         <span className={styles.controlsTitle}>Kontroller</span>
         {CONTROLS.map(({ keys, what, icon }) => (
           <span key={keys} className={styles.control}>
@@ -1228,7 +1265,9 @@ const GameView = ({
         contentClassName={
           panel === 'auction' || panel === 'talents'
             ? styles.auctionModal
-            : undefined
+            : panel === 'inventory'
+              ? styles.invModal
+              : undefined
         }
         title={
           {

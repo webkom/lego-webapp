@@ -17,8 +17,6 @@ export type Mod =
   | 'maxCombo'
   | 'parryCombo'
   | 'parryWindow'
-  | 'killCombo'
-  | 'killResetQ'
   | 'spinEvery'
   | 'spinCombo'
   | 'ultBuff'
@@ -26,17 +24,12 @@ export type Mod =
   | 'ultEcho'
   | 'ultResetE'
   | 'huggCdr'
-  | 'backstabCrit'
-  | 'executeBackstab'
-  | 'executeCrit'
   | 'critResetE'
   | 'critHeal'
   | 'blockPower'
   | 'blockSpeed'
   | 'blockStrike'
   | 'perfectHeal'
-  | 'chargeTaunt'
-  | 'stunTime'
   | 'tauntHeal'
   | 'tankSpin'
   | 'secondWind'
@@ -46,7 +39,6 @@ export type Mod =
   | 'dpHeal'
   | 'frostHeal'
   | 'frostRange'
-  | 'freeze'
   | 'pierce'
   | 'boltHeal'
   | 'boltSplit'
@@ -60,7 +52,6 @@ export type Mod =
   | 'thrallBless'
   | 'thrallShots'
   | 'reviveFull'
-  | 'critFreeze'
   | `dmg:${SkillKey | 'spin'}`
   | `cd:${SkillKey}`;
 
@@ -139,8 +130,8 @@ export const TALENT_TREES: Record<Cls, Talent[][]> = {
       talent(
         'skygge',
         'Skyggestøt',
-        'Bakhold treffer alltid kritisk',
-        { backstabCrit: 1 },
+        'Bakhold gjør 40% mer skade og lades 20% raskere',
+        { 'dmg:e': 0.4, 'cd:e': 0.2 },
         'skarp-egg',
       ),
     ],
@@ -169,15 +160,12 @@ export const TALENT_TREES: Record<Cls, Talent[][]> = {
     ],
     sturdy,
     [
-      talent('drapsrus', 'Drapsrus', 'Når du dreper en fiende får du 2 combo', {
-        killCombo: 2,
+      talent('drapsrus', 'Kamprus', 'Virvelvind gir 1 ekstra combo', {
+        spinCombo: 1,
       }),
-      talent(
-        'jaget-vind',
-        'Jaget vind',
-        'Når du dreper en fiende lades Stormløp på nytt',
-        { killResetQ: 1 },
-      ),
+      talent('jaget-vind', 'Jaget vind', 'Stormløp gjør 50% mer skade', {
+        'dmg:q': 0.5,
+      }),
       talent(
         'blodig-egg',
         'Blodig egg',
@@ -226,8 +214,8 @@ export const TALENT_TREES: Record<Cls, Talent[][]> = {
       talent(
         'dodsstot',
         'Dødsstøt',
-        'Treff mot fiender under 30% liv er alltid kritiske',
-        { executeCrit: 1 },
+        '+4 teknikk og kritiske treff gjør 20% mer skade',
+        { crit: 4, critDmg: 0.2 },
         'jeger',
       ),
     ],
@@ -330,9 +318,9 @@ export const TALENT_TREES: Record<Cls, Talent[][]> = {
       ),
       talent(
         'henrettelse',
-        'Henrettelse',
-        'Bakhold dreper vanlige fiender under 15% liv',
-        { executeBackstab: 1 },
+        'Blodbad',
+        'Blødning fra kritiske treff gjør dobbel skade',
+        { bleed: 0.3 },
         'kald-presisjon',
       ),
     ],
@@ -387,8 +375,8 @@ export const TALENT_TREES: Record<Cls, Talent[][]> = {
       talent(
         'stormfang',
         'Stormfang',
-        'Skjoldstøt håner og lammer 1 s lenger',
-        { chargeTaunt: 1, stunTime: 1 },
+        '+8% angrep og Skjoldstøt gjør 30% mer skade',
+        { atk: 0.08, 'dmg:e': 0.3 },
       ),
     ],
     [
@@ -545,8 +533,8 @@ export const TALENT_TREES: Record<Cls, Talent[][]> = {
       talent(
         'frostbitt',
         'Frostbitt',
-        'Frostring gjør 60% mer skade og fryser i 2 s',
-        { 'dmg:secondary': 0.6, freeze: 1 },
+        'Frostring gjør 60% mer skade',
+        { 'dmg:secondary': 0.6 },
         'gjennombrudd',
       ),
     ],
@@ -622,9 +610,15 @@ export const TALENT_TREES: Record<Cls, Talent[][]> = {
       talent('nordlys', 'Nordlys', 'Velsignelse når 150 lenger', {
         blessRadius: 150,
       }),
-      talent('iskaldt', 'Iskaldt', 'Kritiske treff fryser fienden i 1 s', {
-        critFreeze: 1,
-      }),
+      talent(
+        'iskaldt',
+        'Iskaldt',
+        '+6 teknikk og kritiske treff gjør 15% mer skade',
+        {
+          crit: 6,
+          critDmg: 0.15,
+        },
+      ),
     ],
     [
       talent(

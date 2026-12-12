@@ -5,6 +5,7 @@ import {
   MAX_LEVEL,
   MAX_UPGRADE,
   SETS,
+  gearLevel,
   activeSetBonuses,
   xpNext,
   itemClass,
@@ -62,6 +63,7 @@ export const normalizeCharacter = (character: Character): Character => {
   character.equipment.charm ??= null;
   const normalize = (item: Item | null | undefined) => {
     if (!item) return;
+    item.level = gearLevel(item.level ?? 1);
     item.upgrade = Math.max(
       0,
       Math.min(MAX_UPGRADE, Math.floor(item.upgrade ?? 0)),
@@ -122,7 +124,7 @@ export const maxHp = (c: Character) =>
 export const attack = (c: Character) =>
   Math.round(
     (10 +
-      4 * (c.level - 1) +
+      2.5 * (c.level - 1) +
       gear(c).reduce((sum, item) => sum + item.atk, 0) +
       bonus(c).atk) *
       (1 + (mods(c).atk ?? 0)),
@@ -175,8 +177,14 @@ export const forMyClass = (c: Character, item: Item) => {
   return cls === null || cls === c.cls;
 };
 
+// Gear up to 10 levels above you, rounded up to the next 5
+export const maxGearLevel = (level: number) => Math.ceil((level + 10) / 5) * 5;
+
+export const gearLevelRequired = (itemLevel: number) =>
+  Math.max(1, itemLevel - 14);
+
 export const canEquip = (c: Character, item: Item) =>
-  forMyClass(c, item) && (item.level ?? 1) <= c.level;
+  forMyClass(c, item) && (item.level ?? 1) <= maxGearLevel(c.level);
 
 export const equip = (c: Character, itemId: string) => {
   const item = c.inventory.find((i) => i.id === itemId);

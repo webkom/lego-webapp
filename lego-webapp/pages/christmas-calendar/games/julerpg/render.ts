@@ -8,18 +8,32 @@ import {
   MOB_TYPES,
   OVERWORLD,
   RARITY_COLORS,
+  BAM_TYPES,
+  PORTALS,
   REGIONS,
+  ROADS,
+  bridgeAt,
+  insideShape,
+  regionById,
+  regionOutline,
   TOWN,
   ULT_HITS,
   ULT_WINDUP,
   VILLAGERS,
   isDragonRaid,
-  isTown,
   isWalkable,
-  regionAt,
+  nearRoad,
+  obstaclesIn,
 } from './data';
 import { insideTelegraph } from './game';
-import type { Cls, DragonKind, MobKind, Rarity } from './data';
+import type {
+  BarrierKind,
+  Cls,
+  DragonKind,
+  MobKind,
+  Rarity,
+  RegionId,
+} from './data';
 import type { Bag, Enemy, Fx, Game, PlayerView, Telegraph } from './game';
 
 const VIEW_W = 900;
@@ -866,21 +880,78 @@ const mulberry = (seed: number) => () => {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 };
 
-const random = mulberry(1224);
-const TREES = Array.from({ length: 220 }, () => ({
-  x: 420 + random() * (OVERWORLD.w - 440),
-  y: 30 + random() * (OVERWORLD.h - 60),
-  s: 0.7 + random() * 0.6,
-}));
-const SNOW_DOTS = Array.from({ length: 400 }, () => ({
-  x: random() * OVERWORLD.w,
-  y: random() * OVERWORLD.h,
-}));
-const VOID_TREES = Array.from({ length: 1000 }, () => ({
-  x: random() * OVERWORLD.w,
-  y: random() * OVERWORLD.h,
-  s: 0.7 + random() * 1.1,
-}));
+const shapeAt = (x: number, y: number) =>
+  REGIONS.find((r) => insideShape(r, x, y)) ?? null;
+
+const inRegion = (x: number, y: number) => shapeAt(x, y) !== null;
+
+// Mountains and dark forest fill everything between the areas you can walk in
+const VOID_DECOR = (() => {
+  const random = mulberry(1224);
+  const list: {
+    x: number;
+    y: number;
+    s: number;
+    peak: boolean;
+    region: RegionId | null;
+  }[] = [];
+  for (let y = 0; y < OVERWORLD.h + 200; y += 190) {
+    for (let x = 0; x < OVERWORLD.w + 200; x += 190) {
+      const px = x + (random() - 0.5) * 150;
+      const py = y + (random() - 0.5) * 150;
+      const owner = shapeAt(px, py) ?? shapeAt(px, py + 60);
+      list.push({
+        x: px,
+        y: py,
+        s: 0.8 + random() * 0.9,
+        peak: random() < 0.55,
+        region: owner?.id ?? null,
+      });
+    }
+  }
+  return list.sort((a, b) => a.y - b.y);
+})();
+
+type Decor = { x: number; y: number; s: number; v: number };
+
+const decorCache = new Map<string, Decor[]>();
+
+const regionDecor = (region: (typeof REGIONS)[number], index: number) => {
+  const cached = decorCache.get(region.id);
+  if (cached) return cached;
+  const random = mulberry(index * 31 + 7);
+  const count = Math.round((region.w * region.h) / 22000);
+  const list: Decor[] = [];
+  for (let i = 0; i < count; i++) {
+    const x = region.x + 40 + random() * (region.w - 80);
+    const y = region.y + 40 + random() * (region.h - 80);
+    if (!isWalkable(x, y) || nearRoad(region, { x, y }, 60)) continue;
+    list.push({ x, y, s: 0.6 + random() * 0.7, v: random() });
+  }
+  list.sort((a, b) => a.y - b.y);
+  decorCache.set(region.id, list);
+  return list;
+};
+
+const EDGE_STEP = 64;
+
+// Trees along the outer edges of an area, but not where it opens into the next one
+const edgeTrees = (region: (typeof REGIONS)[number]) => {
+  const c = { x: region.x + region.w / 2, y: region.y + region.h / 2 };
+  let last = { x: -1e9, y: -1e9 };
+  return regionOutline(region).flatMap((p) => {
+    if (Math.hypot(p.x - last.x, p.y - last.y) < EDGE_STEP) return [];
+    const d = Math.hypot(p.x - c.x, p.y - c.y) || 1;
+    const out = {
+      x: p.x + ((p.x - c.x) / d) * 26,
+      y: p.y + ((p.y - c.y) / d) * 26 + 14,
+    };
+    if (inRegion(out.x, out.y + 30)) return [];
+    last = p;
+    return [out];
+  });
+};
+const EDGE_TREES = new Map(REGIONS.map((r) => [r.id, edgeTrees(r)]));
 
 type View = {
   ctx: CanvasRenderingContext2D;
@@ -959,10 +1030,295 @@ const drawHouse = (
   ctx.fillRect(x + w * 0.7, y + h * 0.22, w * 0.18, h * 0.2);
 };
 
+type Floor = {
+  tile: number;
+  a: string;
+  b: string;
+  grout: string;
+  style: 'diamond' | 'plates' | 'flag' | 'ice';
+};
+
+const tileNoise = (i: number, j: number) => {
+  const v = Math.sin(i * 12.9898 + j * 78.233) * 43758.5453;
+  return v - Math.floor(v);
+};
+
+/** Tiles the arena floor inside radius r, only where the camera can see */
+const drawFloor = (
+  ctx: CanvasRenderingContext2D,
+  view: View,
+  r: number,
+  floor: Floor,
+) => {
+  const t = floor.tile;
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(ARENA.x, ARENA.y, r, 0, Math.PI * 2);
+  ctx.clip();
+  ctx.fillStyle = floor.grout;
+  ctx.fillRect(ARENA.x - r, ARENA.y - r, r * 2, r * 2);
+  const x0 = Math.floor((view.cx - view.w / 2) / t) * t - t;
+  const y0 = Math.floor((view.cy - view.h / 2) / t) * t - t;
+  for (let y = y0; y < view.cy + view.h / 2 + t; y += t) {
+    for (let x = x0; x < view.cx + view.w / 2 + t; x += t) {
+      const i = Math.round(x / t);
+      const j = Math.round(y / t);
+      const n = tileNoise(i, j);
+      if (floor.style === 'diamond') {
+        ctx.fillStyle = (i + j) % 2 ? floor.a : floor.b;
+        ctx.beginPath();
+        ctx.moveTo(x + t / 2, y + 3);
+        ctx.lineTo(x + t - 3, y + t / 2);
+        ctx.lineTo(x + t / 2, y + t - 3);
+        ctx.lineTo(x + 3, y + t / 2);
+        ctx.closePath();
+        ctx.fill();
+        if (n > 0.8) {
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
+          ctx.fillRect(x + t / 2 - PX, y + t / 2 - PX * 3, PX * 2, PX * 2);
+        }
+      } else if (floor.style === 'plates') {
+        ctx.fillStyle = n < 0.5 ? floor.a : floor.b;
+        ctx.fillRect(x + 3, y + 3, t - 6, t - 6);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.07)';
+        ctx.fillRect(x + 3, y + 3, t - 6, PX);
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
+        ctx.fillRect(x + 3, y + t - 3 - PX, t - 6, PX);
+        ctx.fillStyle = floor.grout;
+        [
+          [8, 8],
+          [t - 8, 8],
+          [8, t - 8],
+          [t - 8, t - 8],
+        ].forEach(([rx, ry]) =>
+          ctx.fillRect(x + rx - PX / 2, y + ry - PX / 2, PX, PX),
+        );
+      } else if (floor.style === 'flag') {
+        const shift = j % 2 ? t / 2 : 0;
+        ctx.fillStyle =
+          n < 0.33 ? floor.a : n < 0.66 ? floor.b : shade(floor.a, -0.1);
+        ctx.fillRect(x + shift + 3, y + 3, t - 6, t - 6);
+        if (n > 0.82) {
+          ctx.fillStyle = 'rgba(120, 180, 80, 0.35)';
+          ctx.beginPath();
+          ctx.ellipse(
+            x + shift + t * 0.4,
+            y + t * 0.6,
+            t * 0.3,
+            t * 0.15,
+            0,
+            0,
+            Math.PI * 2,
+          );
+          ctx.fill();
+        }
+      } else {
+        ctx.fillStyle = n < 0.5 ? floor.a : floor.b;
+        ctx.fillRect(x, y, t, t);
+        if (n > 0.55) {
+          ctx.strokeStyle = floor.grout;
+          ctx.lineWidth = PX;
+          ctx.beginPath();
+          ctx.moveTo(x + t * n, y);
+          ctx.lineTo(x + t * 0.5, y + t * 0.45);
+          ctx.lineTo(x + t * (1 - n), y + t);
+          ctx.stroke();
+        }
+      }
+    }
+  }
+  ctx.restore();
+};
+
+type PillarKind = 'ice' | 'metal' | 'stalagmite' | 'crystal';
+
+const drawPillars = (
+  ctx: CanvasRenderingContext2D,
+  r: number,
+  count: number,
+  kind: PillarKind,
+  now: number,
+  banner?: string,
+) => {
+  for (let i = 0; i < count; i++) {
+    const a = (i / count) * Math.PI * 2 + Math.PI / count;
+    const x = ARENA.x + Math.cos(a) * r;
+    const y = ARENA.y + Math.sin(a) * r;
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+    ctx.beginPath();
+    ctx.ellipse(x + 6, y + 18, 30, 10, 0, 0, Math.PI * 2);
+    ctx.fill();
+    if (kind === 'ice' || kind === 'metal') {
+      const body = kind === 'ice' ? '#a8d8f0' : '#56616d';
+      ctx.fillStyle = shade(body, -0.25);
+      ctx.fillRect(x - 22, y - 70, 44, 88);
+      ctx.fillStyle = body;
+      ctx.fillRect(x - 16, y - 76, 32, 90);
+      ctx.fillStyle = kind === 'ice' ? '#ffffff' : '#9fb3c4';
+      ctx.fillRect(x - 24, y - 84, 48, 12);
+      ctx.fillRect(x - 10, y - 70, PX * 2, 70);
+      if (banner && i % 2 === 0) {
+        ctx.fillStyle = banner;
+        ctx.fillRect(x - 12, y - 64, 24, 46);
+        ctx.beginPath();
+        ctx.moveTo(x - 12, y - 18);
+        ctx.lineTo(x, y - 8 + Math.sin(now * 2 + i) * 2);
+        ctx.lineTo(x + 12, y - 18);
+        ctx.fill();
+        ctx.fillStyle = '#f2c94c';
+        ctx.fillRect(x - PX, y - 52, PX * 2, PX * 2);
+      }
+      if (kind === 'metal') {
+        const on = Math.sin(now * 3 + i) > 0;
+        ctx.fillStyle = on ? '#ffb74d' : '#6b4a2b';
+        ctx.fillRect(x - PX, y - 40, PX * 2, PX * 2);
+      }
+    } else if (kind === 'stalagmite') {
+      ctx.fillStyle = '#2a3624';
+      ctx.beginPath();
+      ctx.moveTo(x - 34, y + 14);
+      ctx.lineTo(x - 6, y - 90 - (i % 3) * 20);
+      ctx.lineTo(x + 30, y + 14);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#3d5131';
+      ctx.beginPath();
+      ctx.moveTo(x - 20, y + 10);
+      ctx.lineTo(x - 6, y - 90 - (i % 3) * 20);
+      ctx.lineTo(x - 2, y + 10);
+      ctx.closePath();
+      ctx.fill();
+    } else {
+      const glow = 0.4 + Math.sin(now * 2 + i) * 0.15;
+      ctx.fillStyle = `rgba(127, 216, 255, ${glow})`;
+      ctx.beginPath();
+      ctx.arc(x, y - 30, 40, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#e8f8ff';
+      ctx.beginPath();
+      ctx.moveTo(x, y - 90);
+      ctx.lineTo(x + 16, y - 20);
+      ctx.lineTo(x, y + 10);
+      ctx.lineTo(x - 16, y - 20);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#8fd4ff';
+      ctx.beginPath();
+      ctx.moveTo(x, y - 90);
+      ctx.lineTo(x + 16, y - 20);
+      ctx.lineTo(x, y + 10);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+};
+
+const drawRim = (
+  ctx: CanvasRenderingContext2D,
+  r: number,
+  color: string,
+  width: number,
+) => {
+  ctx.strokeStyle = shade(color, -0.3);
+  ctx.lineWidth = width + 8;
+  ctx.beginPath();
+  ctx.arc(ARENA.x, ARENA.y, r + width / 2, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.stroke();
+  ctx.strokeStyle = shade(color, 0.3);
+  ctx.lineWidth = PX;
+  ctx.beginPath();
+  ctx.arc(ARENA.x, ARENA.y, r + 2, 0, Math.PI * 2);
+  ctx.stroke();
+};
+
+const drawIceCastle = (
+  ctx: CanvasRenderingContext2D,
+  game: Game,
+  now: number,
+  view: View,
+) => {
+  const arenaR = game.raid?.arenaR ?? ARENA.r;
+  ctx.fillStyle = '#0a1324';
+  ctx.fillRect(0, 0, ARENA.w, ARENA.h);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
+  for (let i = 0; i < 90; i++) {
+    ctx.fillRect((i * 337) % ARENA.w, (i * 211) % ARENA.h, PX, PX);
+  }
+  ctx.fillStyle = '#123a5c';
+  ctx.beginPath();
+  ctx.arc(ARENA.x, ARENA.y, ARENA.r + 14, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(207, 231, 245, 0.55)';
+  for (let i = 0; i < 30; i++) {
+    const a = (i / 30) * Math.PI * 2 + now * 0.04;
+    const fr = arenaR + 40 + ((i * 37) % 120);
+    if (fr < ARENA.r) {
+      ctx.beginPath();
+      ctx.ellipse(
+        ARENA.x + Math.cos(a) * fr,
+        ARENA.y + Math.sin(a) * fr,
+        22 + (i % 3) * 8,
+        10,
+        a,
+        0,
+        Math.PI * 2,
+      );
+      ctx.fill();
+    }
+  }
+  drawFloor(ctx, view, arenaR, {
+    tile: 88,
+    a: '#d8eef9',
+    b: '#c4e1f2',
+    grout: '#9fc7e0',
+    style: 'diamond',
+  });
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.6)';
+  ctx.lineWidth = PX * 2;
+  const arm = Math.min(220, arenaR * 0.5);
+  for (let k = 0; k < 6; k++) {
+    const a = (k / 6) * Math.PI * 2;
+    const ex = ARENA.x + Math.cos(a) * arm;
+    const ey = ARENA.y + Math.sin(a) * arm;
+    ctx.beginPath();
+    ctx.moveTo(ARENA.x, ARENA.y);
+    ctx.lineTo(ex, ey);
+    [0.45, 0.72].forEach((t) => {
+      const bx = ARENA.x + Math.cos(a) * arm * t;
+      const by = ARENA.y + Math.sin(a) * arm * t;
+      [-0.6, 0.6].forEach((da) => {
+        ctx.moveTo(bx, by);
+        ctx.lineTo(
+          bx + Math.cos(a + da) * arm * 0.22,
+          by + Math.sin(a + da) * arm * 0.22,
+        );
+      });
+    });
+    ctx.stroke();
+  }
+  drawRim(ctx, arenaR, '#e8f6fd', 10);
+  drawRim(ctx, ARENA.r + 26, '#6d8fb0', 26);
+  const tx = ARENA.x;
+  const ty = ARENA.y - ARENA.r - 20;
+  ctx.fillStyle = '#3a0f4f';
+  ctx.fillRect(tx - 60, ty - 110, 120, 130);
+  ctx.fillStyle = '#5b1f73';
+  ctx.fillRect(tx - 44, ty - 90, 88, 80);
+  ctx.fillStyle = '#a8d8f0';
+  for (let k = -2; k <= 2; k++) {
+    ctx.fillRect(tx + k * 24 - 6, ty - 140 + Math.abs(k) * 12, 12, 34);
+  }
+  drawPillars(ctx, ARENA.r + 30, 14, 'ice', now, '#5b1f73');
+};
+
 const drawMechaArena = (
   ctx: CanvasRenderingContext2D,
   game: Game,
   now: number,
+  view: View,
 ) => {
   ctx.fillStyle = '#1b2026';
   ctx.fillRect(0, 0, ARENA.w, ARENA.h);
@@ -984,6 +1340,26 @@ const drawMechaArena = (
   ctx.beginPath();
   ctx.arc(ARENA.x, ARENA.y, ARENA.r + 18, 0, Math.PI * 2);
   ctx.fill();
+  drawFloor(ctx, view, ARENA.r, {
+    tile: 80,
+    a: '#3a434d',
+    b: '#333b44',
+    grout: '#1f252c',
+    style: 'plates',
+  });
+  ctx.save();
+  ctx.lineWidth = 22;
+  ctx.setLineDash([22, 22]);
+  ctx.strokeStyle = '#f2c94c';
+  ctx.beginPath();
+  ctx.arc(ARENA.x, ARENA.y, ARENA.r - 14, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.lineDashOffset = 22;
+  ctx.strokeStyle = '#1f252c';
+  ctx.stroke();
+  ctx.restore();
+  drawRim(ctx, ARENA.r + 20, '#4b5966', 24);
+  drawPillars(ctx, ARENA.r + 24, 12, 'metal', now);
   ctx.strokeStyle = '#ffb74d';
   ctx.lineWidth = 6;
   ctx.beginPath();
@@ -1079,6 +1455,7 @@ const drawDragonArena = (
   ctx: CanvasRenderingContext2D,
   game: Game,
   now: number,
+  view: View,
 ) => {
   ctx.fillStyle = '#08101d';
   ctx.fillRect(0, 0, ARENA.w, ARENA.h);
@@ -1098,13 +1475,34 @@ const drawDragonArena = (
     ctx.fill();
     ctx.globalAlpha = 1;
   });
-  ctx.fillStyle = '#1c3a50';
-  ctx.beginPath();
-  ctx.arc(ARENA.x, ARENA.y, ARENA.r, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(190, 235, 255, 0.6)';
-  ctx.lineWidth = 3;
-  ctx.stroke();
+  drawFloor(ctx, view, ARENA.r, {
+    tile: 96,
+    a: '#22465f',
+    b: '#1f4058',
+    grout: '#3f7fa8',
+    style: 'ice',
+  });
+  ctx.save();
+  ctx.strokeStyle = `rgba(255, 224, 102, ${0.35 + Math.sin(now * 1.5) * 0.1})`;
+  ctx.lineWidth = PX * 2;
+  [230, 300].forEach((rr) => {
+    ctx.beginPath();
+    ctx.arc(ARENA.x, ARENA.y, rr, 0, Math.PI * 2);
+    ctx.stroke();
+  });
+  for (let k = 0; k < 16; k++) {
+    const a = (k / 16) * Math.PI * 2 + now * 0.05;
+    const rx = ARENA.x + Math.cos(a) * 265;
+    const ry = ARENA.y + Math.sin(a) * 265;
+    ctx.save();
+    ctx.translate(rx, ry);
+    ctx.rotate(a);
+    ctx.strokeRect(-8, -8, 16, 16);
+    ctx.restore();
+  }
+  ctx.restore();
+  drawRim(ctx, ARENA.r, '#7fb3d0', 16);
+  drawPillars(ctx, ARENA.r + 30, 10, 'crystal', now);
 
   // Aurora ribbons
   ctx.save();
@@ -1293,6 +1691,7 @@ const drawTrollArena = (
   ctx: CanvasRenderingContext2D,
   game: Game,
   now: number,
+  view: View,
 ) => {
   ctx.fillStyle = '#070b08';
   ctx.fillRect(0, 0, ARENA.w, ARENA.h);
@@ -1305,13 +1704,22 @@ const drawTrollArena = (
     ARENA.y,
     ARENA.r + 30,
   );
-  floor.addColorStop(0, '#3b5130');
-  floor.addColorStop(0.55, '#263a22');
-  floor.addColorStop(1, '#101a12');
+  floor.addColorStop(0, 'rgba(7, 11, 8, 0)');
+  floor.addColorStop(0.6, 'rgba(7, 11, 8, 0.25)');
+  floor.addColorStop(1, 'rgba(7, 11, 8, 0.85)');
+  drawFloor(ctx, view, ARENA.r + 28, {
+    tile: 84,
+    a: '#3d4f35',
+    b: '#35452e',
+    grout: '#1a2618',
+    style: 'flag',
+  });
   ctx.fillStyle = floor;
   ctx.beginPath();
   ctx.arc(ARENA.x, ARENA.y, ARENA.r + 28, 0, Math.PI * 2);
   ctx.fill();
+  drawRim(ctx, ARENA.r + 28, '#2f3b2a', 30);
+  drawPillars(ctx, ARENA.r + 40, 16, 'stalagmite', now);
 
   ctx.fillStyle = '#1a2618';
   for (let i = 0; i < 18; i++) {
@@ -1622,6 +2030,260 @@ const drawTerrain = (
   });
 };
 
+const drawPeak = (
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  s: number,
+  rock: string,
+  snow: string,
+) => {
+  ctx.fillStyle = rock;
+  ctx.beginPath();
+  ctx.moveTo(x - 70 * s, y + 30 * s);
+  ctx.lineTo(x - 10 * s, y - 80 * s);
+  ctx.lineTo(x + 70 * s, y + 30 * s);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = shade(rock, -0.25);
+  ctx.beginPath();
+  ctx.moveTo(x - 10 * s, y - 80 * s);
+  ctx.lineTo(x + 70 * s, y + 30 * s);
+  ctx.lineTo(x + 10 * s, y + 30 * s);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = snow;
+  ctx.beginPath();
+  ctx.moveTo(x - 31 * s, y - 42 * s);
+  ctx.lineTo(x - 10 * s, y - 80 * s);
+  ctx.lineTo(x + 15 * s, y - 45 * s);
+  ctx.lineTo(x - 2 * s, y - 50 * s);
+  ctx.closePath();
+  ctx.fill();
+};
+
+const drawRock = (
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  s: number,
+) => {
+  ctx.fillStyle = 'rgba(20, 30, 45, 0.2)';
+  ctx.beginPath();
+  ctx.ellipse(x + 4 * s, y + 14 * s, 30 * s, 10 * s, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#7b8694';
+  ctx.beginPath();
+  ctx.moveTo(x - 28 * s, y + 12 * s);
+  ctx.lineTo(x - 18 * s, y - 14 * s);
+  ctx.lineTo(x + 6 * s, y - 22 * s);
+  ctx.lineTo(x + 28 * s, y - 2 * s);
+  ctx.lineTo(x + 24 * s, y + 14 * s);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#eef4fa';
+  ctx.beginPath();
+  ctx.moveTo(x - 18 * s, y - 14 * s);
+  ctx.lineTo(x + 6 * s, y - 22 * s);
+  ctx.lineTo(x + 18 * s, y - 10 * s);
+  ctx.lineTo(x - 6 * s, y - 8 * s);
+  ctx.closePath();
+  ctx.fill();
+};
+
+const drawHill = (
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  r: number,
+) => {
+  ctx.fillStyle = 'rgba(120, 150, 180, 0.18)';
+  ctx.beginPath();
+  ctx.ellipse(x + r * 0.15, y + r * 0.12, r, r * 0.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
+  ctx.beginPath();
+  ctx.ellipse(x - r * 0.1, y - r * 0.05, r * 0.8, r * 0.38, 0, 0, Math.PI * 2);
+  ctx.fill();
+};
+
+const drawDecor = (
+  ctx: CanvasRenderingContext2D,
+  decor: (typeof REGIONS)[number]['decor'],
+  d: { x: number; y: number; s: number; v: number },
+) => {
+  const { x, y, s, v } = d;
+  if (decor === 'trees' || decor === 'hills') {
+    if (v < 0.7) drawTree(ctx, x, y, s * 0.8);
+    else if (v < 0.8) drawRock(ctx, x, y, s * 0.5);
+    else {
+      ctx.fillStyle = 'rgba(255,255,255,0.9)';
+      ctx.beginPath();
+      ctx.ellipse(x, y, 18 * s, 8 * s, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (decor === 'shadow') {
+    if (v < 0.88) drawDarkPine(ctx, x, y, 0.7 + s * 0.6);
+    else {
+      ctx.fillStyle = v < 0.85 ? '#9be86b' : '#d7ecc0';
+      ctx.fillRect(x - 3, y - 10, 6, 12);
+      ctx.beginPath();
+      ctx.arc(x, y - 12, 9 * s, Math.PI, 0);
+      ctx.fill();
+    }
+  } else if (decor === 'mountain' || decor === 'peak') {
+    if (v < 0.5) drawRock(ctx, x, y, s * 0.7);
+    else if (v < 0.75) drawDarkPine(ctx, x, y, s * 0.6);
+    else drawPeak(ctx, x, y, s * 0.35, '#8796a3', '#ffffff');
+  } else if (decor === 'marsh') {
+    if (v < 0.5) {
+      ctx.fillStyle = 'rgba(160, 205, 230, 0.55)';
+      ctx.beginPath();
+      ctx.ellipse(x, y, 40 * s, 16 * s, 0, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.strokeStyle = '#8a9a7a';
+      ctx.lineWidth = 3;
+      for (let k = -1; k <= 1; k++) {
+        ctx.beginPath();
+        ctx.moveTo(x + k * 6, y);
+        ctx.lineTo(x + k * 9, y - 22 * s);
+        ctx.stroke();
+      }
+    }
+  } else if (decor === 'candy') {
+    ctx.fillStyle = v < 0.5 ? '#d96a6a' : '#7bc96f';
+    ctx.beginPath();
+    ctx.arc(x, y, 7 * s + 3, 0, Math.PI * 2);
+    ctx.fill();
+    if (v > 0.8) drawTree(ctx, x, y, s * 0.6);
+  } else if (decor === 'aurora') {
+    ctx.fillStyle =
+      v < 0.5 ? 'rgba(232, 248, 255, 0.85)' : 'rgba(127, 216, 255, 0.7)';
+    ctx.beginPath();
+    ctx.moveTo(x, y - 22 * s);
+    ctx.lineTo(x + 8 * s, y);
+    ctx.lineTo(x, y + 10 * s);
+    ctx.lineTo(x - 8 * s, y);
+    ctx.closePath();
+    ctx.fill();
+  } else if (decor === 'cave') {
+    ctx.fillStyle = v < 0.6 ? '#6c6880' : '#9fd8f3';
+    ctx.beginPath();
+    ctx.moveTo(x - 10 * s, y + 6);
+    ctx.lineTo(x, y - 30 * s);
+    ctx.lineTo(x + 10 * s, y + 6);
+    ctx.closePath();
+    ctx.fill();
+  }
+};
+
+const drawObstacle = (
+  ctx: CanvasRenderingContext2D,
+  decor: (typeof REGIONS)[number]['decor'],
+  o: { x: number; y: number; r: number; kind?: BarrierKind },
+  now: number,
+) => {
+  const { x, y, r } = o;
+  if (o.kind === 'ridge') {
+    drawPeak(ctx, x, y + r * 0.4, r / 55, '#6e7d8d', '#f4f8fc');
+    return;
+  }
+  if (o.kind === 'woods') {
+    drawDarkPine(ctx, x - r * 0.3, y + r * 0.3, 1.2);
+    drawDarkPine(ctx, x + r * 0.35, y + r * 0.1, 1.05);
+    return;
+  }
+  if (decor === 'marsh') {
+    ctx.fillStyle = '#cfe7f5';
+    ctx.beginPath();
+    ctx.ellipse(x, y, r + 10, (r + 10) * 0.7, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#3f7fa8';
+    ctx.beginPath();
+    ctx.ellipse(x, y, r, r * 0.7, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.ellipse(
+      x - r * 0.2,
+      y - r * 0.15,
+      r * 0.4 + Math.sin(now + x) * 4,
+      r * 0.15,
+      0,
+      0,
+      Math.PI * 2,
+    );
+    ctx.stroke();
+    return;
+  }
+  if (decor === 'trees' || decor === 'shadow') {
+    const count = Math.max(3, Math.round(r / 22));
+    for (let k = 0; k < count; k++) {
+      const a = (k / count) * Math.PI * 2 + x;
+      const d = (k % 2 ? 0.55 : 0.2) * r;
+      const px = x + Math.cos(a) * d;
+      const py = y + Math.sin(a) * d * 0.7 + r * 0.25;
+      if (decor === 'shadow') drawDarkPine(ctx, px, py, 1 + (k % 3) * 0.2);
+      else drawTree(ctx, px, py, 1 + (k % 3) * 0.15);
+    }
+    return;
+  }
+  if (decor === 'candy') {
+    ctx.fillStyle = '#8a4f22';
+    ctx.fillRect(x - r * 0.7, y - r * 0.3, r * 1.4, r * 0.9);
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.moveTo(x - r * 0.9, y - r * 0.3);
+    ctx.lineTo(x, y - r);
+    ctx.lineTo(x + r * 0.9, y - r * 0.3);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#d1201b';
+    ctx.fillRect(x - r * 0.15, y + r * 0.1, r * 0.3, r * 0.5);
+    return;
+  }
+  if (decor === 'aurora') {
+    ctx.fillStyle = 'rgba(127, 216, 255, 0.25)';
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+    for (let k = 0; k < 4; k++) {
+      const px = x + (k - 1.5) * r * 0.35;
+      const h = r * (0.9 + (k % 2) * 0.5);
+      ctx.fillStyle = k % 2 ? '#e8f8ff' : '#8fd4ff';
+      ctx.beginPath();
+      ctx.moveTo(px - r * 0.18, y + r * 0.3);
+      ctx.lineTo(px, y + r * 0.3 - h);
+      ctx.lineTo(px + r * 0.18, y + r * 0.3);
+      ctx.closePath();
+      ctx.fill();
+    }
+    return;
+  }
+  if (decor === 'cave') {
+    ctx.fillStyle = '#4b4f5e';
+    ctx.beginPath();
+    ctx.ellipse(x, y, r, r * 0.75, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#6c6880';
+    for (let k = 0; k < 5; k++) {
+      const px = x + (k - 2) * r * 0.32;
+      ctx.beginPath();
+      ctx.moveTo(px - r * 0.15, y + r * 0.2);
+      ctx.lineTo(px, y - r * (0.5 + (k % 2) * 0.4));
+      ctx.lineTo(px + r * 0.15, y + r * 0.2);
+      ctx.closePath();
+      ctx.fill();
+    }
+    return;
+  }
+  drawPeak(ctx, x, y + r * 0.3, r / 70, '#6e7d8d', '#f4f8fc');
+  drawRock(ctx, x - r * 0.6, y + r * 0.4, r / 90);
+  drawRock(ctx, x + r * 0.55, y + r * 0.45, r / 110);
+};
+
 const drawGround = (
   ctx: CanvasRenderingContext2D,
   game: Game,
@@ -1630,261 +2292,210 @@ const drawGround = (
 ) => {
   if (game.raid) {
     if (game.raid.kind === 'mecha') {
-      drawMechaArena(ctx, game, now);
+      drawMechaArena(ctx, game, now, view);
       return;
     }
     if (isDragonRaid(game.raid.kind)) {
-      drawDragonArena(ctx, game, now);
+      drawDragonArena(ctx, game, now, view);
       return;
     }
     if (game.raid.kind === 'troll') {
-      drawTrollArena(ctx, game, now);
+      drawTrollArena(ctx, game, now, view);
       return;
     }
-    ctx.fillStyle = '#0d1426';
-    ctx.fillRect(0, 0, ARENA.w, ARENA.h);
-    const arenaR = game.raid.arenaR;
-    ctx.fillStyle = '#123a5c';
-    ctx.beginPath();
-    ctx.arc(ARENA.x, ARENA.y, ARENA.r + 14, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(207, 231, 245, 0.35)';
-    for (let i = 0; i < 24; i++) {
-      const a = (i / 24) * Math.PI * 2 + now * 0.05;
-      const r = arenaR + 30 + ((i * 37) % 120);
-      if (r < ARENA.r)
-        ctx.fillRect(
-          ARENA.x + Math.cos(a) * r,
-          ARENA.y + Math.sin(a) * r,
-          18,
-          8,
-        );
-    }
-    ctx.fillStyle = '#9fc7e0';
-    ctx.beginPath();
-    ctx.arc(ARENA.x, ARENA.y, arenaR + 8, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#cfe7f5';
-    ctx.beginPath();
-    ctx.arc(ARENA.x, ARENA.y, arenaR, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,0.5)';
-    ctx.lineWidth = 2;
-    [120, 260, 400]
-      .filter((r) => r < arenaR)
-      .forEach((r) => {
-        ctx.beginPath();
-        ctx.arc(ARENA.x, ARENA.y, r, 0, Math.PI * 2);
-        ctx.stroke();
-      });
+    drawIceCastle(ctx, game, now, view);
     return;
   }
-  ctx.fillStyle = '#08111d';
+  ctx.fillStyle = '#1b2433';
   ctx.fillRect(0, 0, OVERWORLD.w, OVERWORLD.h);
-  const viewLeft = view.cx - view.w / 2 - 160;
-  const viewRight = view.cx + view.w / 2 + 160;
-  const viewTop = view.cy - view.h / 2 - 160;
-  const viewBottom = view.cy + view.h / 2 + 160;
+  const viewLeft = view.cx - view.w / 2 - 200;
+  const viewRight = view.cx + view.w / 2 + 200;
+  const viewTop = view.cy - view.h / 2 - 200;
+  const viewBottom = view.cy + view.h / 2 + 260;
   const inView = (x: number, y: number) =>
     x >= viewLeft && x <= viewRight && y >= viewTop && y <= viewBottom;
-  VOID_TREES.forEach((tree) => {
-    if (inView(tree.x, tree.y) && !isWalkable(tree.x, tree.y)) {
-      drawDarkPine(ctx, tree.x, tree.y, tree.s);
-    }
-  });
-  REGIONS.forEach((region) => {
-    const visible =
-      region.x + region.w >= viewLeft &&
-      region.x <= viewRight &&
-      region.y + region.h >= viewTop &&
-      region.y <= viewBottom;
-    if (!visible) return;
-    for (let x = region.x - 10; x < region.x + region.w + 10; x += 54) {
-      if (x < viewLeft - 40 || x > viewRight + 40) continue;
-      drawDarkPine(ctx, x, region.y - 8, 0.9);
-      drawDarkPine(ctx, x, region.y + region.h + 12, 0.9);
-    }
-  });
+  const regionVisible = (r: (typeof REGIONS)[number]) =>
+    r.x + r.w >= viewLeft &&
+    r.x <= viewRight &&
+    r.y + r.h >= viewTop &&
+    r.y <= viewBottom;
 
-  REGIONS.filter((region) => !region.safe).forEach((region) => {
-    const visible =
-      region.x + region.w >= viewLeft &&
-      region.x <= viewRight &&
-      region.y + region.h >= viewTop &&
-      region.y <= viewBottom;
-    if (!visible) return;
-    const cx = region.x + region.w / 2;
-    if (!game.hasSeen(region.id)) {
-      ctx.fillStyle = '#09111d';
-      ctx.fillRect(region.x, region.y, region.w, region.h);
-      ctx.fillStyle = 'rgba(100, 130, 160, 0.08)';
-      for (let i = 0; i < 7; i++) {
-        ctx.beginPath();
-        ctx.ellipse(
-          region.x + 90 + ((i * 173) % (region.w - 180)),
-          region.y + 90 + ((i * 211) % (region.h - 180)),
-          90,
-          34,
-          i * 0.7,
-          0,
-          Math.PI * 2,
-        );
-        ctx.fill();
-      }
-      label(
-        '?',
-        cx,
-        region.y + region.h / 2 + 12,
-        'rgba(205, 225, 245, 0.35)',
-        44,
-      );
+  VOID_DECOR.forEach((d) => {
+    if (!inView(d.x, d.y)) return;
+    if (d.region) {
+      if (game.hasSeen(d.region)) return;
+      ctx.fillStyle = 'rgba(120, 145, 175, 0.07)';
+      ctx.beginPath();
+      ctx.ellipse(d.x, d.y, 150 * d.s, 70 * d.s, d.s * 2, 0, Math.PI * 2);
+      ctx.fill();
       return;
     }
-    ctx.fillStyle = region.ground;
-    ctx.fillRect(region.x, region.y, region.w, region.h);
-    ctx.strokeStyle = region.accent;
-    ctx.lineWidth = 8;
-    ctx.strokeRect(region.x + 8, region.y + 8, region.w - 16, region.h - 16);
+    if (d.peak) drawPeak(ctx, d.x, d.y, d.s * 1.2, '#2f3b4d', '#dfe8f2');
+    else drawDarkPine(ctx, d.x, d.y, d.s);
+  });
 
-    if (region.decor === 'trees' || region.decor === 'shadow') {
-      TREES.forEach((tree) => {
-        if (
-          inView(tree.x, tree.y) &&
-          tree.x >= region.x &&
-          tree.x < region.x + region.w &&
-          tree.y >= region.y &&
-          tree.y < region.y + region.h
-        ) {
-          drawTree(
-            ctx,
-            tree.x,
-            tree.y,
-            region.decor === 'shadow' ? 1.2 : tree.s,
-          );
-        }
-      });
-    } else if (region.decor === 'ice') {
-      ctx.fillStyle = 'rgba(180, 220, 245, 0.8)';
-      for (let i = 0; i < 18; i++) {
-        const x = region.x + 120 + ((i * 317) % (region.w - 240));
-        const y = region.y + 120 + ((i * 211) % (region.h - 240));
-        ctx.beginPath();
-        ctx.moveTo(x, y - 26);
-        ctx.lineTo(x + 10, y);
-        ctx.lineTo(x - 10, y);
-        ctx.closePath();
-        ctx.fill();
-      }
-    } else if (region.decor === 'workshop') {
-      ctx.strokeStyle = 'rgba(90, 105, 120, 0.5)';
-      ctx.lineWidth = 4;
-      for (let i = 0; i < 10; i++) {
-        const x = region.x + 150 + ((i * 271) % (region.w - 300));
-        const y = region.y + 150 + ((i * 193) % (region.h - 300));
-        ctx.beginPath();
-        ctx.arc(x, y, 18, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-    } else if (region.decor === 'candy') {
-      for (let i = 0; i < 20; i++) {
-        const x = region.x + 100 + ((i * 283) % (region.w - 200));
-        const y = region.y + 100 + ((i * 191) % (region.h - 200));
-        ctx.fillStyle = i % 2 ? '#d96a6a' : '#f2c94c';
-        ctx.beginPath();
-        ctx.arc(x, y, 7, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    } else if (region.decor === 'forest') {
-      for (let i = 0; i < 30; i++) {
-        const x = region.x + 70 + ((i * 227) % (region.w - 140));
-        const y = region.y + 70 + ((i * 173) % (region.h - 140));
-        if (!inView(x, y)) continue;
-        drawDarkPine(ctx, x, y + 18, 0.65 + (i % 3) * 0.12);
-      }
-    } else if (region.decor === 'mountain') {
-      for (let i = 0; i < 10; i++) {
-        const x = region.x + 100 + ((i * 317) % (region.w - 200));
-        const y = region.y + region.h - 40 - (i % 2) * 120;
-        if (!inView(x, y)) continue;
-        ctx.fillStyle = i % 2 ? '#8796a3' : '#6e7d8d';
-        ctx.beginPath();
-        ctx.moveTo(x - 120, y + 80);
-        ctx.lineTo(x, y - 90);
-        ctx.lineTo(x + 120, y + 80);
-        ctx.closePath();
-        ctx.fill();
-        ctx.fillStyle = '#eef6ff';
-        ctx.beginPath();
-        ctx.moveTo(x - 42, y - 30);
-        ctx.lineTo(x, y - 90);
-        ctx.lineTo(x + 42, y - 30);
-        ctx.closePath();
-        ctx.fill();
-      }
-    } else if (region.decor === 'cave') {
-      ctx.fillStyle = '#4b4f5e';
+  const outlinePath = (region: (typeof REGIONS)[number]) => {
+    const points = regionOutline(region);
+    ctx.beginPath();
+    points.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+    ctx.closePath();
+  };
+  REGIONS.forEach((region) => {
+    if (region.safe || !regionVisible(region) || !game.hasSeen(region.id))
+      return;
+    outlinePath(region);
+    ctx.fillStyle = shade(region.ground, -0.12);
+    ctx.lineWidth = 18;
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = shade(region.ground, -0.12);
+    ctx.stroke();
+    ctx.fillStyle = region.ground;
+    ctx.fill();
+  });
+
+  REGIONS.forEach((region, index) => {
+    if (region.safe || !regionVisible(region)) return;
+    const cx = region.x + region.w / 2;
+    if (!game.hasSeen(region.id)) return;
+
+    ctx.save();
+    outlinePath(region);
+    ctx.clip();
+
+    ctx.fillStyle = region.accent;
+    ctx.globalAlpha = 0.35;
+    for (let i = 0; i < 12; i++) {
+      const px = region.x + 160 + ((i * 487 + index * 97) % (region.w - 320));
+      const py = region.y + 160 + ((i * 263 + index * 53) % (region.h - 320));
+      if (!inView(px, py)) continue;
+      ctx.beginPath();
+      ctx.ellipse(px, py, 220, 110, (i % 3) * 0.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    if (region.decor === 'hills') {
       for (let i = 0; i < 16; i++) {
-        const x = region.x + 80 + ((i * 263) % (region.w - 160));
-        const top = i % 2 === 0;
-        const y = top ? region.y + 40 : region.y + region.h - 40;
-        if (!inView(x, y)) continue;
-        ctx.beginPath();
-        ctx.moveTo(x - 24, y);
-        ctx.lineTo(x, top ? y + 100 : y - 100);
-        ctx.lineTo(x + 24, y);
-        ctx.closePath();
-        ctx.fill();
-      }
-    } else if (region.decor === 'aurora') {
-      ctx.save();
-      ctx.globalAlpha = 0.16;
-      for (let band = 0; band < 3; band++) {
-        ctx.strokeStyle = ['#7fd8ff', '#8e6bff', '#5fe0c0'][band];
-        ctx.lineWidth = 18;
-        ctx.beginPath();
-        for (let x = region.x + 20; x <= region.x + region.w - 20; x += 40) {
-          const y =
-            region.y + 90 + band * 42 + Math.sin(x * 0.01 + now * 0.4) * 24;
-          if (x === region.x + 20) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
-        }
-        ctx.stroke();
-      }
-      ctx.restore();
-      ctx.fillStyle = 'rgba(232, 248, 255, 0.8)';
-      for (let i = 0; i < 14; i++) {
-        const x = region.x + 100 + ((i * 307) % (region.w - 200));
-        const y = region.y + 100 + ((i * 211) % (region.h - 200));
-        if (!inView(x, y)) continue;
-        ctx.beginPath();
-        ctx.moveTo(x, y - 18);
-        ctx.lineTo(x + 8, y);
-        ctx.lineTo(x, y + 12);
-        ctx.lineTo(x - 8, y);
-        ctx.closePath();
-        ctx.fill();
+        const px = region.x + 200 + ((i * 431) % (region.w - 400));
+        const py = region.y + 200 + ((i * 317) % (region.h - 400));
+        if (!inView(px, py)) continue;
+        drawHill(ctx, px, py, 120 + (i % 4) * 40);
       }
     }
+
+    ROADS.filter((road) => road.region === region.id).forEach((road, k) => {
+      const mx = (road.from.x + road.to.x) / 2;
+      const my = (road.from.y + road.to.y) / 2;
+      const bend = (k % 2 ? 1 : -1) * 120;
+      const len =
+        Math.hypot(road.to.x - road.from.x, road.to.y - road.from.y) || 1;
+      const qx = mx + ((road.to.y - road.from.y) / len) * bend;
+      const qy = my - ((road.to.x - road.from.x) / len) * bend;
+      ctx.lineCap = 'round';
+      ctx.globalAlpha = 0.55;
+      ctx.strokeStyle = shade(region.ground, -0.07);
+      ctx.lineWidth = 46;
+      ctx.beginPath();
+      ctx.moveTo(road.from.x, road.from.y);
+      ctx.quadraticCurveTo(qx, qy, road.to.x, road.to.y);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+      ctx.setLineDash([6, 22]);
+      ctx.strokeStyle = shade(region.ground, -0.18);
+      ctx.lineWidth = 4;
+      ctx.stroke();
+      ctx.setLineDash([]);
+    });
+
+    ctx.restore();
+
+    BAM_TYPES.filter((bam) => bam.region === region.id).forEach((bam) =>
+      bam.lairs.forEach((lair) => {
+        if (!inView(lair.x, lair.y)) return;
+        ctx.fillStyle = 'rgba(40, 30, 50, 0.18)';
+        ctx.beginPath();
+        ctx.ellipse(lair.x, lair.y, 150, 90, 0, 0, Math.PI * 2);
+        ctx.fill();
+        for (let k = 0; k < 9; k++) {
+          const a = (k / 9) * Math.PI * 2;
+          drawRock(
+            ctx,
+            lair.x + Math.cos(a) * 150,
+            lair.y + Math.sin(a) * 90,
+            0.45,
+          );
+        }
+      }),
+    );
+
+    regionDecor(region, index).forEach((d) => {
+      if (inView(d.x, d.y)) drawDecor(ctx, region.decor, d);
+    });
+
+    const river = obstaclesIn(region.id).filter(
+      (o) => o.kind === 'river' && inView(o.x, o.y),
+    );
+    [
+      ['#cfe7f5', 16],
+      ['#3f7fa8', 0],
+    ].forEach(([color, extra]) => {
+      ctx.fillStyle = color as string;
+      river.forEach((o) => {
+        ctx.beginPath();
+        ctx.arc(o.x, o.y, o.r + (extra as number), 0, Math.PI * 2);
+        ctx.fill();
+      });
+    });
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+    ctx.lineWidth = 3;
+    river.forEach((o, k) => {
+      ctx.beginPath();
+      ctx.moveTo(o.x - 20, o.y + ((now * 30 + k * 13) % 40) - 20);
+      ctx.lineTo(o.x + 14, o.y + ((now * 30 + k * 13) % 40) - 20);
+      ctx.stroke();
+    });
+    PORTALS.filter(
+      (p) => (p.a === region.id || p.b === region.id) && bridgeAt(p),
+    ).forEach((p) => {
+      if (!inView(p.x, p.y)) return;
+      const a = regionById(p.a);
+      const b = regionById(p.b);
+      const ang = Math.atan2(
+        b.y + b.h / 2 - (a.y + a.h / 2),
+        b.x + b.w / 2 - (a.x + a.w / 2),
+      );
+      const across =
+        Math.abs(Math.cos(ang)) > Math.abs(Math.sin(ang)) ? 0 : Math.PI / 2;
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(across);
+      ctx.fillStyle = '#6d4c41';
+      ctx.fillRect(-120, -46, 240, 92);
+      ctx.fillStyle = '#8d6e63';
+      for (let k = -110; k < 110; k += 22) ctx.fillRect(k, -40, 18, 80);
+      ctx.fillStyle = '#4e342e';
+      ctx.fillRect(-120, -50, 240, 8);
+      ctx.fillRect(-120, 42, 240, 8);
+      ctx.restore();
+    });
+
+    obstaclesIn(region.id).forEach((o) => {
+      if (o.kind !== 'river' && inView(o.x, o.y))
+        drawObstacle(ctx, region.decor, o, now);
+    });
+
+    EDGE_TREES.get(region.id)?.forEach((t) => {
+      if (inView(t.x, t.y)) drawDarkPine(ctx, t.x, t.y, 0.95);
+    });
+
     if (region.levels) {
       label(
         `${region.name} · Nv ${region.levels[0]}-${region.levels[1]}`,
         cx,
-        region.y + 52,
-        'rgba(255, 255, 255, 0.45)',
-        18,
+        region.y + 70,
+        'rgba(40, 55, 75, 0.55)',
+        20,
       );
-    }
-  });
-
-  SNOW_DOTS.forEach((d) => {
-    if (
-      inView(d.x, d.y) &&
-      isWalkable(d.x, d.y) &&
-      !isTown(d.x, d.y) &&
-      game.hasSeen(regionAt(d.x, d.y).id)
-    ) {
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(d.x, d.y, 4, 2);
     }
   });
 

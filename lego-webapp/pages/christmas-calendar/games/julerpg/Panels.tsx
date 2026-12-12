@@ -1,4 +1,4 @@
-import { Button, Tooltip } from '@webkom/lego-bricks';
+import { Button, Modal, Tooltip } from '@webkom/lego-bricks';
 import cx from 'classnames';
 import {
   Bot,
@@ -13,12 +13,15 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Enchant } from './Enchant';
 import styles from './JuleRpg.module.css';
 import { ItemSprite } from './PixelIcon';
 import {
   attack,
   canEquip,
+  gearLevelRequired,
+  maxGearLevel,
   forMyClass,
   critChance,
   defense,
@@ -38,11 +41,15 @@ import {
   MECHA_OBSTACLES,
   OVERWORLD,
   RAID_DEFS,
+  PORTALS,
   REGIONS,
+  obstaclesIn,
+  regionOutline,
   SETS,
   VILLAGERS,
   canUpgrade,
   RARITY_COLORS,
+  RARITY_NAMES,
   SLOT_NAMES,
   itemClass,
   setPieceCount,
@@ -54,7 +61,7 @@ import { PARTY_SIZE, WORLD, partyGroups } from './game';
 import { previewSprite } from './render';
 import type { Accessory, Cls, Item, RaidKind, SetId, Slot } from './data';
 import type { ChatChannel, Game } from './game';
-import type { DragEvent, MouseEvent, ReactNode, RefObject } from 'react';
+import type { MouseEvent, PointerEvent, ReactNode, RefObject } from 'react';
 
 const CLASS_ICONS: Record<Cls, typeof Sword> = {
   damage: Sword,
@@ -175,6 +182,86 @@ const ItemLine = ({
   </li>
 );
 
+const DETAIL_STATS: [keyof typeof STAT_COLORS, string][] = [
+  ['atk', 'Angrep'],
+  ['def', 'Forsvar'],
+  ['hp', 'Liv'],
+  ['crit', 'Teknikk'],
+  ['haste', 'Fart'],
+];
+
+const ItemDetail = ({
+  item,
+  cls,
+  equipped,
+  setCount,
+  compare,
+  children,
+}: {
+  item: Item;
+  cls: Cls;
+  equipped: boolean;
+  setCount?: number;
+  compare: Item | null;
+  children: ReactNode;
+}) => {
+  const color = RARITY_COLORS[item.rarity];
+  const stats = DETAIL_STATS.filter(
+    ([key]) => (item[key] ?? 0) > 0 || (compare?.[key] ?? 0) > 0,
+  );
+  return (
+    <div className={styles.detail}>
+      <div className={styles.detailHead}>
+        <div className={styles.detailIcon} style={{ borderColor: color }}>
+          <ItemSprite item={item} size={48} />
+        </div>
+        <div className={styles.detailTitle}>
+          <strong style={{ color }}>
+            {(item.upgrade ?? 0) > 0 && `+${item.upgrade} `}
+            {item.name}
+          </strong>
+          <span className={styles.itemMeta}>
+            {SLOT_NAMES[item.slot]} · Nivå {item.level ?? 1} ·{' '}
+            {RARITY_NAMES[item.rarity]}
+          </span>
+          <span className={styles.detailTags}>
+            {equipped && <span className={styles.equipped}>Utstyrt</span>}
+            <ClassBadge item={item} cls={cls} />
+            {item.set && SETS[item.set] && (
+              <span className={styles.setTag}>
+                {SETS[item.set].name}
+                {setCount !== undefined && ` · ${setCount}/4`}
+              </span>
+            )}
+          </span>
+        </div>
+      </div>
+      {stats.length > 0 && (
+        <div className={styles.detailStats}>
+          {stats.map(([key, label]) => {
+            const diff = compare ? (item[key] ?? 0) - (compare[key] ?? 0) : 0;
+            return (
+              <div key={key}>
+                <span>{label}</span>
+                <strong style={{ color: STAT_COLORS[key] }}>
+                  {item[key] ?? 0}
+                  {key === 'haste' && '%'}
+                </strong>
+                {compare && diff !== 0 && (
+                  <em className={diff > 0 ? styles.diffUp : styles.diffDown}>
+                    {diff > 0 ? `+${diff}` : diff}
+                  </em>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+      <div className={styles.detailActions}>{children}</div>
+    </div>
+  );
+};
+
 const UpgradeButton = ({
   item,
   onOpen,
@@ -189,15 +276,9 @@ const UpgradeButton = ({
     : 'Fullt oppgradert';
   return (
     <Tooltip content={label}>
-      <Button
-        flat
-        size="small"
-        className={cx(styles.actionButton, styles.upgradeButton)}
-        aria-label={label}
-        onPress={onOpen}
-      >
+      <Button aria-label={label} onPress={onOpen}>
         <CircleArrowUp size={16} />
-        {canUpgrade(item) ? `+${plus + 1}` : 'Maks'}
+        {canUpgrade(item) ? `Oppgrader til +${plus + 1}` : 'Fullt oppgradert'}
       </Button>
     </Tooltip>
   );
@@ -468,9 +549,7 @@ const Cell = ({
   onSelect,
   onDoubleClick,
   onShiftClick,
-  draggable,
-  onDragStart,
-  onDragEnd,
+  onGrab,
 }: {
   item: Item | null;
   slot: Slot | null;
@@ -481,9 +560,7 @@ const Cell = ({
   onSelect: () => void;
   onDoubleClick?: () => void;
   onShiftClick?: () => void;
-  draggable?: boolean;
-  onDragStart?: (event: DragEvent<HTMLButtonElement>) => void;
-  onDragEnd?: (event: DragEvent<HTMLButtonElement>) => void;
+  onGrab?: (event: PointerEvent<HTMLButtonElement>) => void;
 }) => {
   const clickTimer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(clickTimer.current), []);
@@ -519,7 +596,7 @@ const Cell = ({
         !item && styles.emptyCell,
         selected && styles.selectedCell,
         multiSelected && styles.multiSelectedCell,
-        draggable && styles.draggableCell,
+        onGrab && styles.draggableCell,
       )}
       style={
         item
@@ -530,11 +607,10 @@ const Cell = ({
           : undefined
       }
       aria-label={item?.name ?? (slot ? SLOT_NAMES[slot] : 'Tom plass')}
+      data-item-id={item?.id}
       disabled={!item}
-      draggable={draggable}
       onClick={handleClick}
-      onDragStart={onDragStart}
-      onDragEnd={onDragEnd}
+      onPointerDown={onGrab}
     >
       {item ? (
         <ItemSprite item={item} />
@@ -586,12 +662,21 @@ type Selection =
 export const InventoryPanel = ({ game }: { game: Game }) => {
   const [selection, setSelection] = useState<Selection>(null);
   const [checked, setChecked] = useState<Set<string>>(() => new Set());
-  const [dragging, setDragging] = useState(false);
+  const [dragging, setDragging] = useState<string[] | null>(null);
+  const [discarding, setDiscarding] = useState<Item[]>([]);
   const [price, setPrice] = useState('50');
   const [enchantId, setEnchantId] = useState<string | null>(null);
+  const [enchantFrom, setEnchantFrom] = useState<DOMRect | null>(null);
+  const openForge = (id: string) => {
+    const cell = panelRef.current?.querySelector(`[data-item-id="${id}"]`);
+    setEnchantFrom(cell?.getBoundingClientRect() ?? null);
+    setEnchantId(id);
+  };
   const panelRef = useRef<HTMLDivElement>(null);
-  const dragIds = useRef<string[]>([]);
-  const droppedOutside = useRef(false);
+  const layoutRef = useRef<HTMLDivElement>(null);
+  const ghostRef = useRef<HTMLDivElement>(null);
+  const suppressClick = useRef(false);
+  const grabAt = useRef({ x: 0, y: 0 });
   const c = game.c;
   const selected =
     selection?.from === 'bag'
@@ -611,41 +696,44 @@ export const InventoryPanel = ({ game }: { game: Game }) => {
       return next;
     });
 
-  useEffect(() => {
-    if (!dragging) return;
-    const onDragOver = (event: globalThis.DragEvent) => event.preventDefault();
-    const onDrop = (event: globalThis.DragEvent) => {
-      event.preventDefault();
-      const target = event.target;
-      if (!(target instanceof Node) || !panelRef.current?.contains(target)) {
-        droppedOutside.current = true;
+  const grabBag = (event: PointerEvent<HTMLButtonElement>, id: string) => {
+    if (event.button !== 0 || event.shiftKey) return;
+    const ids = checked.has(id) ? [...checked] : [id];
+    const sx = event.clientX;
+    const sy = event.clientY;
+    let active = false;
+    const move = (e: globalThis.PointerEvent) => {
+      grabAt.current = { x: e.clientX + 12, y: e.clientY + 12 };
+      if (!active && Math.hypot(e.clientX - sx, e.clientY - sy) > 8) {
+        active = true;
+        setDragging(ids);
+      }
+      if (active && ghostRef.current) {
+        ghostRef.current.style.transform = `translate(${grabAt.current.x}px, ${grabAt.current.y}px)`;
       }
     };
-    window.addEventListener('dragover', onDragOver);
-    window.addEventListener('drop', onDrop);
-    return () => {
-      window.removeEventListener('dragover', onDragOver);
-      window.removeEventListener('drop', onDrop);
+    const stop = (e: globalThis.PointerEvent) => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', stop);
+      window.removeEventListener('pointercancel', stop);
+      if (!active) return;
+      setDragging(null);
+      suppressClick.current = true;
+      window.setTimeout(() => (suppressClick.current = false));
+      const target = document.elementFromPoint(e.clientX, e.clientY);
+      if (e.type === 'pointerup' && !layoutRef.current?.contains(target)) {
+        setDiscarding(c.inventory.filter((item) => ids.includes(item.id)));
+      }
     };
-  }, [dragging]);
-
-  const startBagDrag = (event: DragEvent<HTMLButtonElement>, id: string) => {
-    const ids = checked.has(id) ? [...checked] : [id];
-    dragIds.current = ids;
-    droppedOutside.current = false;
-    setDragging(true);
-    event.dataTransfer.effectAllowed = 'move';
-    event.dataTransfer.setData('text/plain', ids.join(','));
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', stop);
+    window.addEventListener('pointercancel', stop);
   };
 
-  const endBagDrag = () => {
-    setDragging(false);
-    if (droppedOutside.current) {
-      dragIds.current.forEach((id) => game.discard(id));
-      done();
-    }
-    dragIds.current = [];
-    droppedOutside.current = false;
+  const confirmDiscard = () => {
+    discarding.forEach((item) => game.discard(item.id));
+    setDiscarding([]);
+    done();
   };
 
   const enchanting = enchantId
@@ -653,113 +741,111 @@ export const InventoryPanel = ({ game }: { game: Game }) => {
         (item) => item?.id === enchantId,
       )
     : null;
-  if (enchanting) {
-    return (
-      <div className={styles.panelBody}>
-        <Enchant
-          game={game}
-          item={enchanting}
-          onBack={() => setEnchantId(null)}
-        />
-      </div>
-    );
-  }
 
   return (
-    <div ref={panelRef} className={styles.panelBody}>
-      <Sheet game={game} />
-      <p className={styles.itemMeta}>
-        {dragging
-          ? 'Slipp utenfor ryggsekken for å kaste.'
-          : checked.size
-            ? `${checked.size} valgt · dra ut av ryggsekken for å kaste.`
-            : 'Klikk for detaljer · dobbeltklikk for å ta på · shift+klikk for å velge flere.'}
-      </p>
-      <div className={styles.inv}>
-        <div className={styles.doll}>
-          <div className={styles.dollColumn}>
-            {(['head', 'chest', 'legs', 'feet'] as Slot[]).map((slot) => (
-              <Cell
-                key={slot}
-                slot={slot}
-                item={c.equipment[slot]}
-                cls={c.cls}
-                selected={
-                  selection?.from === 'equipped' && selection.slot === slot
-                }
-                onSelect={() => setSelection({ from: 'equipped', slot })}
-              />
-            ))}
-          </div>
-          <Avatar game={game} />
-          <div className={styles.dollColumn}>
-            {(['weapon', 'charm'] as Slot[]).map((slot) => (
-              <Cell
-                key={slot}
-                slot={slot}
-                item={c.equipment[slot]}
-                cls={c.cls}
-                selected={
-                  selection?.from === 'equipped' && selection.slot === slot
-                }
-                onSelect={() => setSelection({ from: 'equipped', slot })}
-              />
-            ))}
-          </div>
-        </div>
-        <div>
-          <div className={styles.bag}>
-            {Array.from(
-              { length: INVENTORY_SIZE },
-              (_, i) => c.inventory[i] ?? null,
-            ).map((item, i) => (
-              <Cell
-                key={item?.id ?? `empty-${i}`}
-                slot={null}
-                item={item}
-                cls={c.cls}
-                selected={
-                  selection?.from === 'bag' && selection.id === item?.id
-                }
-                multiSelected={!!item && checked.has(item.id)}
-                better={
-                  !!item &&
-                  canEquip(c, item) &&
-                  score(item) > score(c.equipment[item.slot])
-                }
-                onSelect={() => {
-                  setChecked(new Set());
-                  if (item) setSelection({ from: 'bag', id: item.id });
-                }}
-                onDoubleClick={() => {
-                  if (item && canEquip(c, item)) {
-                    game.equip(item.id);
-                    done();
+    <div ref={layoutRef} className={styles.invLayout}>
+      <div ref={panelRef} className={styles.panelBody}>
+        <Sheet game={game} />
+        <p className={styles.itemMeta}>
+          {dragging
+            ? 'Slipp utenfor ryggsekken for å kaste.'
+            : checked.size
+              ? `${checked.size} valgt · dra ut av ryggsekken for å kaste.`
+              : 'Klikk for detaljer · dobbeltklikk for å ta på · shift+klikk for å velge flere.'}
+        </p>
+        <div className={styles.inv}>
+          <div className={styles.doll}>
+            <div className={styles.dollColumn}>
+              {(['head', 'chest', 'legs', 'feet'] as Slot[]).map((slot) => (
+                <Cell
+                  key={slot}
+                  slot={slot}
+                  item={c.equipment[slot]}
+                  cls={c.cls}
+                  selected={
+                    selection?.from === 'equipped' && selection.slot === slot
                   }
-                }}
-                onShiftClick={() => {
-                  if (item) toggleChecked(item.id);
-                }}
-                draggable={!!item}
-                onDragStart={(event) => {
-                  if (item) startBagDrag(event, item.id);
-                }}
-                onDragEnd={endBagDrag}
-              />
-            ))}
+                  onSelect={() => setSelection({ from: 'equipped', slot })}
+                />
+              ))}
+            </div>
+            <Avatar game={game} />
+            <div className={styles.dollColumn}>
+              {(['weapon', 'charm'] as Slot[]).map((slot) => (
+                <Cell
+                  key={slot}
+                  slot={slot}
+                  item={c.equipment[slot]}
+                  cls={c.cls}
+                  selected={
+                    selection?.from === 'equipped' && selection.slot === slot
+                  }
+                  onSelect={() => setSelection({ from: 'equipped', slot })}
+                />
+              ))}
+            </div>
           </div>
-          <span className={styles.itemMeta}>
-            {c.inventory.length}/{INVENTORY_SIZE}
-          </span>
+          <div>
+            <div className={styles.bag}>
+              {Array.from(
+                { length: Math.max(INVENTORY_SIZE, c.inventory.length) },
+                (_, i) => c.inventory[i] ?? null,
+              ).map((item, i) => (
+                <Cell
+                  key={item?.id ?? `empty-${i}`}
+                  slot={null}
+                  item={item}
+                  cls={c.cls}
+                  selected={
+                    selection?.from === 'bag' && selection.id === item?.id
+                  }
+                  multiSelected={!!item && checked.has(item.id)}
+                  better={
+                    !!item &&
+                    canEquip(c, item) &&
+                    score(item) > score(c.equipment[item.slot])
+                  }
+                  onSelect={() => {
+                    if (suppressClick.current) return;
+                    setChecked(new Set());
+                    if (item) setSelection({ from: 'bag', id: item.id });
+                  }}
+                  onDoubleClick={() => {
+                    if (item && canEquip(c, item)) {
+                      game.equip(item.id);
+                      done();
+                    }
+                  }}
+                  onShiftClick={() => {
+                    if (item) toggleChecked(item.id);
+                  }}
+                  onGrab={item ? (event) => grabBag(event, item.id) : undefined}
+                />
+              ))}
+            </div>
+            <span
+              className={cx(
+                styles.itemMeta,
+                c.inventory.length >= INVENTORY_SIZE && styles.bagFull,
+              )}
+            >
+              {c.inventory.length}/{INVENTORY_SIZE}
+              {c.inventory.length >= INVENTORY_SIZE &&
+                ' · full, nye funn fra monstre blir liggende'}
+            </span>
+          </div>
         </div>
-      </div>
 
-      {selected && (
-        <ul className={styles.itemList}>
-          <ItemLine
+        {selected && (
+          <ItemDetail
             item={selected}
             cls={c.cls}
             equipped={selection?.from === 'equipped'}
+            compare={
+              selection?.from === 'bag'
+                ? (c.equipment[selected.slot] ?? null)
+                : null
+            }
             setCount={
               selected.set
                 ? setPieceCount(Object.values(c.equipment), selected.set)
@@ -782,7 +868,7 @@ export const InventoryPanel = ({ game }: { game: Game }) => {
                 )}
                 <UpgradeButton
                   item={selected}
-                  onOpen={() => setEnchantId(selected.id)}
+                  onOpen={() => openForge(selected.id)}
                 />
               </>
             ) : (
@@ -800,55 +886,103 @@ export const InventoryPanel = ({ game }: { game: Game }) => {
                   </Tooltip>
                 ) : (
                   forMyClass(c, selected) && (
-                    <Button disabled>Krever nivå {selected.level}</Button>
+                    <Button disabled>
+                      Krever nivå {gearLevelRequired(selected.level)}
+                    </Button>
                   )
                 )}
                 <UpgradeButton
                   item={selected}
-                  onOpen={() => setEnchantId(selected.id)}
+                  onOpen={() => openForge(selected.id)}
                 />
-                <input
-                  className={styles.priceInput}
-                  type="number"
-                  min={1}
-                  value={price}
-                  onChange={(e) => setPrice(e.target.value)}
-                  aria-label="Pris i gull"
-                />
-                <Tooltip content={`Selg for ${price} gull`}>
-                  <Button
-                    flat
-                    size="small"
-                    className={styles.actionButton}
-                    aria-label="Selg"
-                    onPress={() => {
-                      game.listItem(selected.id, Number(price));
-                      done();
-                    }}
-                  >
-                    <Coins size={18} />
-                  </Button>
-                </Tooltip>
+                <span className={styles.detailSpacer} />
+                <span className={styles.sellGroup}>
+                  <input
+                    className={styles.priceInput}
+                    type="number"
+                    min={1}
+                    value={price}
+                    onChange={(e) => setPrice(e.target.value)}
+                    aria-label="Pris i gull"
+                  />
+                  <Tooltip content="Legg ut på auksjonshuset">
+                    <Button
+                      flat
+                      onPress={() => {
+                        game.listItem(selected.id, Number(price));
+                        done();
+                      }}
+                    >
+                      <Coins size={16} /> Selg
+                    </Button>
+                  </Tooltip>
+                </span>
                 <Tooltip content="Kast">
                   <Button
                     flat
                     danger
-                    size="small"
-                    className={styles.actionButton}
                     aria-label="Kast"
-                    onPress={() => {
-                      game.discard(selected.id);
-                      done();
-                    }}
+                    onPress={() => setDiscarding([selected])}
                   >
-                    <Trash2 size={18} />
+                    <Trash2 size={16} />
                   </Button>
                 </Tooltip>
               </>
             )}
-          </ItemLine>
-        </ul>
+          </ItemDetail>
+        )}
+      </div>
+      {enchanting && (
+        <Enchant
+          game={game}
+          item={enchanting}
+          from={enchantFrom}
+          onClose={() => setEnchantId(null)}
+        />
       )}
+      {dragging &&
+        createPortal(
+          <div
+            ref={ghostRef}
+            className={styles.dragGhost}
+            style={{
+              transform: `translate(${grabAt.current.x}px, ${grabAt.current.y}px)`,
+            }}
+          >
+            <Trash2 size={14} /> {dragging.length}
+          </div>,
+          document.body,
+        )}
+      <Modal
+        isOpen={discarding.length > 0}
+        onOpenChange={(open) => !open && setDiscarding([])}
+        title={
+          discarding.length === 1
+            ? 'Kaste gjenstand?'
+            : `Kaste ${discarding.length} gjenstander?`
+        }
+      >
+        <div className={styles.discardBody}>
+          <ul className={styles.discardList}>
+            {discarding.map((item) => (
+              <li key={item.id} style={{ color: RARITY_COLORS[item.rarity] }}>
+                {item.name}
+                {(item.upgrade ?? 0) > 0 && ` +${item.upgrade}`}
+                <span className={styles.itemMeta}> nivå {item.level ?? 1}</span>
+              </li>
+            ))}
+          </ul>
+          <p className={styles.itemMeta}>Dette kan ikke angres.</p>
+          <div className={styles.discardActions}>
+            <Button flat onPress={() => setDiscarding([])}>
+              Avbryt
+            </Button>
+            <Button danger onPress={confirmDiscard}>
+              <Trash2 size={16} /> Kast
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 };
@@ -1021,13 +1155,13 @@ export const ShopPanel = ({
               : villager.role === 'armor'
                 ? 'Rustning'
                 : 'Blandet utstyr'}
-            . Vanlig og sjelden kvalitet. Du har {game.c.gold} gull og kan ikke
-            kjøpe over din egen level.
+            . Vanlig og sjelden kvalitet. Du har {game.c.gold} gull og kan bruke
+            utstyr opp til nivå {maxGearLevel(game.c.level)}.
           </p>
           <ul className={styles.itemList}>
             {stock.map((item) => {
               const price = vendorBuyPrice(item);
-              const locked = item.level > game.c.level;
+              const locked = item.level > maxGearLevel(game.c.level);
               return (
                 <ItemLine
                   key={item.id}
@@ -1046,7 +1180,9 @@ export const ShopPanel = ({
                     }
                     onPress={() => game.buyVendor(villagerId, item.id)}
                   >
-                    {locked ? `Krever nivå ${item.level}` : `Kjøp ${price} g`}
+                    {locked
+                      ? `Krever nivå ${gearLevelRequired(item.level)}`
+                      : `Kjøp ${price} g`}
                   </Button>
                 </ItemLine>
               );
@@ -1424,7 +1560,7 @@ const HELP_COMMON: HelpKey[] = [
   { keys: 'WASD', what: 'Gå' },
   { keys: 'Q / E', what: 'Evner' },
   { keys: 'R', what: 'Ultimate (nivå 10)' },
-  { keys: 'Mellomrom', what: 'Unnvik' },
+  { keys: 'Mellomrom', what: 'Unnvik (to ganger på rad)' },
 ];
 
 const HELP_KEYBOARD: HelpKey[] = [
@@ -1535,65 +1671,125 @@ export const RaidMap = ({
   );
 };
 
+const outlinePoints = (region: (typeof REGIONS)[number]) =>
+  regionOutline(region)
+    .map((p) => `${Math.round(p.x)},${Math.round(p.y)}`)
+    .join(' ');
+
 export const WorldMap = ({
   game,
   large = false,
 }: {
   game: Game;
   large?: boolean;
-}) => (
-  <div className={cx(styles.worldMap, large && styles.worldMapLarge)}>
-    {REGIONS.map((region) => {
-      const seen = game.hasSeen(region.id);
-      return (
-        <div
-          key={region.id}
-          className={cx(
-            styles.mapRegion,
-            seen && region.safe && styles.mapRegionSafe,
-            seen && game.region.id === region.id && styles.mapRegionCurrent,
-            !seen && styles.mapFog,
-          )}
-          style={{
-            left: `${(region.x / OVERWORLD.w) * 100}%`,
-            top: `${(region.y / OVERWORLD.h) * 100}%`,
-            width: `${(region.w / OVERWORLD.w) * 100}%`,
-            height: `${(region.h / OVERWORLD.h) * 100}%`,
-            background: seen ? region.ground : undefined,
-          }}
-        >
-          {large && seen && (
-            <span className={styles.mapLabel}>
-              {region.name}
-              {region.levels && ` · ${region.levels[0]}-${region.levels[1]}`}
-            </span>
-          )}
-          {large && !seen && <span className={styles.mapFogLabel}>?</span>}
-        </div>
-      );
-    })}
-    {game.bams
-      .filter((bam) => !bam.dead && bam.bam && game.hasSeen(bam.bam.region))
-      .map((bam) => (
-        <span
-          key={bam.id}
-          className={styles.mapBam}
-          title={bam.bam!.name}
-          style={{
-            left: `${(bam.x / OVERWORLD.w) * 100}%`,
-            top: `${(bam.y / OVERWORLD.h) * 100}%`,
-          }}
-        />
-      ))}
-    <span
-      className={styles.mapPlayer}
-      style={{
-        left: `${(game.x / OVERWORLD.w) * 100}%`,
-        top: `${(game.y / OVERWORLD.h) * 100}%`,
-      }}
-    />
-  </div>
-);
+}) => {
+  const seen = REGIONS.filter((region) => game.hasSeen(region.id));
+  const unknownExits = PORTALS.filter(
+    (p) => game.hasSeen(p.a) !== game.hasSeen(p.b),
+  );
+  const pct = (v: number, of: number) => `${(v / of) * 100}%`;
+  return (
+    <div className={cx(styles.worldMap, large && styles.worldMapLarge)}>
+      <svg
+        className={styles.mapSvg}
+        viewBox={`0 0 ${OVERWORLD.w} ${OVERWORLD.h}`}
+        aria-hidden
+      >
+        {seen.map((region) =>
+          region.safe ? (
+            <rect
+              key={region.id}
+              x={region.x}
+              y={region.y}
+              width={region.w}
+              height={region.h}
+              fill={region.ground}
+            />
+          ) : (
+            <polygon
+              key={region.id}
+              points={outlinePoints(region)}
+              fill={region.ground}
+              stroke="rgba(40, 55, 75, 0.35)"
+              strokeWidth={20}
+            />
+          ),
+        )}
+        {seen.flatMap((region) =>
+          obstaclesIn(region.id)
+            .filter((o) => o.kind === 'river')
+            .map((o, k) => (
+              <circle
+                key={`${region.id}-${k}`}
+                cx={o.x}
+                cy={o.y}
+                r={o.r}
+                fill="#3f7fa8"
+              />
+            )),
+        )}
+        {seen
+          .filter((region) => region.id === game.region.id && !region.safe)
+          .map((region) => (
+            <polygon
+              key="current"
+              points={outlinePoints(region)}
+              fill="none"
+              stroke="#d1201b"
+              strokeWidth={40}
+            />
+          ))}
+      </svg>
+      {large &&
+        seen.map((region) => (
+          <span
+            key={region.id}
+            className={styles.mapLabel}
+            style={{
+              left: pct(region.x + region.w / 2, OVERWORLD.w),
+              top: pct(region.y + region.h / 2, OVERWORLD.h),
+            }}
+          >
+            {region.name}
+            {region.levels && ` · ${region.levels[0]}-${region.levels[1]}`}
+          </span>
+        ))}
+      {large &&
+        unknownExits.map((p, k) => (
+          <span
+            key={k}
+            className={styles.mapFogLabel}
+            style={{
+              left: pct(p.x, OVERWORLD.w),
+              top: pct(p.y, OVERWORLD.h),
+            }}
+          >
+            ?
+          </span>
+        ))}
+      {game.bams
+        .filter((bam) => !bam.dead && bam.bam && game.hasSeen(bam.bam.region))
+        .map((bam) => (
+          <span
+            key={bam.id}
+            className={styles.mapBam}
+            title={bam.bam!.name}
+            style={{
+              left: pct(bam.x, OVERWORLD.w),
+              top: pct(bam.y, OVERWORLD.h),
+            }}
+          />
+        ))}
+      <span
+        className={styles.mapPlayer}
+        style={{
+          left: pct(game.x, OVERWORLD.w),
+          top: pct(game.y, OVERWORLD.h),
+        }}
+      />
+    </div>
+  );
+};
 
 export const Minimap = ({
   game,

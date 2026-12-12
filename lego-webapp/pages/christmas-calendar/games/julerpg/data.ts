@@ -28,19 +28,20 @@ export type SetId =
   | 'vintervakt'
   | 'frostskog'
   | 'isfjell'
-  | 'kanel'
   | 'mekanisk'
+  | 'troll'
   | 'evig';
 export type RegionId =
   | 'town'
   | 'skog'
-  | 'vest'
-  | 'nord'
-  | 'sor'
-  | 'nordost'
-  | 'sorost'
-  | 'nordvest'
-  | 'sorvest';
+  | 'hauger'
+  | 'myra'
+  | 'fjell'
+  | 'dalen'
+  | 'troll'
+  | 'nordlys'
+  | 'grotter'
+  | 'tinde';
 export type RaidKind = 'abakua' | 'mecha' | 'troll' | 'dragon6' | 'dragon20';
 export type DragonKind = 'frost' | 'ember' | 'storm' | 'aurora';
 
@@ -72,8 +73,8 @@ export type Item = {
   cls?: Cls;
 };
 
-export const OVERWORLD = { w: 15400, h: 1800 };
-export const TOWN = { x: 120, y: 620, w: 700, h: 600 };
+export const OVERWORLD = { w: 10800, h: 7900 };
+export const TOWN = { x: 300, y: 3500, w: 1000, h: 900 };
 export type VillagerRole = 'general' | 'weapons' | 'armor' | 'raids';
 // Placed in front of the four town houses, not inside them.
 export const VILLAGERS: {
@@ -117,7 +118,7 @@ export const VILLAGERS: {
     color: '#f2c94c',
   },
 ];
-export const SPAWN = { x: 470, y: 920 };
+export const SPAWN = { x: 800, y: 3950 };
 export const ARENA = { x: 600, y: 600, r: 540, w: 1200, h: 1200 };
 
 export const MECHA_HAZARDS = [
@@ -146,7 +147,9 @@ export const SPEED = 220;
 export const BLOCK_SPEED = 90;
 export const INVENTORY_SIZE = 24;
 export const MAX_LISTINGS = 8;
-export const DODGE_CD = 1.6;
+export const DODGE_CD = 4;
+export const DODGE_CHARGES = 2;
+export const DODGE_WINDOW = 1.5;
 export const RESPAWN_DELAY = 4;
 
 export const CLASS_COLORS: Record<Cls, string> = {
@@ -404,15 +407,13 @@ export const baseUpgradeChance = (item: Item) => {
   return Math.max(5, Math.round(base) - UPGRADE_RARITY_PENALTY[item.rarity]);
 };
 
-const UPGRADE_STAT_GAIN = 0.02;
+const UPGRADE_STAT_GAIN = 0.06;
 
 export const statsAt = (item: Item, upgrade: number): ItemStats => {
   const base = item.base ?? item;
   const mult = 1 + UPGRADE_STAT_GAIN * upgrade;
   const grow = (value: number) =>
-    value > 0 && mult > 1
-      ? Math.max(value + 1, Math.round(value * mult))
-      : Math.round(value * mult);
+    value > 0 ? Math.max(value + upgrade, Math.round(value * mult)) : 0;
   return {
     atk: grow(base.atk),
     def: grow(base.def),
@@ -476,12 +477,16 @@ const addBonuses = (item: Item) => {
   return item;
 };
 
+export const gearLevel = (level: number) =>
+  level < 5 ? 1 : Math.floor(level / 5) * 5;
+
 export const makeWeapon = (
   wclass: WeaponClass,
   rarity: Rarity,
-  level = 1,
-): Item =>
-  addBonuses({
+  rolledLevel = 1,
+): Item => {
+  const level = gearLevel(rolledLevel);
+  return addBonuses({
     id: newId(),
     type: 'weapon',
     slot: 'weapon',
@@ -490,15 +495,21 @@ export const makeWeapon = (
     level,
     upgrade: 0,
     name: `${levelNamePrefix(level)} ${WEAPON_NAMES[wclass][rarity]}`,
-    atk: rollStat(3 + level * 0.9 + level * level * 0.012, rarity),
+    atk: rollStat(3 + level * 2.4 + level * level * 0.012, rarity),
     def: 0,
     hp: 0,
     crit: 0,
     haste: 0,
   });
+};
 
-export const makeArmor = (slot: ArmorSlot, rarity: Rarity, level = 1): Item =>
-  addBonuses({
+export const makeArmor = (
+  slot: ArmorSlot,
+  rarity: Rarity,
+  rolledLevel = 1,
+): Item => {
+  const level = gearLevel(rolledLevel);
+  return addBonuses({
     id: newId(),
     type: 'armor',
     slot,
@@ -513,6 +524,7 @@ export const makeArmor = (slot: ArmorSlot, rarity: Rarity, level = 1): Item =>
     crit: 0,
     haste: 0,
   });
+};
 
 export type SetBonus = {
   pieces: number;
@@ -566,11 +578,11 @@ export const SETS: Record<SetId, SetDef> = {
     { pieces: 2, def: 18, hp: 130, text: '+18 forsvar, +130 liv' },
     { pieces: 4, atk: 20, crit: 10, text: '+20 angrep, +10 teknikk' },
   ]),
-  kanel: bandSet('kanel', 'Kanelridderens sett', 'legendary', [
+  mekanisk: bandSet('mekanisk', 'Mekanisk kjerne', 'legendary', [
     { pieces: 2, haste: 8, text: '+8% angrepshastighet' },
     { pieces: 4, atk: 22, crit: 12, text: '+22 angrep, +12 teknikk' },
   ]),
-  mekanisk: bandSet('mekanisk', 'Mechanisk kjerne', 'mythic', [
+  troll: bandSet('troll', 'Trollkongens panser', 'mythic', [
     { pieces: 2, def: 20, hp: 150, text: '+20 forsvar, +150 liv' },
     {
       pieces: 4,
@@ -608,8 +620,8 @@ const LEVEL_SETS: SetId[] = [
   'vintervakt',
   'frostskog',
   'isfjell',
-  'kanel',
   'mekanisk',
+  'troll',
   'evig',
 ];
 export const setForLevel = (level: number): SetId =>
@@ -735,7 +747,8 @@ export const CHARM_DROP_MOB = 0.015;
 export const CHARM_DROP_BOSS = 0.2;
 export const CHARM_BREAK = 0.5;
 
-export const makeCharm = (level: number): Item => {
+export const makeCharm = (rolledLevel: number): Item => {
+  const level = gearLevel(rolledLevel);
   const charm = pick(CHARMS);
   const scale = (value: number) =>
     value ? Math.round(value * (0.5 + level / 20) * rand(0.85, 1.15)) : 0;
@@ -762,9 +775,9 @@ export const rollBossLoot = (kind: RaidKind, first: boolean) => {
   const level = dragon
     ? VINTERDRAGEN.level
     : kind === 'mecha'
-      ? 50
+      ? 45
       : kind === 'troll'
-        ? TROLL.level
+        ? 55
         : BOSS.level;
   const setId = setForLevel(level);
   const rarity =
@@ -818,6 +831,8 @@ export const mobStats = (kind: MobKind, level: number) => {
   };
 };
 
+type Vec2 = { x: number; y: number };
+
 export type Region = {
   id: RegionId;
   name: string;
@@ -827,180 +842,379 @@ export type Region = {
   h: number;
   safe: boolean;
   levels: [number, number] | null;
+  /** The side you walk in from; mobs get stronger the further in you go */
+  entry: 'w' | 'n' | 's';
   ground: string;
   accent: string;
   decor:
     | 'town'
     | 'trees'
-    | 'forest'
+    | 'hills'
+    | 'marsh'
     | 'mountain'
-    | 'cave'
-    | 'aurora'
-    | 'ice'
     | 'candy'
-    | 'workshop'
-    | 'shadow';
-  mobs: {
-    kind: MobKind;
-    levels: [number, number];
-    count: number;
-    band?: [number, number];
-  }[];
+    | 'shadow'
+    | 'aurora'
+    | 'cave'
+    | 'peak';
+  /** Which mob lives where, as a share of the way in */
+  mobs: { kind: MobKind; from: number; to: number }[];
+};
+
+const region = (
+  id: RegionId,
+  name: string,
+  rect: [number, number, number, number],
+  levels: [number, number],
+  entry: Region['entry'],
+  decor: Region['decor'],
+  ground: string,
+  accent: string,
+  mobs: Region['mobs'],
+): Region => {
+  const [x, y, w, h] = rect;
+  return {
+    id,
+    name,
+    x,
+    y,
+    w,
+    h,
+    safe: false,
+    levels,
+    entry,
+    ground,
+    accent,
+    decor,
+    mobs,
+  };
 };
 
 export const REGIONS: Region[] = [
   {
     id: 'town',
     name: 'Julebyen',
-    x: TOWN.x,
-    y: TOWN.y,
-    w: TOWN.w,
-    h: TOWN.h,
+    ...TOWN,
     safe: true,
     levels: null,
+    entry: 'w',
     ground: '#c9c2b8',
     accent: '#b8b0a4',
     decor: 'town',
     mobs: [],
   },
-  {
-    id: 'skog',
-    name: 'Juleskogen',
-    x: 820,
-    y: 520,
-    w: 1800,
-    h: 700,
-    safe: false,
-    levels: [1, 20],
-    ground: '#eef3f8',
-    accent: '#dbe5ef',
-    decor: 'trees',
-    mobs: [
-      { kind: 'snomann', levels: [1, 6], count: 7, band: [0, 0.36] },
-      { kind: 'pepperkake', levels: [6, 13], count: 6, band: [0.32, 0.7] },
-      { kind: 'isnisse', levels: [13, 20], count: 6, band: [0.64, 1] },
+  region(
+    'skog',
+    'Juleskogen',
+    [1300, 3100, 2800, 1700],
+    [1, 10],
+    'w',
+    'trees',
+    '#eef3f8',
+    '#dbe5ef',
+    [
+      { kind: 'snomann', from: 0, to: 0.55 },
+      { kind: 'pepperkake', from: 0.55, to: 1 },
     ],
-  },
-  {
-    id: 'vest',
-    name: 'Vestmarka',
-    x: 2620,
-    y: 700,
-    w: 1800,
-    h: 600,
-    safe: false,
-    levels: [21, 30],
-    ground: '#dfe9f3',
-    accent: '#b9ccdf',
-    decor: 'forest',
-    mobs: [
-      { kind: 'frostvarg', levels: [21, 26], count: 6, band: [0.45, 1] },
-      { kind: 'pepperkake', levels: [26, 30], count: 6, band: [0, 0.55] },
+  ),
+  region(
+    'hauger',
+    'Snøhaugene',
+    [1500, 800, 2600, 2300],
+    [10, 20],
+    's',
+    'hills',
+    '#f1f5fa',
+    '#d5e2ee',
+    [
+      { kind: 'pepperkake', from: 0, to: 0.45 },
+      { kind: 'frostvarg', from: 0.45, to: 1 },
     ],
-  },
-  {
-    id: 'nord',
-    name: 'Nordmarka',
-    x: 4420,
-    y: 900,
-    w: 1800,
-    h: 600,
-    safe: false,
-    levels: [31, 40],
-    ground: '#e3edf7',
-    accent: '#b7cfe2',
-    decor: 'mountain',
-    mobs: [
-      { kind: 'frostvarg', levels: [31, 36], count: 6, band: [0.45, 1] },
-      { kind: 'isnisse', levels: [36, 40], count: 6, band: [0, 0.55] },
+  ),
+  region(
+    'myra',
+    'Frostmyra',
+    [1500, 4800, 2600, 2300],
+    [10, 20],
+    'n',
+    'marsh',
+    '#e4eef4',
+    '#c3d8e4',
+    [
+      { kind: 'isnisse', from: 0, to: 0.55 },
+      { kind: 'soldat', from: 0.55, to: 1 },
     ],
-  },
-  {
-    id: 'sor',
-    name: 'Sørskogen',
-    x: 6220,
-    y: 500,
-    w: 1800,
-    h: 600,
-    safe: false,
-    levels: [41, 50],
-    ground: '#e9f0e4',
-    accent: '#c2d4b8',
-    decor: 'forest',
-    mobs: [
-      { kind: 'julegolem', levels: [41, 45], count: 6, band: [0.45, 1] },
-      { kind: 'troll', levels: [45, 50], count: 6, band: [0, 0.55] },
+  ),
+  region(
+    'fjell',
+    'Frostfjellene',
+    [4100, 300, 3000, 2600],
+    [20, 34],
+    'w',
+    'mountain',
+    '#e3edf7',
+    '#b7cfe2',
+    [
+      { kind: 'frostvarg', from: 0, to: 0.5 },
+      { kind: 'julegolem', from: 0.5, to: 1 },
     ],
-  },
-  {
-    id: 'nordost',
-    name: 'Nordlysplatået',
-    x: 9820,
-    y: 450,
-    w: 1800,
-    h: 600,
-    safe: false,
-    levels: [51, 60],
-    ground: '#dce8f5',
-    accent: '#b9d2e9',
-    decor: 'aurora',
-    mobs: [
-      { kind: 'nordlys', levels: [51, 55], count: 6, band: [0, 0.55] },
-      { kind: 'frostvarg', levels: [55, 60], count: 6, band: [0.45, 1] },
+  ),
+  region(
+    'dalen',
+    'Pepperkakedalen',
+    [4100, 5000, 3000, 2600],
+    [20, 34],
+    'w',
+    'candy',
+    '#f3ebe3',
+    '#e2cdb8',
+    [
+      { kind: 'soldat', from: 0, to: 0.5 },
+      { kind: 'mekadrone', from: 0.5, to: 1 },
     ],
-  },
-  {
-    id: 'sorost',
-    name: 'Isgrottene',
-    x: 11620,
-    y: 850,
-    w: 1800,
-    h: 650,
-    safe: false,
-    levels: [61, 70],
-    ground: '#d7d3e4',
-    accent: '#b8b0d0',
-    decor: 'cave',
-    mobs: [
-      { kind: 'frostvarg', levels: [61, 65], count: 6, band: [0.45, 1] },
-      { kind: 'julegolem', levels: [65, 70], count: 6, band: [0, 0.55] },
+  ),
+  region(
+    'troll',
+    'Trollskogen',
+    [5300, 2900, 2600, 2100],
+    [34, 48],
+    'w',
+    'shadow',
+    '#a9bda3',
+    '#8ea686',
+    [
+      { kind: 'trollunge', from: 0, to: 0.5 },
+      { kind: 'troll', from: 0.5, to: 1 },
     ],
-  },
-  {
-    id: 'nordvest',
-    name: 'Trollskogen',
-    x: 8020,
-    y: 800,
-    w: 1800,
-    h: 600,
-    safe: false,
-    levels: [51, 60],
-    ground: '#dfeadd',
-    accent: '#b5cca8',
-    decor: 'forest',
-    mobs: [
-      { kind: 'troll', levels: [51, 56], count: 7, band: [0.45, 1] },
-      { kind: 'julegolem', levels: [56, 60], count: 6, band: [0, 0.55] },
+  ),
+  region(
+    'nordlys',
+    'Nordlysplatået',
+    [7100, 300, 2800, 2600],
+    [48, 60],
+    'w',
+    'aurora',
+    '#dce8f5',
+    '#b9d2e9',
+    [
+      { kind: 'nordlys', from: 0, to: 0.6 },
+      { kind: 'frostvarg', from: 0.6, to: 1 },
     ],
-  },
-  {
-    id: 'sorvest',
-    name: 'Abakuas tinde',
-    x: 13420,
-    y: 500,
-    w: 1800,
-    h: 600,
-    safe: false,
-    levels: [61, 70],
-    ground: '#e3e0ec',
-    accent: '#b8b0d6',
-    decor: 'mountain',
-    mobs: [
-      { kind: 'mekadrone', levels: [61, 65], count: 6, band: [0.45, 1] },
-      { kind: 'julegolem', levels: [65, 70], count: 6, band: [0, 0.55] },
+  ),
+  region(
+    'grotter',
+    'Isgrottene',
+    [7100, 5000, 2800, 2600],
+    [48, 60],
+    'w',
+    'cave',
+    '#9c98ad',
+    '#857f9b',
+    [
+      { kind: 'julegolem', from: 0, to: 0.5 },
+      { kind: 'troll', from: 0.5, to: 1 },
     ],
-  },
+  ),
+  region(
+    'tinde',
+    'Abakuas tinde',
+    [7900, 2900, 2600, 2100],
+    [60, 70],
+    'w',
+    'peak',
+    '#cfd2dd',
+    '#b3b8c8',
+    [
+      { kind: 'mekadrone', from: 0, to: 0.5 },
+      { kind: 'julegolem', from: 0.5, to: 1 },
+    ],
+  ),
 ];
+
+export const regionById = (id: RegionId) =>
+  REGIONS.find((r) => r.id === id) ?? REGIONS[0];
+
+/** How far into a region a point is, from 0 at the entrance to 1 at the far end */
+export const regionDepth = (r: Region, x: number, y: number) => {
+  const t =
+    r.entry === 'w'
+      ? (x - r.x) / r.w
+      : r.entry === 'n'
+        ? (y - r.y) / r.h
+        : 1 - (y - r.y) / r.h;
+  return Math.max(0, Math.min(1, t));
+};
+
+export const levelAt = (r: Region, x: number, y: number) => {
+  if (!r.levels) return 1;
+  const [lo, hi] = r.levels;
+  return Math.round(lo + (hi - lo) * regionDepth(r, x, y));
+};
+
+const smooth = (t: number) => {
+  const c = Math.max(0, Math.min(1, t));
+  return c * c * (3 - 2 * c);
+};
+
+// Bends every border so no area is a box, but stays straight next to the town
+const warpScale = (x: number, y: number) => {
+  const dx = Math.max(TOWN.x - x, 0, x - (TOWN.x + TOWN.w));
+  const dy = Math.max(TOWN.y - y, 0, y - (TOWN.y + TOWN.h));
+  return smooth((Math.hypot(dx, dy) - 150) / 450);
+};
+
+const warpX = (x: number, y: number) =>
+  warpScale(x, y) *
+  (130 * Math.sin(y * 0.0021 + 1.3) + 60 * Math.sin(y * 0.0067 + 0.4));
+
+const warpY = (x: number, y: number) =>
+  warpScale(x, y) *
+  (130 * Math.sin(x * 0.0019 + 2.2) + 60 * Math.sin(x * 0.0071 + 5.1));
+
+const inBox = (r: Region, x: number, y: number) =>
+  x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
+
+const owner = (x: number, y: number): Region | null => {
+  const town = REGIONS[0];
+  if (inBox(town, x, y)) return town;
+  const wx = x + warpX(x, y);
+  const wy = y + warpY(x, y);
+  return REGIONS.find((r) => !r.safe && inBox(r, wx, wy)) ?? null;
+};
+
+export const insideShape = (r: Region, x: number, y: number) =>
+  owner(x, y) === r;
+
+/** Where two regions meet, with a few crossings if a river, ridge or woods is in the way */
+export const PORTALS: { a: RegionId; b: RegionId; x: number; y: number }[] =
+  REGIONS.flatMap((a, i) =>
+    REGIONS.slice(i + 1).flatMap((b) => {
+      const spots = (from: number, to: number) => {
+        const length = to - from;
+        if (length < 300) return [];
+        return (length > 1700 ? [0.3, 0.72] : [0.5]).map(
+          (t) => from + length * t,
+        );
+      };
+      if (a.x + a.w === b.x || b.x + b.w === a.x) {
+        const edge = a.x + a.w === b.x ? b.x : a.x;
+        return spots(Math.max(a.y, b.y), Math.min(a.y + a.h, b.y + b.h)).map(
+          (y) => ({ a: a.id, b: b.id, x: edge - warpX(edge, y), y }),
+        );
+      }
+      if (a.y + a.h === b.y || b.y + b.h === a.y) {
+        const edge = a.y + a.h === b.y ? b.y : a.y;
+        return spots(Math.max(a.x, b.x), Math.min(a.x + a.w, b.x + b.w)).map(
+          (x) => ({ a: a.id, b: b.id, x, y: edge - warpY(x, edge) }),
+        );
+      }
+      return [];
+    }),
+  );
+
+export type BarrierKind = 'river' | 'ridge' | 'woods';
+
+const BARRIERS: Partial<Record<string, BarrierKind>> = {
+  'skog|hauger': 'woods',
+  'skog|myra': 'river',
+  'hauger|fjell': 'ridge',
+  'myra|dalen': 'river',
+  'fjell|troll': 'ridge',
+  'dalen|troll': 'woods',
+  'troll|grotter': 'ridge',
+  'fjell|nordlys': 'ridge',
+  'dalen|grotter': 'river',
+};
+
+const barrierFor = (a: RegionId, b: RegionId) =>
+  BARRIERS[`${a}|${b}`] ?? BARRIERS[`${b}|${a}`];
+
+export const bridgeAt = (p: { a: RegionId; b: RegionId }) =>
+  barrierFor(p.a, p.b) === 'river';
+
+const barrierObstacles = (a: Region, b: Region) => {
+  const kind = barrierFor(a.id, b.id);
+  if (!kind) return [];
+  const gaps = PORTALS.filter(
+    (p) => (p.a === a.id && p.b === b.id) || (p.a === b.id && p.b === a.id),
+  );
+  const list: { x: number; y: number; r: number; kind: BarrierKind }[] = [];
+  const push = (x: number, y: number) => {
+    if (gaps.some((g) => Math.hypot(g.x - x, g.y - y) < 190)) return;
+    list.push({ x, y, r: kind === 'river' ? 70 : 62, kind });
+  };
+  if (a.x + a.w === b.x || b.x + b.w === a.x) {
+    const edge = a.x + a.w === b.x ? b.x : a.x;
+    const top = Math.max(a.y, b.y);
+    const bottom = Math.min(a.y + a.h, b.y + b.h);
+    for (let y = top - 40; y <= bottom + 40; y += 60)
+      push(edge - warpX(edge, y), y);
+  } else if (a.y + a.h === b.y || b.y + b.h === a.y) {
+    const edge = a.y + a.h === b.y ? b.y : a.y;
+    const left = Math.max(a.x, b.x);
+    const right = Math.min(a.x + a.w, b.x + b.w);
+    for (let x = left - 40; x <= right + 40; x += 60)
+      push(x, edge - warpY(x, edge));
+  }
+  return list;
+};
+
+const outlineCache = new Map<RegionId, Vec2[]>();
+
+/** The edge of a region's ground, traced outwards from the middle */
+export const regionOutline = (r: Region): Vec2[] => {
+  const cached = outlineCache.get(r.id);
+  if (cached) return cached;
+  const c = { x: r.x + r.w / 2, y: r.y + r.h / 2 };
+  const reach = Math.hypot(r.w, r.h);
+  const points = Array.from({ length: 240 }, (_, i) => {
+    const a = (i / 240) * Math.PI * 2;
+    let lo = 0;
+    let hi = reach;
+    for (let k = 0; k < 14; k++) {
+      const mid = (lo + hi) / 2;
+      if (insideShape(r, c.x + Math.cos(a) * mid, c.y + Math.sin(a) * mid))
+        lo = mid;
+      else hi = mid;
+    }
+    return { x: c.x + Math.cos(a) * lo, y: c.y + Math.sin(a) * lo };
+  });
+  outlineCache.set(r.id, points);
+  return points;
+};
+
+export const neighbours = (id: RegionId) =>
+  PORTALS.filter((p) => p.a === id || p.b === id).map((p) =>
+    p.a === id ? p.b : p.a,
+  );
+
+const center = (r: Region) => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
+
+/** Paths from every opening of a region to its middle */
+export const ROADS: { region: RegionId; from: Vec2; to: Vec2 }[] =
+  REGIONS.flatMap((r) =>
+    PORTALS.filter((p) => p.a === r.id || p.b === r.id).map((p) => ({
+      region: r.id,
+      from: { x: p.x, y: p.y },
+      to: center(r),
+    })),
+  );
+
+const segmentDistance = (p: Vec2, a: Vec2, b: Vec2) => {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const len = dx * dx + dy * dy;
+  const t = len
+    ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len))
+    : 0;
+  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+};
+
+export const nearRoad = (r: Region, p: Vec2, margin: number) =>
+  ROADS.some(
+    (road) =>
+      road.region === r.id && segmentDistance(p, road.from, road.to) < margin,
+  );
 
 export type GateDef = {
   id: string;
@@ -1014,82 +1228,198 @@ export type GateDef = {
 
 export const GATES: GateDef[] = [
   {
-    id: 'pass-sor',
-    region: 'sor',
+    id: 'vakt-troll',
+    region: 'troll',
     guardianName: 'Skogvokteren',
-    spawn: { x: 6260, y: 1000 },
+    spawn: { x: 6200, y: 3950 },
     kind: 'troll',
-    level: 50,
-    hp: 45000,
+    level: 42,
+    hp: 40000,
   },
   {
-    id: 'pass-nordvest',
-    region: 'nordvest',
-    guardianName: 'Fjellvokteren',
-    spawn: { x: 8060, y: 950 },
-    kind: 'frostvarg',
-    level: 55,
-    hp: 60000,
-  },
-  {
-    id: 'pass-nordost',
-    region: 'nordost',
+    id: 'vakt-nordlys',
+    region: 'nordlys',
     guardianName: 'Nordlysvokteren',
-    spawn: { x: 9860, y: 920 },
-    kind: 'mekadrone',
-    level: 60,
-    hp: 80000,
+    spawn: { x: 7500, y: 1600 },
+    kind: 'nordlys',
+    level: 54,
+    hp: 70000,
   },
   {
-    id: 'pass-sorvest',
-    region: 'sorvest',
-    guardianName: 'Tindevokteren',
-    spawn: { x: 13460, y: 980 },
+    id: 'vakt-grotter',
+    region: 'grotter',
+    guardianName: 'Grottevokteren',
+    spawn: { x: 7500, y: 6300 },
     kind: 'julegolem',
-    level: 70,
-    hp: 130000,
+    level: 54,
+    hp: 70000,
+  },
+  {
+    id: 'vakt-tinde',
+    region: 'tinde',
+    guardianName: 'Tindevokteren',
+    spawn: { x: 8300, y: 3950 },
+    kind: 'julegolem',
+    level: 66,
+    hp: 120000,
   },
 ];
 
-export const isWalkable = (x: number, y: number) =>
-  REGIONS.some(
-    (region) =>
-      x >= region.x &&
-      x < region.x + region.w &&
-      y >= region.y &&
-      y < region.y + region.h,
-  );
+const seeded = (seed: number) => () => {
+  seed = (seed + 0x6d2b79f5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+
+export type Obstacle = { x: number; y: number; r: number; kind?: BarrierKind };
+
+const OBSTACLE_SIZE: Record<Region['decor'], [number, number, number]> = {
+  town: [0, 0, 0],
+  trees: [24, 50, 100],
+  hills: [16, 70, 130],
+  marsh: [24, 70, 160],
+  mountain: [34, 80, 180],
+  candy: [26, 40, 85],
+  shadow: [38, 60, 120],
+  aurora: [24, 40, 95],
+  cave: [32, 50, 130],
+  peak: [34, 80, 170],
+};
+
+const obstacleCache = new Map<RegionId, Obstacle[]>();
+
+/** Rocks, lakes and thickets you cannot walk through, the same for every player */
+export const obstaclesIn = (id: RegionId): Obstacle[] => {
+  const cached = obstacleCache.get(id);
+  if (cached) return cached;
+  const index = REGIONS.findIndex((r) => r.id === id);
+  const r = REGIONS[index];
+  {
+    const [count, min, max] = OBSTACLE_SIZE[r.decor];
+    const random = seeded(index * 7919 + 17);
+    const keepClear: Vec2[] = [
+      ...GATES.filter((g) => g.region === r.id).map((g) => g.spawn),
+      ...BAM_TYPES.filter((b) => b.region === r.id).flatMap((b) => b.lairs),
+    ];
+    const list: Obstacle[] = [];
+    for (let tries = 0; list.length < count && tries < count * 20; tries++) {
+      const radius = min + random() * (max - min);
+      const spot = {
+        x: r.x + radius + 60 + random() * (r.w - 2 * radius - 120),
+        y: r.y + radius + 60 + random() * (r.h - 2 * radius - 120),
+      };
+      if (!insideShape(r, spot.x, spot.y)) continue;
+      if (nearRoad(r, spot, radius + 110)) continue;
+      if (
+        keepClear.some(
+          (p) => Math.hypot(p.x - spot.x, p.y - spot.y) < radius + 250,
+        )
+      )
+        continue;
+      if (
+        list.some(
+          (o) => Math.hypot(o.x - spot.x, o.y - spot.y) < o.r + radius + 40,
+        )
+      )
+        continue;
+      list.push({ ...spot, r: radius });
+    }
+    REGIONS.forEach((other) => {
+      if (other !== r) list.push(...barrierObstacles(r, other));
+    });
+    obstacleCache.set(id, list);
+    return list;
+  }
+};
 
 export const regionAt = (x: number, y: number): Region =>
-  REGIONS.find(
-    (region) =>
-      x >= region.x &&
-      x < region.x + region.w &&
-      y >= region.y &&
-      y < region.y + region.h,
-  ) ?? REGIONS[0];
+  owner(x, y) ?? REGIONS[0];
+
+const insideRegion = (x: number, y: number) => owner(x, y) !== null;
+
+export const isBlocked = (x: number, y: number) =>
+  obstaclesIn(regionAt(x, y).id).some(
+    (o) => Math.hypot(o.x - x, o.y - y) < o.r,
+  );
+
+export const isWalkable = (x: number, y: number) =>
+  insideRegion(x, y) && !isBlocked(x, y);
 
 export const isTown = (x: number, y: number) => regionAt(x, y).safe;
 
-export const randomSpotInRegion = (
-  region: Region,
-  band: [number, number] = [0, 1],
-) => {
-  const x0 = region.x + region.w * band[0];
-  const x1 = region.x + region.w * band[1];
-  const margin = Math.min(80, (x1 - x0) / 4);
-  const y0 = region.y + margin;
-  const y1 = region.y + region.h - margin;
-  return {
-    x: Math.max(
-      x0 + margin,
-      Math.min(
-        x1 - margin,
-        x0 + margin + Math.random() * (x1 - x0 - margin * 2),
-      ),
-    ),
-    y: Math.max(y0, Math.min(y1, y0 + Math.random() * (y1 - y0))),
-  };
+export const respawnPoint = (x: number, y: number) => {
+  const r = regionAt(x, y);
+  const floor = r.levels?.[0] ?? 0;
+  const entrances = PORTALS.filter((p) => {
+    if (p.a !== r.id && p.b !== r.id) return false;
+    const other = regionById(p.a === r.id ? p.b : p.a);
+    return (other.levels?.[0] ?? 0) < floor;
+  });
+  if (!entrances.length) return SPAWN;
+  return entrances.reduce((best, p) =>
+    Math.hypot(p.x - x, p.y - y) < Math.hypot(best.x - x, best.y - y)
+      ? p
+      : best,
+  );
+};
+
+export const randomSpotInRegion = (r: Region) => {
+  for (let i = 0; i < 40; i++) {
+    const spot = {
+      x: r.x + 100 + Math.random() * (r.w - 200),
+      y: r.y + 100 + Math.random() * (r.h - 200),
+    };
+    if (isWalkable(spot.x, spot.y)) return spot;
+  }
+  return center(r);
+};
+
+const MOB_SPACING = 380;
+
+export type MobSpawn = { kind: MobKind; lvl: number; x: number; y: number };
+
+const spawnCache = new Map<RegionId, MobSpawn[]>();
+
+/** Fixed mob camps, spread out so you can fight one or two at a time */
+export const mobSpawns = (id: RegionId): MobSpawn[] => {
+  const cached = spawnCache.get(id);
+  if (cached) return cached;
+  const index = REGIONS.findIndex((r) => r.id === id);
+  const r = REGIONS[index];
+  const lairs = BAM_TYPES.flatMap((b) => b.lairs);
+  {
+    const random = seeded(index * 104729 + 3);
+    const spawns: MobSpawn[] = [];
+    spawnCache.set(id, spawns);
+    if (!r.mobs.length) return spawns;
+    for (let y = r.y + 160; y < r.y + r.h - 120; y += MOB_SPACING) {
+      for (let x = r.x + 160; x < r.x + r.w - 120; x += MOB_SPACING) {
+        const spot = {
+          x: x + (random() - 0.5) * 160,
+          y: y + (random() - 0.5) * 160,
+        };
+        if (!isWalkable(spot.x, spot.y) || nearRoad(r, spot, 90)) continue;
+        if (
+          GATES.some(
+            (g) => Math.hypot(g.spawn.x - spot.x, g.spawn.y - spot.y) < 300,
+          )
+        )
+          continue;
+        if (lairs.some((l) => Math.hypot(l.x - spot.x, l.y - spot.y) < 350))
+          continue;
+        if (PORTALS.some((p) => Math.hypot(p.x - spot.x, p.y - spot.y) < 280))
+          continue;
+        const depth = regionDepth(r, spot.x, spot.y);
+        const kind =
+          r.mobs.find((m) => depth >= m.from && depth <= m.to)?.kind ??
+          r.mobs[0].kind;
+        spawns.push({ kind, lvl: levelAt(r, spot.x, spot.y), ...spot });
+      }
+    }
+    spawnCache.set(id, spawns);
+    return spawns;
+  }
 };
 
 export type BamDef = {
@@ -1103,6 +1433,8 @@ export type BamDef = {
   radius: number;
   respawn: number;
   color: string;
+  /** Fixed places in its biome where it can appear */
+  lairs: Vec2[];
 };
 
 export const BAM_PVP_RADIUS = 900;
@@ -1111,43 +1443,58 @@ export const BAM_TYPES: BamDef[] = [
   {
     id: 'frostbjorn',
     name: 'Frostbjørnen',
-    region: 'vest',
-    level: 28,
-    hp: 225000,
-    dmg: 950,
+    region: 'fjell',
+    level: 30,
+    hp: 240000,
+    dmg: 1000,
     speed: 105,
     radius: 900,
     respawn: 600,
     color: '#8fd4ff',
+    lairs: [
+      { x: 4900, y: 900 },
+      { x: 6400, y: 800 },
+      { x: 6300, y: 2200 },
+    ],
   },
   {
     id: 'pepperkakekonge',
     name: 'Pepperkakekongen',
-    region: 'sor',
-    level: 48,
-    hp: 550000,
-    dmg: 1900,
+    region: 'dalen',
+    level: 32,
+    hp: 300000,
+    dmg: 1100,
     speed: 95,
     radius: 900,
     respawn: 720,
     color: '#c97a3a',
+    lairs: [
+      { x: 4900, y: 7000 },
+      { x: 6300, y: 7000 },
+      { x: 6400, y: 5700 },
+    ],
   },
   {
     id: 'isdrage',
     name: 'Isdragen',
-    region: 'nordost',
-    level: 58,
-    hp: 950000,
-    dmg: 3100,
+    region: 'grotter',
+    level: 56,
+    hp: 900000,
+    dmg: 2900,
     speed: 110,
     radius: 900,
     respawn: 840,
     color: '#7ad7ff',
+    lairs: [
+      { x: 8200, y: 6900 },
+      { x: 9300, y: 6200 },
+      { x: 8800, y: 5500 },
+    ],
   },
   {
     id: 'nordlysjotnen',
     name: 'Nordlysjotnen',
-    region: 'sorvest',
+    region: 'tinde',
     level: 68,
     hp: 1600000,
     dmg: 4500,
@@ -1155,6 +1502,11 @@ export const BAM_TYPES: BamDef[] = [
     radius: 900,
     respawn: 900,
     color: '#b46bff',
+    lairs: [
+      { x: 9200, y: 3300 },
+      { x: 9800, y: 4500 },
+      { x: 9000, y: 4600 },
+    ],
   },
 ];
 
