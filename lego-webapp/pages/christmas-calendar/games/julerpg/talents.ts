@@ -78,7 +78,7 @@ const talent = (
 
 const sturdy: Talent[] = [
   talent('seig', 'Seig', '+12% liv', { hp: 0.12 }),
-  talent('rask', 'Rask', '+8% angrepsfart', { haste: 8 }),
+  talent('rask', 'Rask', '+8% angrepshastighet', { haste: 8 }),
   talent('lettbent', 'Lettbent', '+10% fart når du går', { speed: 0.1 }),
 ];
 
@@ -95,7 +95,7 @@ const seasoned: Talent[] = [
   talent('juleand', 'Juleånd', 'Du får tilbake 1,5% liv i sekundet', {
     regen: 0.015,
   }),
-  talent('nissekraft', 'Nissekraft', '+5 teknikk og +6% angrepsfart', {
+  talent('nissekraft', 'Nissekraft', '+5 teknikk og +6% angrepshastighet', {
     crit: 5,
     haste: 6,
   }),
@@ -291,7 +291,7 @@ export const TALENT_TREES: Record<Cls, Talent[][]> = {
       talent(
         'evig-flyt',
         'Evig flyt',
-        '+10% angrepsfart og Hugg gjør 10% mer',
+        '+10% angrepshastighet og Hugg gjør 10% mer',
         { haste: 10, 'dmg:primary': 0.1 },
       ),
       talent(

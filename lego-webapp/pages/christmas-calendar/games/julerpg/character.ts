@@ -1,6 +1,7 @@
 import {
   BASE_HP,
   CLASS_WEAPON,
+  DEFAULT_LOOKS,
   INVENTORY_SIZE,
   MAX_LEVEL,
   MAX_UPGRADE,
@@ -13,7 +14,16 @@ import {
   normalizeItemUpgrade,
 } from './data';
 import { talentMods } from './talents';
-import type { Accessory, Cls, Item, RegionId, Slot } from './data';
+import type {
+  Accessory,
+  Cls,
+  Face,
+  Hat,
+  Item,
+  Looks,
+  RegionId,
+  Slot,
+} from './data';
 
 export type Listing = { id: string; item: Item; price: number };
 
@@ -29,20 +39,35 @@ export type Character = {
   listings: Listing[];
   bamKills: Record<string, number>;
   bossClears: Record<string, number>;
+  tutorialDone?: boolean;
+  raidHintSeen?: boolean;
   gates?: string[];
   seenRegions?: RegionId[];
   hideGoal?: boolean;
-  helpSeen?: boolean;
   talents?: string[];
+  hat?: Hat;
+  face?: Face;
+  trim?: string;
+  name?: string;
+  elo?: number;
 };
+
+export const looksOf = (c: Character): Looks => ({
+  color: c.color,
+  accessory: c.accessory,
+  hat: c.hat ?? DEFAULT_LOOKS.hat,
+  face: c.face ?? DEFAULT_LOOKS.face,
+  trim: c.trim ?? DEFAULT_LOOKS.trim,
+});
 
 export const normalizeCharacter = (character: Character): Character => {
   character.inventory ??= [];
   character.listings ??= [];
   character.bamKills ??= {};
   character.bossClears ??= {};
+  character.tutorialDone ??= true;
+  character.raidHintSeen ??= character.level >= 10;
   character.gates ??= [];
-  character.helpSeen ??= false;
   character.talents ??= [];
   character.seenRegions ??= ['town'];
   if (!character.seenRegions.includes('town')) {
@@ -63,6 +88,7 @@ export const normalizeCharacter = (character: Character): Character => {
   character.equipment.charm ??= null;
   const normalize = (item: Item | null | undefined) => {
     if (!item) return;
+    if (item.type === 'material' || item.type === 'scroll') return;
     item.level = gearLevel(item.level ?? 1);
     item.upgrade = Math.max(
       0,
@@ -73,18 +99,19 @@ export const normalizeCharacter = (character: Character): Character => {
   };
   Object.values(character.equipment).forEach(normalize);
   character.inventory.forEach(normalize);
+  character.inventory.forEach((item) => item.contents?.forEach(normalize));
   character.listings.forEach(({ item }) => normalize(item));
   return character;
 };
 
 export const createCharacter = (
   cls: Cls,
-  color: string,
-  accessory: Accessory,
+  looks: Looks,
+  name?: string,
 ): Character => ({
   cls,
-  color,
-  accessory,
+  name,
+  ...looks,
   level: 1,
   xp: 0,
   gold: 20,
@@ -100,9 +127,9 @@ export const createCharacter = (
   listings: [],
   bamKills: {},
   bossClears: {},
+  tutorialDone: false,
   gates: [],
   seenRegions: ['town'],
-  helpSeen: false,
   talents: [],
 });
 
@@ -128,6 +155,28 @@ export const attack = (c: Character) =>
       gear(c).reduce((sum, item) => sum + item.atk, 0) +
       bonus(c).atk) *
       (1 + (mods(c).atk ?? 0)),
+  );
+
+const RARITY_ILVL: Record<Item['rarity'], number> = {
+  common: 0,
+  rare: 3,
+  epic: 6,
+  legendary: 10,
+  mythic: 14,
+  celestial: 20,
+};
+
+const itemLevel = (item: Item) =>
+  item.level + RARITY_ILVL[item.rarity] + (item.upgrade ?? 0) * 2;
+
+const CORE_SLOTS: Slot[] = ['weapon', 'head', 'chest', 'legs', 'feet'];
+
+export const gearScore = (c: Character) =>
+  Math.round(
+    CORE_SLOTS.reduce((sum, slot) => {
+      const item = c.equipment[slot];
+      return sum + (item ? itemLevel(item) : 0);
+    }, 0) / CORE_SLOTS.length,
   );
 
 export const critRating = (c: Character) =>
@@ -184,11 +233,14 @@ export const gearLevelRequired = (itemLevel: number) =>
   Math.max(1, itemLevel - 14);
 
 export const canEquip = (c: Character, item: Item) =>
-  forMyClass(c, item) && (item.level ?? 1) <= maxGearLevel(c.level);
+  item.slot !== null &&
+  (item.type === 'weapon' || item.type === 'armor' || item.type === 'charm') &&
+  forMyClass(c, item) &&
+  (item.level ?? 1) <= maxGearLevel(c.level);
 
 export const equip = (c: Character, itemId: string) => {
   const item = c.inventory.find((i) => i.id === itemId);
-  if (!item || !canEquip(c, item)) return false;
+  if (!item || !item.slot || !canEquip(c, item)) return false;
   c.inventory = c.inventory.filter((i) => i.id !== itemId);
   const old = c.equipment[item.slot];
   c.equipment[item.slot] = item;

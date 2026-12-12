@@ -1,12 +1,18 @@
 import { ABAKU_ROWS } from '../IceTower/iceTowerSprites';
+import { mulberry } from '../engine/math';
+import { paint } from '../engine/sprites';
 import {
   ARENA,
+  TROLL,
   DRAGONS,
   MAX_UPGRADE,
   MECHA_HAZARDS,
+  MECHA_BELTS,
   MECHA_OBSTACLES,
   MOB_TYPES,
   OVERWORLD,
+  DEFAULT_LOOKS,
+  DUEL_ARENA_R,
   RARITY_COLORS,
   BAM_TYPES,
   PORTALS,
@@ -25,12 +31,24 @@ import {
   nearRoad,
   obstaclesIn,
 } from './data';
-import { insideTelegraph } from './game';
+import {
+  insideTelegraph,
+  mechaLaserAng,
+  OFFER_R,
+  puddleRadius,
+  SHARE_R,
+  trollRockPos,
+} from './game';
 import type {
+  Accessory,
   BarrierKind,
   Cls,
   DragonKind,
+  Face,
+  Hat,
+  Looks,
   MobKind,
+  RaidKind,
   Rarity,
   RegionId,
 } from './data';
@@ -59,26 +77,7 @@ const hashId = (text: string) => {
 type Palette = Record<string, string>;
 type Art = { rows: string[]; palette: Palette };
 
-const sprites = new Map<string, HTMLCanvasElement>();
-
-const paint = (key: string, rows: string[], palette: Palette) => {
-  const cached = sprites.get(key);
-  if (cached) return cached;
-  const canvas = document.createElement('canvas');
-  canvas.width = rows[0].length;
-  canvas.height = rows.length;
-  const ctx = canvas.getContext('2d')!;
-  rows.forEach((row, y) =>
-    [...row].forEach((ch, x) => {
-      if (palette[ch]) {
-        ctx.fillStyle = palette[ch];
-        ctx.fillRect(x, y, 1, 1);
-      }
-    }),
-  );
-  sprites.set(key, canvas);
-  return canvas;
-};
+const abakuCache = new Map<string, HTMLCanvasElement>();
 
 const silhouettes = new WeakMap<
   HTMLCanvasElement,
@@ -105,6 +104,14 @@ const silhouette = (sprite: HTMLCanvasElement, color: string) => {
   return canvas;
 };
 
+const span = (
+  r: number,
+  from: number,
+  to: number,
+  ch: string,
+): [number, number, string][] =>
+  Array.from({ length: to - from + 1 }, (_, i) => [r, from + i, ch]);
+
 const setPixels = (rows: string[], pixels: [number, number, string][]) => {
   const grid = rows.map((row) => row.split(''));
   pixels.forEach(([r, c, ch]) => {
@@ -119,16 +126,124 @@ const facing = (ang: number): [number, number] => {
   return [dx, dy];
 };
 
+const HAT_PIXELS: Record<Hat, [number, number, string][]> = {
+  none: [],
+  antlers: [
+    [0, 1, 'a'],
+    [1, 1, 'a'],
+    [0, 14, 'a'],
+    [1, 14, 'a'],
+    [2, 0, 'a'],
+    [2, 15, 'a'],
+  ],
+  santa: [
+    ...span(3, 3, 12, 'w'),
+    ...span(2, 5, 10, 'n'),
+    ...span(1, 6, 10, 'n'),
+    ...span(0, 8, 10, 'n'),
+    [0, 11, 'w'],
+    [1, 11, 'w'],
+  ],
+  beanie: [
+    ...span(3, 3, 12, 'u'),
+    ...span(2, 4, 11, 't'),
+    ...span(1, 5, 10, 't'),
+    [0, 7, 'w'],
+    [0, 8, 'w'],
+  ],
+  crown: [
+    ...span(2, 5, 10, 'g'),
+    [1, 5, 'g'],
+    [1, 7, 'g'],
+    [1, 8, 'g'],
+    [1, 10, 'g'],
+    [0, 5, 'g'],
+    [0, 10, 'g'],
+    [2, 7, 'j'],
+    [2, 8, 'j'],
+  ],
+  earmuffs: [
+    ...span(2, 4, 11, 'k'),
+    [4, 0, 't'],
+    [5, 0, 't'],
+    [4, 1, 't'],
+    [5, 1, 't'],
+    [4, 14, 't'],
+    [5, 14, 't'],
+    [4, 15, 't'],
+    [5, 15, 't'],
+  ],
+  halo: [...span(0, 5, 10, 'y'), [1, 4, 'y'], [1, 11, 'y']],
+};
+
+const NECK_PIXELS: Record<Accessory, [number, number, string][]> = {
+  none: [],
+  scarf: [...span(11, 2, 13, 't'), [12, 11, 't'], [13, 11, 't']],
+  bell: [
+    [12, 7, 'g'],
+    [12, 8, 'g'],
+    [13, 7, 'g'],
+    [13, 8, 'g'],
+  ],
+  bowtie: [
+    ...span(11, 5, 6, 't'),
+    ...span(12, 5, 6, 't'),
+    ...span(11, 9, 10, 't'),
+    ...span(12, 9, 10, 't'),
+    [11, 7, 'u'],
+    [11, 8, 'u'],
+    [12, 7, 'u'],
+    [12, 8, 'u'],
+  ],
+};
+
+const FACE_PIXELS: Record<Face, [number, number, string][]> = {
+  none: [],
+  shades: [
+    ...span(5, 3, 5, 'K'),
+    ...span(6, 3, 5, 'K'),
+    ...span(5, 10, 12, 'K'),
+    ...span(6, 10, 12, 'K'),
+    ...span(5, 6, 9, 'K'),
+    [5, 4, 'w'],
+    [5, 11, 'w'],
+  ],
+  glasses: [
+    ...span(4, 3, 5, 'k'),
+    ...span(4, 10, 12, 'k'),
+    ...span(5, 6, 9, 'k'),
+    [5, 2, 'k'],
+    [6, 2, 'k'],
+    [5, 13, 'k'],
+    [6, 13, 'k'],
+  ],
+  rudolf: [
+    [8, 7, 'j'],
+    [8, 8, 'j'],
+    [9, 7, 'j'],
+    [9, 8, 'j'],
+    [8, 6, 'j'],
+    [8, 9, 'j'],
+  ],
+  grumpy: [
+    [4, 3, 'K'],
+    [5, 4, 'K'],
+    [4, 12, 'K'],
+    [5, 11, 'K'],
+  ],
+};
+
 const abakuSprite = (
-  color: string,
-  acc: string,
+  looks: Looks,
   gear: Partial<Record<string, Rarity | null>>,
   ang: number,
   evil = false,
 ) => {
   const [dx, dy] = facing(ang);
-  const key = `abaku:${color}:${acc}:${gear.head}:${gear.chest}:${dx}:${dy}:${evil}`;
-  if (sprites.has(key)) return sprites.get(key)!;
+  const { color, accessory, hat, face, trim } = looks;
+  const key = `abaku:${color}:${accessory}:${hat}:${face}:${trim}:${gear.head}:${gear.chest}:${dx}:${dy}:${evil}`;
+  const cached = abakuCache.get(key);
+  if (cached) return cached;
   const pixels: [number, number, string][] = [
     [6 + dy, 4 + dx, 'K'],
     [6 + dy, 11 + dx, 'K'],
@@ -136,25 +251,12 @@ const abakuSprite = (
   if (evil) {
     pixels.push([4, 3, 'K'], [5, 4, 'K'], [4, 12, 'K'], [5, 11, 'K']);
   }
-  if (acc === 'scarf') {
-    for (let c = 2; c <= 13; c++) pixels.push([11, c, 'f']);
-    pixels.push([12, 11, 'f'], [13, 11, 'f']);
-  }
-  if (acc === 'antlers') {
-    pixels.push(
-      [0, 1, 'a'],
-      [1, 1, 'a'],
-      [0, 14, 'a'],
-      [1, 14, 'a'],
-      [2, 0, 'a'],
-      [2, 15, 'a'],
-    );
-  }
-  if (acc === 'bell')
-    pixels.push([12, 7, 'g'], [12, 8, 'g'], [13, 7, 'g'], [13, 8, 'g']);
+  pixels.push(...(FACE_PIXELS[face] ?? []), ...(NECK_PIXELS[accessory] ?? []));
   if (gear.head) {
     for (let c = 4; c <= 11; c++) pixels.push([1, c, 'h'], [2, c, 'h']);
     pixels.push([0, 7, 'w'], [0, 8, 'w']);
+  } else {
+    pixels.push(...(HAT_PIXELS[hat] ?? []));
   }
   if (gear.chest) {
     for (let r = 12; r <= 13; r++) {
@@ -179,22 +281,36 @@ const abakuSprite = (
         H: '#bdbdbd',
         K: '#111111',
       };
-  return paint(key, rows, {
+  const sprite = paint(key, rows, {
     ...palette,
-    f: '#2e7d32',
+    t: trim,
+    u: shade(trim, -0.3),
     a: '#8d5524',
     g: '#f2c94c',
+    y: '#fff59d',
+    j: '#e53935',
+    n: '#d32f2f',
+    k: '#263238',
     h: gear.head ? RARITY_COLORS[gear.head] : '',
     w: '#ffffff',
     c: gear.chest ? RARITY_COLORS[gear.chest] : '',
   });
+  abakuCache.set(key, sprite);
+  return sprite;
 };
 
 export const previewSprite = (
-  color: string,
-  acc: string,
+  looks: Looks,
   gear: Partial<Record<string, Rarity | null>> = {},
-) => abakuSprite(color, acc, gear, Math.PI / 2);
+) => abakuSprite(looks, gear, Math.PI / 2);
+
+const lookOf = (p: PlayerView): Looks => ({
+  color: p.color,
+  accessory: p.acc,
+  hat: p.hat ?? DEFAULT_LOOKS.hat,
+  face: p.face ?? DEFAULT_LOOKS.face,
+  trim: p.trim ?? DEFAULT_LOOKS.trim,
+});
 
 const MOB_ART: Record<MobKind, Art> = {
   snomann: {
@@ -566,7 +682,7 @@ const VINTERDRAGEN_ROWS = [
   '.........BA.....',
 ];
 
-const vinterdragenSprite = () =>
+export const vinterdragenSprite = () =>
   paint('dragon:merged', VINTERDRAGEN_ROWS, {
     ...dragonPalette(
       DRAGONS.frost.body,
@@ -669,28 +785,6 @@ const BAM_ART: Record<string, Art> = {
       b: '#ffffff',
     },
   },
-};
-
-const TOTEM: Art = {
-  rows: [
-    '................',
-    '.....SSSSSS.....',
-    '....SLLLLLLS....',
-    '....SLgLLgLS....',
-    '....SLLLLLLS....',
-    '....SDDDDDDS....',
-    '.....SLLLLS.....',
-    '.....SLggLS.....',
-    '.....SLggLS.....',
-    '.....SLLLLS.....',
-    '.....SDDDDS.....',
-    '....SLLLLLLS....',
-    '....SLLgLLLS....',
-    '....SLLLLLLS....',
-    '...SSSSSSSSSS...',
-    '................',
-  ],
-  palette: { S: '#2f3b2a', L: '#6b7560', D: '#4b4f45', g: '#9be86b' },
 };
 
 const SEAL_ROWS = [
@@ -821,6 +915,25 @@ const mechaSprite = (core = '#ff4d4d') =>
     w: '#fff3b0',
   });
 
+export const raidBossSprite = (kind: RaidKind): HTMLCanvasElement => {
+  if (kind === 'mecha') return mechaSprite('#ff4d4d');
+  if (isDragonRaid(kind)) return vinterdragenSprite();
+  if (kind === 'troll')
+    return paint('trollking', TROLL_KING.rows, TROLL_KING.palette);
+  if (kind === 'bakeri')
+    return paint(
+      'bakeri:0',
+      MOB_ART.pepperkake.rows,
+      MOB_ART.pepperkake.palette,
+    );
+  return abakuSprite(
+    { ...DEFAULT_LOOKS, accessory: 'none' },
+    {},
+    Math.PI / 2,
+    true,
+  );
+};
+
 const WEAPON_ROWS: Record<Cls, string[]> = {
   damage: ['..g.........', 'hhgLLLLLLLL.', 'hhgBBBBBBBBl', '..g.........'],
   healer: [
@@ -833,7 +946,7 @@ const WEAPON_ROWS: Record<Cls, string[]> = {
   tank: ['.o.', 'oOo', 'oOo', 'oOo', 'oro', 'oOo', 'oOo', 'oOo', '.o.'],
 };
 
-const weaponSprite = (cls: Cls, rarity: Rarity | null) => {
+export const weaponSprite = (cls: Cls, rarity: Rarity | null) => {
   const tint = rarity ? RARITY_COLORS[rarity] : '#cfd8dc';
   return paint(`weapon:${cls}:${rarity}`, WEAPON_ROWS[cls], {
     h: '#5c3a1a',
@@ -871,13 +984,6 @@ const THRALL: Art = {
     '................',
   ],
   palette: { w: '#e8fff4', K: '#2e7d5b', c: '#69f0ae', g: '#9cffcb' },
-};
-const mulberry = (seed: number) => () => {
-  seed |= 0;
-  seed = (seed + 0x6d2b79f5) | 0;
-  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 };
 
 const shapeAt = (x: number, y: number) =>
@@ -1234,6 +1340,141 @@ const drawRim = (
   ctx.stroke();
 };
 
+const CROWD = (() => {
+  const random = mulberry(77);
+  const colors = [
+    '#d1201b',
+    '#1e6fd9',
+    '#3c9a3c',
+    '#f2c94c',
+    '#8e44ad',
+    '#e67e22',
+    '#16a085',
+    '#e91e8c',
+  ];
+  return Array.from({ length: 64 }, (_, i) => {
+    const row = i % 2;
+    const a = (i / 64) * Math.PI * 2 + random() * 0.05;
+    return {
+      a,
+      r: DUEL_ARENA_R + 95 + row * 55 + random() * 12,
+      color: colors[Math.floor(random() * colors.length)],
+      phase: random() * 6,
+    };
+  }).sort((p, q) => Math.sin(p.a) * p.r - Math.sin(q.a) * q.r);
+})();
+
+const drawDuelArena = (
+  ctx: CanvasRenderingContext2D,
+  now: number,
+  view: View,
+) => {
+  const r = DUEL_ARENA_R;
+  ctx.fillStyle = '#1a2230';
+  ctx.fillRect(0, 0, ARENA.w, ARENA.h);
+  ctx.fillStyle = '#2b3445';
+  ctx.beginPath();
+  ctx.arc(ARENA.x, ARENA.y, r + 190, 0, Math.PI * 2);
+  ctx.fill();
+  [r + 85, r + 140].forEach((ring) => {
+    ctx.strokeStyle = '#5a3d24';
+    ctx.lineWidth = 34;
+    ctx.beginPath();
+    ctx.arc(ARENA.x, ARENA.y, ring, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = '#7a5434';
+    ctx.lineWidth = PX * 2;
+    ctx.beginPath();
+    ctx.arc(ARENA.x, ARENA.y, ring - 12, 0, Math.PI * 2);
+    ctx.stroke();
+  });
+  CROWD.forEach(({ a, r: cr, color, phase }) => {
+    const x = ARENA.x + Math.cos(a) * cr;
+    const hop = Math.max(0, Math.sin(now * 5 + phase)) * 6;
+    const y = ARENA.y + Math.sin(a) * cr - hop;
+    ctx.drawImage(
+      abakuSprite({ ...DEFAULT_LOOKS, color }, {}, a + Math.PI),
+      x - 18,
+      y - 30,
+      36,
+      36,
+    );
+  });
+  drawFloor(ctx, view, r, {
+    tile: 44,
+    a: '#d8c59c',
+    b: '#ccb68a',
+    grout: '#ad9468',
+    style: 'ice',
+  });
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+  ctx.lineWidth = PX * 2;
+  ctx.setLineDash([PX * 4, PX * 3]);
+  ctx.beginPath();
+  ctx.arc(ARENA.x, ARENA.y, 120, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  [
+    [-1, '#d1201b'],
+    [1, '#1e6fd9'],
+  ].forEach(([side, color]) => {
+    const x = ARENA.x + (side as number) * 220;
+    ctx.fillStyle = color as string;
+    ctx.globalAlpha = 0.55;
+    ctx.beginPath();
+    ctx.ellipse(x, ARENA.y + 14, 34, 14, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  });
+  ctx.save();
+  ctx.translate(ARENA.x, ARENA.y);
+  [-1, 1].forEach((dir) => {
+    ctx.save();
+    ctx.rotate(dir * 0.7);
+    ctx.fillStyle = 'rgba(90, 60, 30, 0.55)';
+    ctx.fillRect(-PX * 2, -60, PX * 4, 100);
+    ctx.fillRect(-PX * 6, 20, PX * 12, PX * 2);
+    ctx.restore();
+  });
+  ctx.restore();
+  drawRim(ctx, r, '#8b5a2b', 14);
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2 + Math.PI / 10;
+    const x = ARENA.x + Math.cos(a) * (r + 14);
+    const y = ARENA.y + Math.sin(a) * (r + 14);
+    ctx.fillStyle = '#4a3020';
+    ctx.fillRect(x - PX * 2, y - 46, PX * 4, 50);
+    const flicker = 0.7 + Math.sin(now * 11 + i * 2.3) * 0.2;
+    const glow = ctx.createRadialGradient(x, y - 52, 0, x, y - 52, 60);
+    glow.addColorStop(0, `rgba(255, 180, 80, ${0.35 * flicker})`);
+    glow.addColorStop(1, 'rgba(255, 180, 80, 0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(x - 60, y - 112, 120, 120);
+    ctx.fillStyle = '#ffb347';
+    ctx.fillRect(x - PX * 2, y - 58 - flicker * 4, PX * 4, PX * 4);
+    ctx.fillStyle = '#fff2a8';
+    ctx.fillRect(x - PX, y - 54 - flicker * 2, PX * 2, PX * 2);
+  }
+  [
+    [Math.PI, '#d1201b'],
+    [0, '#1e6fd9'],
+  ].forEach(([a, color]) => {
+    const x = ARENA.x + Math.cos(a as number) * (r + 60);
+    const y = ARENA.y + Math.sin(a as number) * (r + 60);
+    ctx.fillStyle = '#4a3020';
+    ctx.fillRect(x - PX, y - 110, PX * 2, 120);
+    ctx.fillStyle = color as string;
+    ctx.fillRect(x - 22, y - 106, 44, 56);
+    ctx.beginPath();
+    ctx.moveTo(x - 22, y - 50);
+    ctx.lineTo(x, y - 38 + Math.sin(now * 2 + (a as number)) * 3);
+    ctx.lineTo(x + 22, y - 50);
+    ctx.fill();
+    ctx.fillStyle = '#f2c94c';
+    ctx.fillRect(x - PX * 2, y - 86, PX * 4, PX * 4);
+  });
+};
+
 const drawIceCastle = (
   ctx: CanvasRenderingContext2D,
   game: Game,
@@ -1365,6 +1606,31 @@ const drawMechaArena = (
   ctx.beginPath();
   ctx.arc(ARENA.x, ARENA.y, ARENA.r, 0, Math.PI * 2);
   ctx.stroke();
+
+  MECHA_BELTS.forEach((belt) => {
+    ctx.fillStyle = '#2a3038';
+    ctx.fillRect(belt.x, belt.y, belt.w, belt.h);
+    ctx.strokeStyle = '#ffb74d';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(belt.x, belt.y, belt.w, belt.h);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(belt.x, belt.y, belt.w, belt.h);
+    ctx.clip();
+    ctx.strokeStyle = 'rgba(255, 183, 77, 0.55)';
+    ctx.lineWidth = 6;
+    const dir = Math.sign(belt.dx);
+    const shift = (now * Math.abs(belt.dx) * 0.5) % 40;
+    for (let x = -40; x < belt.w + 40; x += 40) {
+      const cx = belt.x + x + dir * shift;
+      ctx.beginPath();
+      ctx.moveTo(cx - dir * 10, belt.y + 14);
+      ctx.lineTo(cx + dir * 10, belt.y + belt.h / 2);
+      ctx.lineTo(cx - dir * 10, belt.y + belt.h - 14);
+      ctx.stroke();
+    }
+    ctx.restore();
+  });
 
   MECHA_HAZARDS.forEach((hazard, i) => {
     const pulse = 0.55 + 0.45 * Math.sin(now * 4 + i);
@@ -1687,6 +1953,170 @@ const drawFimbulMechanics = (
   }
 };
 
+const OVEN: Art = {
+  rows: [
+    '....cc....cc....',
+    '....cc....cc....',
+    '.bbbbbbbbbbbbbb.',
+    '.bkkkkkkkkkkkkb.',
+    '.bkooooooooookb.',
+    '.bkoyyyooyyyokb.',
+    '.bkoyrrrrrryokb.',
+    '.bkorrrrrrrrokb.',
+    '.bkooooooooookb.',
+    '.bkkkkkkkkkkkkb.',
+    '.bbbbbbbbbbbbbb.',
+    '.bggbbggbbggbbb.',
+    '.bbbbbbbbbbbbbb.',
+    '.bb..........bb.',
+    '.bb..........bb.',
+    '................',
+  ],
+  palette: {
+    b: '#6b4a3a',
+    k: '#2b1d16',
+    o: '#3a2a22',
+    y: '#ffd54f',
+    r: '#ff7043',
+    c: '#4b4f45',
+    g: '#c9b26a',
+  },
+};
+
+const drawBakeriArena = (
+  ctx: CanvasRenderingContext2D,
+  game: Game,
+  now: number,
+  view: View,
+) => {
+  ctx.fillStyle = '#2a1a10';
+  ctx.fillRect(0, 0, ARENA.w, ARENA.h);
+  drawFloor(ctx, view, ARENA.r + 28, {
+    tile: 72,
+    a: '#c99a6b',
+    b: '#b8875a',
+    grout: '#7a5232',
+    style: 'diamond',
+  });
+  drawRim(ctx, ARENA.r + 28, '#8a5a32', 30);
+  drawPillars(ctx, ARENA.r + 40, 12, 'metal', now);
+};
+
+const drawBakeriMechanics = (
+  ctx: CanvasRenderingContext2D,
+  game: Game,
+  now: number,
+) => {
+  const state = game.raid?.bakeri;
+  const boss = game.raid?.boss;
+  if (!state || !boss || boss.dead) return;
+  const player = (id: number) => game.raidPlayers.find((p) => p.id === id);
+  if (state.shield > 0) {
+    ctx.save();
+    ctx.strokeStyle = '#ff9f43';
+    ctx.lineWidth = 8;
+    ctx.globalAlpha = 0.6 + Math.sin(now * 8) * 0.2;
+    ctx.beginPath();
+    ctx.arc(boss.x, boss.y, 90, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+  if (state.vulnUntil > now) glow(ctx, boss.x, boss.y, 110, '#ff4d4d', 0.5);
+  if (state.offer) {
+    const color = '#ff4d4d';
+    glow(ctx, boss.x, boss.y, 120, color, 0.55);
+    ctx.save();
+    ctx.setLineDash([14, 10]);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(boss.x, boss.y, OFFER_R, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+    const marked = player(state.offer.target);
+    if (marked) {
+      text(ctx, '!', marked.x, marked.y - 70, color, 30);
+      text(
+        ctx,
+        `${Math.max(0, Math.ceil(state.offer.until - now))}`,
+        boss.x,
+        boss.y - 110,
+        color,
+        22,
+      );
+    }
+  }
+  if (state.flourMark) {
+    const marked = player(state.flourMark.target);
+    if (marked) {
+      const fill = 1 - Math.max(0, state.flourMark.until - now) / 4;
+      ctx.save();
+      ctx.strokeStyle = '#fff4dc';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(marked.x, marked.y, 90, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = 0.35;
+      ctx.fillStyle = '#fff4dc';
+      ctx.beginPath();
+      ctx.arc(marked.x, marked.y, 90 * fill, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+  state.puddles.forEach((puddle) => {
+    const r = puddleRadius(puddle.start, now);
+    ctx.save();
+    if (now < puddle.start) {
+      ctx.globalAlpha = 0.6;
+      ctx.fillStyle = '#ffb3d1';
+      ctx.beginPath();
+      ctx.arc(puddle.x, puddle.y, 16, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.globalAlpha = 0.25;
+      ctx.fillStyle = '#ffb3d1';
+      ctx.beginPath();
+      ctx.arc(puddle.x, puddle.y, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 0.95;
+      ctx.strokeStyle = '#ff5c9a';
+      ctx.lineWidth = 10;
+      ctx.stroke();
+    }
+    ctx.restore();
+  });
+  if (state.slices) {
+    const slices = state.slices;
+    ctx.save();
+    for (let i = 0; i < 3; i++) {
+      const a = slices.base + (i * Math.PI * 2) / 3;
+      ctx.globalAlpha = 0.22;
+      ctx.fillStyle = SLICE_COLORS[i];
+      ctx.beginPath();
+      ctx.moveTo(boss.x, boss.y);
+      ctx.arc(boss.x, boss.y, ARENA.r, a, a + (Math.PI * 2) / 3);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+    Object.entries(slices.colors).forEach(([id, color]) => {
+      const p = player(Number(id));
+      if (!p || p.dead) return;
+      ctx.save();
+      ctx.strokeStyle = SLICE_COLORS[color];
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y + 20, 26, 12, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    });
+    text(ctx, `${4 - slices.pulse}`, boss.x, boss.y - 120, '#ff9f43', 24);
+  }
+};
+
+const SLICE_COLORS = ['#ff4d4d', '#4fa3ff', '#ffd54f'];
+
 const drawTrollArena = (
   ctx: CanvasRenderingContext2D,
   game: Game,
@@ -1893,6 +2323,150 @@ const drawTrollMechanics = (
   const troll = game.raid?.troll;
   const boss = game.raid?.boss;
   if (!troll || !boss) return;
+  if (troll.burrow) {
+    const { x, y } = troll.burrow;
+    ctx.save();
+    ctx.fillStyle = 'rgba(20, 14, 8, 0.6)';
+    ctx.beginPath();
+    ctx.ellipse(x, y, 46, 26, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#1a120a';
+    ctx.lineWidth = 4;
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + 0.4;
+      const len = 40 + Math.sin(now * 8 + i) * 8;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + Math.cos(a) * len * 0.6, y + Math.sin(a) * len * 0.3);
+      ctx.lineTo(
+        x + Math.cos(a + 0.3) * len,
+        y + Math.sin(a + 0.3) * len * 0.55,
+      );
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#7d7462';
+    for (let i = 0; i < 5; i++) {
+      const a = now * 6 + i * 1.3;
+      ctx.fillRect(
+        x + Math.cos(a) * 30,
+        y - 10 - Math.abs(Math.sin(a * 1.7)) * 24,
+        6,
+        6,
+      );
+    }
+    ctx.restore();
+  }
+  if (troll.greed > 0) {
+    ctx.save();
+    ctx.globalAlpha = Math.min(0.5, 0.12 + troll.greed * 0.03);
+    ctx.fillStyle = '#ffd54f';
+    ctx.beginPath();
+    ctx.arc(boss.x, boss.y, 90 + Math.min(troll.greed, 20) * 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+  troll.rocks.forEach((rock) => {
+    if (now < rock.landAt) {
+      const locked = now >= rock.lockAt;
+      const color = locked ? '#ff4d4d' : '#ffd54f';
+      const ex = rock.x + Math.cos(rock.ang) * ARENA.r * 2;
+      const ey = rock.y + Math.sin(rock.ang) * ARENA.r * 2;
+      ctx.save();
+      ctx.globalAlpha = 0.35;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = TROLL.rockR * 2;
+      ctx.beginPath();
+      ctx.moveTo(rock.x, rock.y);
+      ctx.lineTo(ex, ey);
+      ctx.stroke();
+      ctx.globalAlpha = 0.9;
+      ctx.lineWidth = 4;
+      ctx.setLineDash([16, 10]);
+      ctx.beginPath();
+      ctx.moveTo(rock.x, rock.y);
+      ctx.lineTo(ex, ey);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.translate(rock.x, rock.y);
+      ctx.rotate(rock.ang);
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(TROLL.rockR + 46, 0);
+      ctx.lineTo(TROLL.rockR + 12, -22);
+      ctx.lineTo(TROLL.rockR + 12, 22);
+      ctx.fill();
+      ctx.globalAlpha = 0.5 + Math.sin(now * 12) * 0.2;
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.arc(0, 0, TROLL.rockR, 0, Math.PI * 2);
+      ctx.stroke();
+      if (locked) {
+        const fall = (rock.landAt - now) / (rock.landAt - rock.lockAt);
+        ctx.globalAlpha = 0.5;
+        ctx.fillStyle = '#000';
+        ctx.beginPath();
+        ctx.arc(0, 0, TROLL.rockR * (1 - fall * 0.7), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+      return;
+    }
+    const { x, y } = trollRockPos(rock, now);
+    const impact = now - rock.landAt;
+    if (impact < 0.45) {
+      const p = impact / 0.45;
+      ctx.save();
+      ctx.globalAlpha = (1 - p) * 0.45;
+      ctx.fillStyle = '#e8e2d0';
+      disc(ctx, rock.x, rock.y, TROLL.rockR * (0.7 + p * 0.5));
+      ctx.fill();
+      ctx.globalAlpha = (1 - p) * 0.85;
+      ctx.strokeStyle = '#f2ecda';
+      ctx.lineWidth = 6 * (1 - p) + 1;
+      disc(ctx, rock.x, rock.y, TROLL.rockR * (0.5 + p * 2.2));
+      ctx.stroke();
+      ctx.restore();
+      burst(
+        ctx,
+        rock.x,
+        rock.y,
+        p,
+        14,
+        TROLL.rockR * 1.2,
+        ['#9a9486', '#6b6f66', '#c7c1b0', '#f2ecda'],
+        impact * 9,
+        30,
+      );
+    }
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(((now - rock.landAt) * TROLL.rockSpeed) / TROLL.rockR);
+    ctx.fillStyle = '#6b6f66';
+    ctx.strokeStyle = '#2f322c';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(0, 0, TROLL.rockR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#4b4f45';
+    ctx.beginPath();
+    ctx.arc(TROLL.rockR * 0.4, -TROLL.rockR * 0.2, 12, 0, Math.PI * 2);
+    ctx.arc(-TROLL.rockR * 0.3, TROLL.rockR * 0.35, 9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  });
+  game.raid!.adds.forEach((add) => {
+    if (add.variant !== 'goblin' || add.dead) return;
+    const left = Math.hypot(add.x - ARENA.x, add.y - ARENA.y) - 40;
+    text(
+      ctx,
+      `${Math.max(0, Math.ceil(left / TROLL.goblinSpeed))}`,
+      add.x,
+      add.y - 70,
+      '#ff7043',
+      22,
+    );
+  });
   if (troll.conduit) {
     const conduit = troll.conduit;
     const pulse = 0.55 + Math.sin(now * 10) * 0.25;
@@ -1967,6 +2541,81 @@ const drawTrollMechanics = (
   }
 };
 
+const drawShare = (ctx: CanvasRenderingContext2D, game: Game, now: number) => {
+  const share = game.raid?.share;
+  if (!share) return;
+  const target = game.raidPlayers.find((p) => p.id === share.target);
+  if (!target) return;
+  ctx.save();
+  ctx.globalAlpha = 0.25;
+  ctx.fillStyle = '#ffd54f';
+  ctx.beginPath();
+  ctx.arc(target.x, target.y, SHARE_R, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalAlpha = 0.9;
+  ctx.strokeStyle = '#ffd54f';
+  ctx.lineWidth = 4;
+  ctx.stroke();
+  const pull = (now * 40) % 30;
+  for (let i = 0; i < 4; i++) {
+    const a = (i * Math.PI) / 2 + Math.PI / 4;
+    const r = SHARE_R + 30 - pull;
+    const x = target.x + Math.cos(a) * r;
+    const y = target.y + Math.sin(a) * r;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(a + Math.PI);
+    ctx.fillStyle = '#ffd54f';
+    ctx.beginPath();
+    ctx.moveTo(16, 0);
+    ctx.lineTo(-8, -12);
+    ctx.lineTo(-8, 12);
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.restore();
+  text(
+    ctx,
+    `${Math.max(0, Math.ceil(share.until - now))}`,
+    target.x,
+    target.y - 70,
+    '#ffd54f',
+    22,
+  );
+};
+
+const drawMechaLaser = (
+  ctx: CanvasRenderingContext2D,
+  game: Game,
+  now: number,
+) => {
+  const laser = game.raid?.mecha?.laser;
+  if (!laser) return;
+  const ang = mechaLaserAng(laser, now);
+  const reach = (game.raid?.arenaR ?? ARENA.r) + 40;
+  const ex = ARENA.x + Math.cos(ang) * reach;
+  const ey = ARENA.y + Math.sin(ang) * reach;
+  const live = now >= laser.start;
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = live
+    ? 'rgba(255, 64, 64, 0.35)'
+    : 'rgba(255, 64, 64, 0.25)';
+  ctx.lineWidth = live ? 68 : 6;
+  ctx.beginPath();
+  ctx.moveTo(ARENA.x, ARENA.y);
+  ctx.lineTo(ex, ey);
+  ctx.stroke();
+  if (live) {
+    ctx.strokeStyle = '#ffe0e0';
+    ctx.lineWidth = 10;
+    ctx.shadowColor = '#ff4040';
+    ctx.shadowBlur = 12;
+    ctx.stroke();
+  }
+  ctx.restore();
+};
+
 const drawTerrain = (
   ctx: CanvasRenderingContext2D,
   game: Game,
@@ -2005,26 +2654,57 @@ const drawTerrain = (
         );
         ctx.fill();
       }
+    } else if (zone.kind === 'flour') {
+      ctx.globalAlpha *= 0.85;
+      ctx.fillStyle = '#fff4dc';
+      ctx.beginPath();
+      ctx.arc(zone.x, zone.y, zone.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#e8d3a8';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    } else if (zone.kind === 'ice') {
+      ctx.globalAlpha *= 0.75;
+      ctx.fillStyle = '#bfe9ff';
+      ctx.beginPath();
+      ctx.arc(zone.x, zone.y, zone.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.7)';
+      ctx.lineWidth = 2;
+      for (let i = 0; i < 3; i++) {
+        const a = zone.x * 0.01 + i * 2.1;
+        ctx.beginPath();
+        ctx.moveTo(zone.x, zone.y);
+        ctx.lineTo(
+          zone.x + Math.cos(a) * zone.r * 0.8,
+          zone.y + Math.sin(a) * zone.r * 0.8,
+        );
+        ctx.stroke();
+      }
     } else {
-      ctx.fillStyle = '#5d5a50';
+      ctx.fillStyle = '#4b4f45';
+      ctx.beginPath();
+      ctx.arc(zone.x, zone.y, zone.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#2f322c';
+      ctx.lineWidth = 4;
+      ctx.stroke();
+      ctx.fillStyle = '#7d7462';
       for (let i = 0; i < 4; i++) {
         const a = (i / 4) * Math.PI * 2 + zone.x;
         ctx.beginPath();
-        ctx.ellipse(
-          zone.x + Math.cos(a) * zone.r * 0.35,
-          zone.y + Math.sin(a) * zone.r * 0.25,
-          zone.r * 0.4,
-          zone.r * 0.24,
-          a,
+        ctx.arc(
+          zone.x + Math.cos(a) * zone.r * 0.45,
+          zone.y + Math.sin(a) * zone.r * 0.4,
+          zone.r * 0.35,
           0,
           Math.PI * 2,
         );
         ctx.fill();
       }
-      ctx.fillStyle = '#7d7462';
-      ctx.beginPath();
-      ctx.arc(zone.x, zone.y - 6, zone.r * 0.34, 0, Math.PI * 2);
-      ctx.fill();
     }
     ctx.restore();
   });
@@ -2303,7 +2983,15 @@ const drawGround = (
       drawTrollArena(ctx, game, now, view);
       return;
     }
+    if (game.raid.kind === 'bakeri') {
+      drawBakeriArena(ctx, game, now, view);
+      return;
+    }
     drawIceCastle(ctx, game, now, view);
+    return;
+  }
+  if (game.duel) {
+    drawDuelArena(ctx, now, view);
     return;
   }
   ctx.fillStyle = '#1b2433';
@@ -2548,7 +3236,11 @@ const drawGround = (
         y: villager.y,
         hp: 1,
         ang,
-        sprite: abakuSprite(villager.color, 'scarf', {}, ang),
+        sprite: abakuSprite(
+          { ...DEFAULT_LOOKS, color: villager.color },
+          {},
+          ang,
+        ),
         size: 16 * PX,
       },
       now,
@@ -2887,13 +3579,19 @@ const enemyLook = (e: Enemy, game: Game): Look => {
       important: true,
     };
   }
-  if (e.variant === 'totem') {
+  if (e.variant === 'goblin') {
     return {
-      sprite: paint('totem', TOTEM.rows, TOTEM.palette),
-      size: 16 * 5,
+      sprite: paint('goblin', MOB_ART.trollunge.rows, {
+        ...MOB_ART.trollunge.palette,
+        g: '#a0453a',
+        d: '#5a2420',
+        N: '#ff7043',
+        b: '#11151a',
+      }),
+      size: 16 * 4,
       name,
-      barColor: '#8bc34a',
-      barWidth: 66,
+      barColor: '#ff7043',
+      barWidth: 60,
       important: true,
     };
   }
@@ -2946,6 +3644,31 @@ const enemyLook = (e: Enemy, game: Game): Look => {
         important: true,
       };
     }
+    if (raid.bakeri) {
+      const stage = raid.bakeri.stage;
+      const art =
+        stage === 2
+          ? OVEN
+          : stage === 1
+            ? {
+                rows: MOB_ART.pepperkake.rows,
+                palette: {
+                  ...MOB_ART.pepperkake.palette,
+                  b: '#f4d6e4',
+                  w: '#ff7eb6',
+                  r: '#7fd8ff',
+                },
+              }
+            : MOB_ART.pepperkake;
+      return {
+        sprite: paint(`bakeri:${stage}`, art.rows, art.palette),
+        size: 16 * (stage === 2 ? 7 : 6),
+        name: `${name} (${e.lvl})`,
+        barColor: '#c98a4b',
+        barWidth: 140,
+        important: true,
+      };
+    }
     if (raid.kind === 'troll') {
       return {
         sprite: paint('trollking', TROLL_KING.rows, TROLL_KING.palette),
@@ -2967,7 +3690,12 @@ const enemyLook = (e: Enemy, game: Game): Look => {
       };
     }
     return {
-      sprite: abakuSprite('#3a0f4f', 'none', {}, e.ang, true),
+      sprite: abakuSprite(
+        { ...DEFAULT_LOOKS, accessory: 'none' },
+        {},
+        e.ang,
+        true,
+      ),
       size: 16 * 6.5,
       name: `${name} (${e.lvl})`,
       barColor: enraged ? '#ff4d4d' : '#c792ea',
@@ -3009,7 +3737,7 @@ const drawEnemy = (
   if (e.bam && (e.engagedUntil ?? 0) > now) {
     glow(ctx, e.x, e.y, s * 0.9, e.bam.color, 0.4);
   }
-  if (e.variant === 'seal' || e.variant === 'totem' || e.variant === 'core') {
+  if (e.variant === 'seal' || e.variant === 'core' || e.variant === 'goblin') {
     glow(
       ctx,
       e.x,
@@ -3060,6 +3788,11 @@ const drawEnemy = (
     ctx.stroke();
     ctx.restore();
   }
+  if (now < (e.exposedUntil ?? 0)) {
+    later((c) =>
+      text(c, '▼ svekket', e.x, top - (boss ? 6 : 20), '#c792ea', 11),
+    );
+  }
   if (boss) return;
   const near = Math.hypot(e.x - game.x, e.y - game.y) < 260;
   const hurt = e.hp < e.maxHp;
@@ -3083,9 +3816,11 @@ const SWING_TIME = 0.24;
 
 const ULT_END = ULT_HITS[ULT_HITS.length - 1][0] + 0.3;
 
-const ultTime = (a: Anim, now: number) => {
+const ultTime = (cls: Cls, a: Anim, now: number) => {
   const t = now - a.atkAt;
-  return a.atkSk === 'ult' && t >= 0 && t < ULT_END ? t : null;
+  return cls === 'damage' && a.atkSk === 'ult' && t >= 0 && t < ULT_END
+    ? t
+    : null;
 };
 
 const drawUlt = (
@@ -3140,7 +3875,7 @@ const drawUlt = (
 };
 
 const weaponPose = (cls: Cls, a: Anim, now: number, block: boolean) => {
-  const ult = ultTime(a, now);
+  const ult = ultTime(cls, a, now);
   if (ult !== null) {
     if (ult < ULT_WINDUP)
       return { turn: -2.4 * (ult / ULT_WINDUP) ** 0.5, reach: 4 };
@@ -3242,7 +3977,7 @@ const drawPlayer = (
 ) => {
   const id = `p:${p.id}`;
   const size = 16 * PX;
-  const sprite = abakuSprite(p.color, p.acc, p.gear, p.ang);
+  const sprite = abakuSprite(lookOf(p), p.gear, p.ang);
   const a = track(id, p.x, p.y, p.hp, now);
   if (p.atk !== undefined && a.atk !== p.atk) {
     if (a.atk !== undefined) {
@@ -3312,6 +4047,34 @@ const drawPlayer = (
     ctx.restore();
     glow(ctx, p.x, p.y, 40, '#fff3b0', 0.6);
   }
+  if (p.stun && !p.dead) {
+    for (let i = 0; i < 3; i++) {
+      const a = now * 5 + (i * Math.PI * 2) / 3;
+      square(
+        ctx,
+        p.x + Math.cos(a) * 16,
+        p.y - 46 + Math.sin(a) * 5,
+        PX,
+        '#ffe066',
+      );
+    }
+  }
+  if (p.heat && !p.dead) {
+    text(ctx, `${p.heat}`, p.x + 22, p.y - 40, '#ff7043', 14);
+  }
+  if (p.frost && !p.dead) {
+    glow(ctx, p.x, p.y, 34, '#9fe7ff', 0.55);
+    for (let i = 0; i < 3; i++) {
+      const a = now * 1.5 + (i * Math.PI * 2) / 3;
+      square(
+        ctx,
+        p.x + Math.cos(a) * 18,
+        p.y - 6 + Math.sin(a) * 8,
+        PX,
+        '#e6fbff',
+      );
+    }
+  }
   if (p.bless && !p.dead) {
     for (let i = 0; i < 4; i++) {
       const a = now * 2 + (i * Math.PI) / 2;
@@ -3335,8 +4098,11 @@ const drawPlayer = (
       0.15 + glowAmount * 0.25,
     );
   }
-  const lunge = a.atkSk === 'ult' ? 0 : 1 - (now - a.atkAt) / SWING_TIME;
-  const ult = p.dead ? null : ultTime(a, now);
+  const lunge =
+    a.atkSk === 'ult' && p.cls === 'damage'
+      ? 0
+      : 1 - (now - a.atkAt) / SWING_TIME;
+  const ult = p.dead ? null : ultTime(p.cls, a, now);
   if (ult !== null) drawUlt(ctx, p, ult, false);
   const behind = !p.dead && Math.sin(p.ang) < -0.3;
   if (behind) drawWeapon(ctx, p, a, p.x, p.y + 4, now);
@@ -3747,6 +4513,7 @@ const drawFx = (ctx: CanvasRenderingContext2D, f: Fx, now: number) => {
       ctx.globalAlpha = 1;
     }
   }
+  const v = Math.round(f.v ?? 0);
   const value =
     f.kind === 'miss'
       ? 'Unnvikt'
@@ -3755,10 +4522,10 @@ const drawFx = (ctx: CanvasRenderingContext2D, f: Fx, now: number) => {
         : f.kind === 'steal'
           ? 'SVAK'
           : f.kind === 'slow'
-            ? `-${f.v}% fart`
+            ? `-${v}% fart`
             : f.kind === 'gold'
-              ? `+${f.v} g`
-              : `${f.kind === 'heal' || f.kind === 'healcrit' ? '+' : ''}${f.v}`;
+              ? `+${v} g`
+              : `${f.kind === 'heal' || f.kind === 'healcrit' ? '+' : ''}${v}`;
   const big =
     f.kind === 'crit' || f.kind === 'backcrit' || f.kind === 'healcrit';
   const pop = 1 + Math.max(0, 1 - age / 0.12) * 0.6;
@@ -3824,8 +4591,8 @@ export const draw = (canvas: HTMLCanvasElement, game: Game, now: number) => {
   const viewW = canvas.width < 700 ? 600 : VIEW_W;
   const scale = canvas.width / viewW;
   const viewH = canvas.height / scale;
-  const worldW = game.raid ? ARENA.w : OVERWORLD.w;
-  const worldH = game.raid ? ARENA.h : OVERWORLD.h;
+  const worldW = game.raid || game.duel ? ARENA.w : OVERWORLD.w;
+  const worldH = game.raid || game.duel ? ARENA.h : OVERWORLD.h;
 
   if (game.hp < lastHp - 1 && !game.dead) {
     const power = Math.min(9, ((lastHp - game.hp) / game.maxHp) * 50);
@@ -3868,7 +4635,8 @@ export const draw = (canvas: HTMLCanvasElement, game: Game, now: number) => {
 
   drawGround(b, game, now, view);
   if (game.raid?.terrain.length) drawTerrain(b, game, now);
-  if (!game.raid) game.bags.forEach((bag) => drawBag(b, bag, now));
+  if (!game.raid && !game.duel)
+    game.bags.forEach((bag) => drawBag(b, bag, now));
 
   const tele = new Map(game.tele.map((t) => [t.id, t]));
   lastTele.forEach((t, id) => {
@@ -3907,6 +4675,9 @@ export const draw = (canvas: HTMLCanvasElement, game: Game, now: number) => {
     cls: game.c.cls,
     color: game.c.color,
     acc: game.c.accessory,
+    hat: game.c.hat,
+    face: game.c.face,
+    trim: game.c.trim,
     lvl: game.c.level,
     x: game.x,
     y: game.y,
@@ -3917,6 +4688,9 @@ export const draw = (canvas: HTMLCanvasElement, game: Game, now: number) => {
     dodge: now < game.iframesUntil,
     block: game.block,
     bless: now < game.blessUntil,
+    frost: now < game.frostUntil,
+    stun: now < game.stunUntil,
+    heat: game.heat,
     dp: now < game.dpUntil ? 1 : 0,
     thrall: game.thrall,
     gear: Object.fromEntries(
@@ -3942,7 +4716,11 @@ export const draw = (canvas: HTMLCanvasElement, game: Game, now: number) => {
   const players = [...game.remotes.values()].filter(
     (r) => r.zone === game.zone,
   );
-  const place = game.raid ? game.raid.id : `${game.zone}:${game.region.id}`;
+  const place = game.raid
+    ? game.raid.id
+    : game.duel
+      ? game.duel.id
+      : `${game.zone}:${game.region.id}`;
   const seen = new Map<string, Corpse>();
   const drawables = [
     ...game.enemies.map((e) => ({
@@ -4006,6 +4784,9 @@ export const draw = (canvas: HTMLCanvasElement, game: Game, now: number) => {
 
   if (game.raid?.fimbul) drawFimbulMechanics(b, game, now);
   if (game.raid?.troll) drawTrollMechanics(b, game, now);
+  drawMechaLaser(b, game, now);
+  drawBakeriMechanics(b, game, now);
+  drawShare(b, game, now);
   if (now < game.slowUntil) {
     b.strokeStyle = 'rgba(127, 216, 255, 0.75)';
     b.lineWidth = PX;
@@ -4090,24 +4871,6 @@ export const draw = (canvas: HTMLCanvasElement, game: Game, now: number) => {
     ctx.fillRect(0, 0, canvas.width, canvas.height);
   }
   return view;
-};
-
-export const screenToWorld = (
-  view: View | null,
-  canvas: HTMLCanvasElement,
-  clientX: number,
-  clientY: number,
-) => {
-  if (!view) return null;
-  const rect = canvas.getBoundingClientRect();
-  const px = ((clientX - rect.left) / rect.width) * canvas.width;
-  const py = ((clientY - rect.top) / rect.height) * canvas.height;
-  const viewW = canvas.width / view.scale;
-  const viewH = canvas.height / view.scale;
-  return {
-    x: view.cx - viewW / 2 + px / view.scale,
-    y: view.cy - viewH / 2 + py / view.scale,
-  };
 };
 
 export type { View };

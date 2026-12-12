@@ -1,17 +1,26 @@
 import { Button } from '@webkom/lego-bricks';
 import cx from 'classnames';
-import { Coins, Hammer, X } from 'lucide-react';
+import { Coins, Hammer, RotateCw, Scroll, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import styles from './JuleRpg.module.css';
 import { ItemSprite } from './PixelIcon';
+import { ROLLED_COLOR, STAT_NAMES, statValue } from './StatLines';
 import {
   FAIL_STACK_BONUS,
+  MATERIAL_NAMES,
+  RAID_DEFS,
+  makeMaterial,
   RARITY_COLORS,
   baseUpgradeChance,
   canUpgrade,
-  statsAt,
+  countMaterial,
+  itemBaseStats,
+  itemBonusStats,
+  canReroll,
+  rerollCost,
   upgradeChance,
   upgradeCost,
+  upgradeMaterials,
 } from './data';
 import type { Item, ItemStats } from './data';
 import type { Game } from './game';
@@ -19,14 +28,6 @@ import type { CSSProperties } from 'react';
 
 const CHARGE_MS = 1300;
 const RESULT_MS = 2200;
-
-const STAT_LABELS: [keyof ItemStats, string][] = [
-  ['atk', 'Angrep'],
-  ['def', 'Forsvar'],
-  ['hp', 'Liv'],
-  ['crit', 'Teknikk'],
-  ['haste', 'Fart'],
-];
 
 type Phase = 'idle' | 'charging' | 'success' | 'fail';
 
@@ -50,6 +51,11 @@ export const Enchant = ({
 }) => {
   const [phase, setPhase] = useState<Phase>('idle');
   const [run, setRun] = useState(0);
+  const [mode, setMode] = useState<'upgrade' | 'reroll'>('upgrade');
+  const [change, setChange] = useState<{
+    before: ItemStats;
+    after: ItemStats;
+  } | null>(null);
   const timer = useRef<number>();
   const slot = useRef<HTMLDivElement>(null);
   useEffect(() => () => window.clearTimeout(timer.current), []);
@@ -78,20 +84,48 @@ export const Enchant = ({
   const chance = upgradeChance(item);
   const base = baseUpgradeChance(item);
   const fails = item.fails ?? 0;
-  const current = statsAt(item, plus);
-  const next = statsAt(item, plus + 1);
   const busy = phase === 'charging';
+  const material = upgradeMaterials(item);
+  const owned = material ? countMaterial(game.c.inventory, material.kind) : 0;
+  const short = !!material && owned < material.amount;
+  const scrolls = game.c.inventory.reduce(
+    (sum, entry) => sum + (entry.type === 'scroll' ? (entry.amount ?? 1) : 0),
+    0,
+  );
+  const reroll = rerollCost(item);
+  const rerollable = canReroll(item);
+  const rolledNow = itemBonusStats(item);
+  const baseNow = itemBaseStats(item);
+  const nextBase = itemBaseStats({ ...item, upgrade: plus + 1 });
+  const nextRolled = itemBonusStats({ ...item, upgrade: plus + 1 });
 
-  const start = () => {
+  const start = (guaranteed = false) => {
+    setMode('upgrade');
+    setChange(null);
     setPhase('charging');
     setRun((n) => n + 1);
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => {
-      const result = game.upgrade(item);
+      const result = game.upgrade(item, performance.now() / 1000, guaranteed);
       if (result === null) {
         setPhase('idle');
         return;
       }
+      setPhase(result ? 'success' : 'fail');
+      timer.current = window.setTimeout(() => setPhase('idle'), RESULT_MS);
+    }, CHARGE_MS);
+  };
+
+  const startReroll = () => {
+    setMode('reroll');
+    setChange(null);
+    setPhase('charging');
+    setRun((n) => n + 1);
+    const before = itemBonusStats(item);
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => {
+      const result = game.reroll(item);
+      if (result) setChange({ before, after: itemBonusStats(item) });
       setPhase(result ? 'success' : 'fail');
       timer.current = window.setTimeout(() => setPhase('idle'), RESULT_MS);
     }, CHARGE_MS);
@@ -136,10 +170,13 @@ export const Enchant = ({
               style={{ '--a': `${i * 30}deg` } as CSSProperties}
             />
           ))}
-          {phase === 'success' && (
+          {phase === 'success' && mode === 'upgrade' && (
             <strong className={styles.forgePop}>+{plus}!</strong>
           )}
-          {phase === 'fail' && (
+          {phase === 'success' && mode === 'reroll' && (
+            <strong className={styles.forgePop}>Nye stats!</strong>
+          )}
+          {phase === 'fail' && mode === 'upgrade' && (
             <strong className={styles.forgeFailText}>
               Mislyktes
               <span>+{FAIL_STACK_BONUS}% neste gang</span>
@@ -151,29 +188,86 @@ export const Enchant = ({
         </span>
       </div>
 
+      {mode === 'reroll' && change && (
+        <div className={styles.rerollChanges}>
+          {STAT_NAMES.filter(
+            ([key]) => change.before[key] > 0 || change.after[key] > 0,
+          ).map(([key, label]) => {
+            const before = change.before[key];
+            const after = change.after[key];
+            return (
+              <div
+                key={key}
+                className={cx(
+                  after > before && styles.diffUp,
+                  after < before && styles.diffDown,
+                )}
+              >
+                <span>{label}</span>
+                <span>{before ? `+${statValue(key, before)}` : '–'}</span>
+                <span>→</span>
+                <strong>{after ? `+${statValue(key, after)}` : '–'}</strong>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
       {maxed ? (
         <p className={styles.enchantMaxed}>Gjenstanden er fullt oppgradert.</p>
       ) : (
         <>
           <div className={styles.enchantStats}>
-            {STAT_LABELS.filter(([key]) => next[key] > 0).map(
-              ([key, label]) => (
-                <div key={key}>
-                  <span>{label}</span>
-                  <span>{current[key]}</span>
-                  <span
-                    className={cx(
-                      next[key] > current[key] && styles.enchantNext,
-                    )}
-                  >
-                    {next[key]}
-                    {next[key] > current[key] &&
-                      ` (+${next[key] - current[key]})`}
-                  </span>
-                </div>
+            {[
+              ...STAT_NAMES.filter(([key]) => nextBase[key] > 0).map(
+                ([key, label]) => ({
+                  key,
+                  label,
+                  now: baseNow[key],
+                  next: nextBase[key],
+                  rolled: false,
+                }),
               ),
-            )}
+              ...STAT_NAMES.filter(([key]) => nextRolled[key] > 0).map(
+                ([key, label]) => ({
+                  key,
+                  label,
+                  now: rolledNow[key],
+                  next: nextRolled[key],
+                  rolled: true,
+                }),
+              ),
+            ].map(({ key, label, now, next: after, rolled }) => (
+              <div
+                key={`${key}-${rolled}`}
+                style={rolled ? { color: ROLLED_COLOR } : undefined}
+              >
+                <span>{label}</span>
+                <span>{statValue(key, now)}</span>
+                <span className={cx(after > now && styles.enchantNext)}>
+                  {statValue(key, after)}
+                  {after > now && ` (+${after - now})`}
+                </span>
+              </div>
+            ))}
           </div>
+
+          {material && (
+            <div
+              className={cx(styles.materialNeed, short && styles.materialShort)}
+            >
+              <ItemSprite item={makeMaterial(material.kind, 1)} size={32} />
+              <div>
+                <strong>
+                  Krever {material.amount} × {MATERIAL_NAMES[material.kind]} per
+                  forsøk
+                </strong>
+                <span>
+                  Du har {owned} · dropper fra {RAID_DEFS[material.kind].name}
+                </span>
+              </div>
+            </div>
+          )}
 
           <div className={styles.enchantChance}>
             <div className={styles.chanceHead}>
@@ -198,18 +292,47 @@ export const Enchant = ({
 
           <Button
             className={styles.enchantButton}
-            disabled={busy || game.c.gold < cost}
-            onPress={start}
+            disabled={busy || game.c.gold < cost || short}
+            onPress={() => start()}
           >
             <Coins size={16} />
-            {busy ? 'Smir…' : `Oppgrader for ${cost.toLocaleString('nb-NO')} g`}
+            {busy
+              ? 'Smir…'
+              : short && material
+                ? `Mangler ${MATERIAL_NAMES[material.kind]}`
+                : `Oppgrader for ${cost.toLocaleString('nb-NO')} g`}
           </Button>
+          {scrolls > 0 && (
+            <Button
+              className={styles.enchantButton}
+              disabled={busy || game.c.gold < cost || short}
+              onPress={() => start(true)}
+            >
+              <Scroll size={16} />
+              Bruk skriftrull, garantert ({scrolls})
+            </Button>
+          )}
           {game.c.gold < cost && (
             <span className={styles.itemMeta}>
               Du har {game.c.gold.toLocaleString('nb-NO')} g
             </span>
           )}
         </>
+      )}
+      {rerollable && (
+        <Button
+          className={styles.enchantButton}
+          disabled={busy || game.c.gold < reroll}
+          onPress={startReroll}
+        >
+          <RotateCw size={16} />
+          Rull på nytt · {reroll.toLocaleString('nb-NO')} g
+        </Button>
+      )}
+      {rerollable && game.c.gold < reroll && (
+        <span className={styles.itemMeta}>
+          Du har {game.c.gold.toLocaleString('nb-NO')} g
+        </span>
       )}
     </aside>
   );

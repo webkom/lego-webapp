@@ -179,6 +179,7 @@ const SET_PALETTE: Record<SetId, [string, string, string]> = {
   isfjell: ['#2a6d85', '#61c3df', '#d8f8ff'],
   mekanisk: ['#4a3a26', '#8f6a32', '#f0b45a'],
   troll: ['#2f3d24', '#5f7a3c', '#c9b26a'],
+  pepperkake: ['#5a3418', '#a8662e', '#f6e3c4'],
   evig: ['#352456', '#6e55a8', '#cbb6ff'],
 };
 
@@ -198,6 +199,20 @@ const itemPalette = (item: Item): Palette => {
     shade(rarity, 0.4),
   ];
   const accent = item.type === 'charm' ? charmAccent(item) : rarity;
+  if (item.type === 'lootbag') {
+    return {
+      k: '#141018',
+      d: '#5a3a1f',
+      m: '#8b5a2b',
+      l: '#b98a52',
+      a: rarity,
+      b: shade(rarity, -0.35),
+      c: shade(rarity, 0.45),
+      g: '#fff6c2',
+      s: '#6b4a2b',
+      w: '#ffffff',
+    };
+  }
   return {
     k: '#141018',
     d: body[0],
@@ -485,13 +500,56 @@ const drawCharm = (grid: Grid, variant: number) => {
   }
 };
 
+const drawMaterial = (grid: Grid) => {
+  line(grid, 8, 2, 13, 8, 'b');
+  line(grid, 8, 2, 3, 8, 'b');
+  disc(grid, 8, 9, 4, 'a');
+  rect(grid, 6, 6, 4, 2, 'c');
+  put(grid, 7, 8, 'w');
+  put(grid, 8, 8, 'w');
+  put(grid, 8, 10, 'b');
+};
+
+const drawScroll = (grid: Grid) => {
+  rect(grid, 4, 3, 8, 10, 'l');
+  rect(grid, 3, 2, 10, 2, 'm');
+  rect(grid, 3, 12, 10, 2, 'm');
+  for (let y = 6; y <= 10; y += 2) {
+    rect(grid, 6, y, 4, 1, 'b');
+  }
+  put(grid, 7, 9, 'g');
+};
+
+const drawSack = (grid: Grid) => {
+  put(grid, 6, 1, 'm');
+  put(grid, 9, 1, 'm');
+  rect(grid, 6, 2, 4, 1, 'm');
+  rect(grid, 6, 3, 4, 1, 'a');
+  rect(grid, 5, 4, 6, 1, 'm');
+  rect(grid, 4, 5, 8, 1, 'm');
+  rect(grid, 3, 6, 10, 1, 'm');
+  rect(grid, 2, 7, 12, 5, 'm');
+  rect(grid, 3, 12, 10, 1, 'm');
+  rect(grid, 4, 13, 8, 1, 'd');
+  rect(grid, 3, 7, 2, 3, 'l');
+  rect(grid, 5, 6, 1, 1, 'l');
+  rect(grid, 7, 8, 3, 3, 'a');
+  put(grid, 8, 9, 'g');
+};
+
 export const itemSprite = (item: Item) => {
-  const key = `item:${item.slot}:${item.wclass}:${item.rarity}:${item.set ?? ''}:${item.name}:${item.level}:${item.cls ?? ''}`;
+  const key = `item:${item.type}:${item.slot}:${item.wclass}:${item.rarity}:${item.set ?? ''}:${item.name}:${item.level}:${item.cls ?? ''}`;
   const cached = cache.get(key);
   if (cached) return cached;
   const grid = blank();
   const variant = hash(`${item.name}:${item.level}`) % 4;
-  if (item.slot === 'weapon') {
+  if (item.type === 'material') {
+    drawMaterial(grid);
+  } else if (item.type === 'scroll') {
+    drawScroll(grid);
+  } else if (item.type === 'lootbag') {
+    drawSack(grid);
+  } else if (item.slot === 'weapon') {
     if (item.wclass === 'staff') drawStaff(grid, variant);
     else if (item.wclass === 'shield') drawShield(grid, variant);
     else drawSword(grid, variant);

@@ -1,4 +1,5 @@
-import { pick, rand } from '../engine/math';
+import { clamp, mulberry, nearest, pick, rand } from '../engine/math';
+import type { Vec } from '../engine/math';
 
 export type Cls = 'tank' | 'healer' | 'damage';
 export type SkillKey = 'primary' | 'secondary' | 'q' | 'e' | 'ult' | 'dodge';
@@ -30,8 +31,10 @@ export type SetId =
   | 'isfjell'
   | 'mekanisk'
   | 'troll'
+  | 'pepperkake'
   | 'evig';
 export type RegionId =
+  | 'start'
   | 'town'
   | 'skog'
   | 'hauger'
@@ -42,7 +45,13 @@ export type RegionId =
   | 'nordlys'
   | 'grotter'
   | 'tinde';
-export type RaidKind = 'abakua' | 'mecha' | 'troll' | 'dragon6' | 'dragon20';
+export type RaidKind =
+  | 'abakua'
+  | 'mecha'
+  | 'bakeri'
+  | 'troll'
+  | 'dragon6'
+  | 'dragon20';
 export type DragonKind = 'frost' | 'ember' | 'storm' | 'aurora';
 
 export type ItemStats = {
@@ -51,12 +60,13 @@ export type ItemStats = {
   hp: number;
   crit: number;
   haste: number;
+  block: number;
 };
 
 export type Item = {
   id: string;
-  type: 'weapon' | 'armor' | 'charm';
-  slot: Slot;
+  type: 'weapon' | 'armor' | 'charm' | 'material' | 'scroll' | 'lootbag';
+  slot: Slot | null;
   wclass: WeaponClass | null;
   rarity: Rarity;
   name: string;
@@ -65,13 +75,33 @@ export type Item = {
   fails?: number;
   set?: SetId;
   base?: ItemStats;
+  /** Random bonus stats rolled on top of the item's intrinsic stats */
+  bonus?: ItemStats;
+  intrinsic?: ItemStats;
+  /** Material stack size, or scroll count */
+  amount?: number;
+  /** Dungeon that dropped the item */
+  source?: RaidKind;
+  /** Material kind for material items */
+  material?: RaidKind;
+  contents?: Item[];
   atk: number;
   def: number;
   hp: number;
   crit: number;
   haste: number;
+  block?: number;
   cls?: Cls;
 };
+
+export const SLOT_LABEL = (item: Item) =>
+  item.type === 'material'
+    ? 'Materiale'
+    : item.type === 'scroll'
+      ? 'Skriftrull'
+      : item.type === 'lootbag'
+        ? 'Sekk'
+        : SLOT_NAMES[item.slot ?? 'charm'];
 
 export const OVERWORLD = { w: 10800, h: 7900 };
 export const TOWN = { x: 300, y: 3500, w: 1000, h: 900 };
@@ -120,12 +150,24 @@ export const VILLAGERS: {
 ];
 export const SPAWN = { x: 800, y: 3950 };
 export const ARENA = { x: 600, y: 600, r: 540, w: 1200, h: 1200 };
+export const DUEL_ARENA_R = 380;
+/** Front of the AUKSJON building in the town centre */
+export const AUCTION_HOUSE = {
+  x: TOWN.x + TOWN.w / 2,
+  y: TOWN.y + TOWN.h / 2 + 232,
+};
+export const AUCTION_RADIUS = 130;
 
 export const MECHA_HAZARDS = [
   { x: ARENA.x, y: ARENA.y - 300, r: 58 },
   { x: ARENA.x, y: ARENA.y + 300, r: 58 },
   { x: ARENA.x - 250, y: ARENA.y, r: 58 },
   { x: ARENA.x + 250, y: ARENA.y, r: 58 },
+];
+
+export const MECHA_BELTS = [
+  { x: ARENA.x - 150, y: ARENA.y - 160, w: 300, h: 70, dx: 120, dy: 0 },
+  { x: ARENA.x - 150, y: ARENA.y + 90, w: 300, h: 70, dx: -120, dy: 0 },
 ];
 
 export const MECHA_OBSTACLES = [
@@ -137,7 +179,12 @@ export const MECHA_OBSTACLES = [
 
 export const MAX_LEVEL = 70;
 export const xpNext = (level: number) =>
-  Math.round(220 * Math.pow(1.07, level - 1));
+  Math.max(
+    20,
+    Math.round(
+      220 * Math.pow(1.06, level - 1) * Math.min(1, (level / 12) ** 2),
+    ),
+  );
 export const BASE_HP: Record<Cls, number> = {
   tank: 220,
   healer: 150,
@@ -145,9 +192,9 @@ export const BASE_HP: Record<Cls, number> = {
 };
 export const SPEED = 220;
 export const BLOCK_SPEED = 90;
-export const INVENTORY_SIZE = 24;
+export const INVENTORY_SIZE = 32;
 export const MAX_LISTINGS = 8;
-export const DODGE_CD = 4;
+export const DODGE_CD = 2.8;
 export const DODGE_CHARGES = 2;
 export const DODGE_WINDOW = 1.5;
 export const RESPAWN_DELAY = 4;
@@ -219,19 +266,76 @@ export const ULT_HITS: [number, number][] = [
 
 export const COLORS = [
   '#d1201b',
-  '#1e6fd9',
-  '#3c9a3c',
-  '#f2c94c',
-  '#8e44ad',
   '#e67e22',
+  '#f2c94c',
+  '#3c9a3c',
+  '#16a085',
+  '#1e6fd9',
+  '#5c6bc0',
+  '#8e44ad',
+  '#e91e8c',
+  '#8d6e63',
+  '#78909c',
+  '#37474f',
 ];
-export const ACCESSORIES = ['none', 'scarf', 'antlers', 'bell'] as const;
+export const TRIMS = [
+  '#2e7d32',
+  '#c62828',
+  '#1565c0',
+  '#eceff1',
+  '#f2c94c',
+  '#6a1b9a',
+  '#263238',
+];
+export const ACCESSORIES = ['none', 'scarf', 'bell', 'bowtie'] as const;
 export type Accessory = (typeof ACCESSORIES)[number];
 export const ACCESSORY_NAMES: Record<Accessory, string> = {
   none: 'Ingen',
   scarf: 'Skjerf',
-  antlers: 'Reinsdyrgevir',
   bell: 'Bjelle',
+  bowtie: 'Sløyfe',
+};
+export const HATS = [
+  'none',
+  'antlers',
+  'santa',
+  'beanie',
+  'crown',
+  'earmuffs',
+  'halo',
+] as const;
+export type Hat = (typeof HATS)[number];
+export const HAT_NAMES: Record<Hat, string> = {
+  none: 'Ingen',
+  antlers: 'Reinsdyrgevir',
+  santa: 'Nisselue',
+  beanie: 'Topplue',
+  crown: 'Krone',
+  earmuffs: 'Øreklokker',
+  halo: 'Glorie',
+};
+export const FACES = ['none', 'shades', 'glasses', 'rudolf', 'grumpy'] as const;
+export type Face = (typeof FACES)[number];
+export const FACE_NAMES: Record<Face, string> = {
+  none: 'Vanlig',
+  shades: 'Solbriller',
+  glasses: 'Briller',
+  rudolf: 'Rudolfnese',
+  grumpy: 'Gretten',
+};
+export type Looks = {
+  color: string;
+  accessory: Accessory;
+  hat: Hat;
+  face: Face;
+  trim: string;
+};
+export const DEFAULT_LOOKS: Looks = {
+  color: COLORS[0],
+  accessory: 'scarf',
+  hat: 'none',
+  face: 'none',
+  trim: TRIMS[0],
 };
 
 export const ARMOR_SLOTS: ArmorSlot[] = ['head', 'chest', 'legs', 'feet'];
@@ -241,7 +345,7 @@ export const SLOT_NAMES: Record<Slot, string> = {
   chest: 'Kropp',
   legs: 'Bein',
   feet: 'Føtter',
-  charm: 'Sjarm',
+  charm: 'Smykke',
 };
 
 export const RARITY_NAMES: Record<Rarity, string> = {
@@ -363,17 +467,21 @@ export const itemClass = (item: Item): Cls | null =>
         ) ?? null)
       : null;
 
+export const isGear = (item: Item) =>
+  item.type === 'weapon' || item.type === 'armor' || item.type === 'charm';
+
 export const MAX_UPGRADE = 9;
 const FIRST_RISKY_UPGRADE = 6;
 export const canUpgrade = (item: Item) =>
-  item.type !== 'charm' && (item.upgrade ?? 0) < MAX_UPGRADE;
+  (item.type === 'weapon' || item.type === 'armor') &&
+  (item.upgrade ?? 0) < MAX_UPGRADE;
 const UPGRADE_BASE_COST: Record<Rarity, number> = {
   common: 10,
   rare: 20,
   epic: 40,
   legendary: 80,
-  mythic: 160,
-  celestial: 320,
+  mythic: 120,
+  celestial: 200,
 };
 const UPGRADE_RARITY_PENALTY: Record<Rarity, number> = {
   common: 0,
@@ -401,10 +509,15 @@ export const upgradeChance = (item: Item) =>
 export const baseUpgradeChance = (item: Item) => {
   const target = (item.upgrade ?? 0) + 1;
   if (target < FIRST_RISKY_UPGRADE) return 100;
-  const base =
-    80 -
-    ((target - FIRST_RISKY_UPGRADE) / (MAX_UPGRADE - FIRST_RISKY_UPGRADE)) * 40;
-  return Math.max(5, Math.round(base) - UPGRADE_RARITY_PENALTY[item.rarity]);
+  const t =
+    (target - FIRST_RISKY_UPGRADE) / (MAX_UPGRADE - FIRST_RISKY_UPGRADE);
+  const levelPenalty = Math.min(20, Math.round((item.level - 1) * 0.3));
+  return Math.max(
+    5,
+    Math.round(80 - Math.pow(t, 1.35) * 45) -
+      UPGRADE_RARITY_PENALTY[item.rarity] -
+      levelPenalty,
+  );
 };
 
 const UPGRADE_STAT_GAIN = 0.06;
@@ -420,6 +533,7 @@ export const statsAt = (item: Item, upgrade: number): ItemStats => {
     hp: grow(base.hp),
     crit: grow(base.crit),
     haste: grow(base.haste),
+    block: grow(base.block || expectedBlock(item)),
   };
 };
 
@@ -438,6 +552,7 @@ export const normalizeItemUpgrade = (item: Item) => {
       hp: Math.round(item.hp / factor),
       crit: Math.round(item.crit / factor),
       haste: Math.round(item.haste / factor),
+      block: Math.round((item.block ?? 0) / factor),
     };
   }
   refreshItemStats(item);
@@ -450,31 +565,330 @@ export const applyUpgrade = (item: Item) => {
   refreshItemStats(item);
 };
 
+export const NAME_MAX = 16;
+export const cleanName = (value: unknown) => {
+  if (typeof value !== 'string') return '';
+  const name = value
+    .replace(/[^\p{L}\p{N} _-]/gu, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, NAME_MAX);
+  return name.length >= 2 ? name : '';
+};
+
 export const newId = () => Math.random().toString(36).slice(2, 12);
+
+export const MATERIAL_NAMES: Record<RaidKind, string> = {
+  abakua: 'Isslottkjerne',
+  mecha: 'Mekatannhjul',
+  bakeri: 'Pepperkakedeig',
+  troll: 'Trollstein',
+  dragon6: 'Dragekrystall',
+  dragon20: 'Stjernedragekrystall',
+};
+
+/** Randomized amount in each boss loot bag */
+export const MATERIAL_AMOUNTS: Record<RaidKind, [number, number]> = {
+  abakua: [1, 3],
+  mecha: [2, 4],
+  bakeri: [2, 4],
+  troll: [2, 5],
+  dragon6: [3, 6],
+  dragon20: [4, 8],
+};
+
+const RARITY_MATERIAL_COST: Partial<Record<Rarity, number>> = {
+  legendary: 1,
+  mythic: 2,
+  celestial: 3,
+};
+
+const FALLBACK_SOURCE: Partial<Record<Rarity, RaidKind>> = {
+  legendary: 'abakua',
+  mythic: 'mecha',
+  celestial: 'dragon20',
+};
+
+export const upgradeMaterials = (item: Item) => {
+  if (item.type !== 'weapon' && item.type !== 'armor') return null;
+  const amount = RARITY_MATERIAL_COST[item.rarity];
+  if (!amount) return null;
+  const kind = item.source ?? FALLBACK_SOURCE[item.rarity];
+  return kind ? { kind, amount } : null;
+};
+
+export const makeMaterial = (kind: RaidKind, amount: number): Item => ({
+  id: newId(),
+  type: 'material',
+  slot: null,
+  wclass: null,
+  material: kind,
+  rarity: 'rare',
+  name: MATERIAL_NAMES[kind],
+  level: 1,
+  upgrade: 0,
+  amount: Math.max(1, Math.round(amount)),
+  atk: 0,
+  def: 0,
+  hp: 0,
+  crit: 0,
+  haste: 0,
+});
+
+export const countMaterial = (inventory: Item[], kind: RaidKind) =>
+  inventory.reduce(
+    (sum, item) =>
+      item.type === 'material' && item.material === kind
+        ? sum + (item.amount ?? 1)
+        : sum,
+    0,
+  );
+
+/** Returns a new inventory with `amount` material consumed, or null if short */
+export const consumeMaterial = (
+  inventory: Item[],
+  kind: RaidKind,
+  amount: number,
+) => {
+  if (countMaterial(inventory, kind) < amount) return null;
+  let left = amount;
+  const next: Item[] = [];
+  for (const item of inventory) {
+    if (left <= 0 || item.type !== 'material' || item.material !== kind) {
+      next.push(item);
+      continue;
+    }
+    const have = item.amount ?? 1;
+    if (have <= left) {
+      left -= have;
+      continue;
+    }
+    next.push({ ...item, amount: have - left });
+    left = 0;
+  }
+  return next;
+};
+
+const RARITY_ORDER: Rarity[] = [
+  'common',
+  'rare',
+  'epic',
+  'legendary',
+  'mythic',
+  'celestial',
+];
+
+export const makeLootBag = (source: RaidKind, contents: Item[]): Item => ({
+  id: newId(),
+  type: 'lootbag',
+  slot: null,
+  wclass: null,
+  source,
+  contents,
+  rarity: contents.reduce<Rarity>(
+    (best, item) =>
+      RARITY_ORDER.indexOf(item.rarity) > RARITY_ORDER.indexOf(best)
+        ? item.rarity
+        : best,
+    'rare',
+  ),
+  name: 'Tyvegodssekk',
+  level: 1,
+  upgrade: 0,
+  atk: 0,
+  def: 0,
+  hp: 0,
+  crit: 0,
+  haste: 0,
+});
+
+export const UPGRADE_SCROLL_NAME = 'Smedens skriftrull';
+
+export const makeUpgradeScroll = (): Item => ({
+  id: newId(),
+  type: 'scroll',
+  slot: null,
+  wclass: null,
+  rarity: 'legendary',
+  name: UPGRADE_SCROLL_NAME,
+  level: 1,
+  upgrade: 0,
+  amount: 1,
+  atk: 0,
+  def: 0,
+  hp: 0,
+  crit: 0,
+  haste: 0,
+});
 
 const rollStat = (base: number, rarity: Rarity) =>
   Math.max(1, Math.round(base * RARITY_MULT[rarity] * rand(0.85, 1.15)));
 
-const addBonuses = (item: Item) => {
-  for (let i = 0; i < BONUS_ROLLS[item.rarity]; i++) {
+const emptyStats = (): ItemStats => ({
+  atk: 0,
+  def: 0,
+  hp: 0,
+  crit: 0,
+  haste: 0,
+  block: 0,
+});
+
+const rollBonuses = (rarity: Rarity, level: number): ItemStats => {
+  const bonus = emptyStats();
+  for (let i = 0; i < BONUS_ROLLS[rarity]; i++) {
     const stat = pick(['atk', 'def', 'hp', 'crit', 'haste'] as const);
     const spread = rand(0.7, 1.3);
-    if (stat === 'atk') item.atk += Math.round(1 + item.level * 0.4 * spread);
-    if (stat === 'def') item.def += Math.round(1 + item.level * 0.2 * spread);
-    if (stat === 'hp') item.hp += Math.round(5 + item.level * 2 * spread);
+    if (stat === 'atk') bonus.atk += Math.round(1 + level * 0.4 * spread);
+    if (stat === 'def') bonus.def += Math.round(1 + level * 0.2 * spread);
+    if (stat === 'hp') bonus.hp += Math.round(5 + level * 2 * spread);
     if (stat === 'crit')
-      item.crit += Math.round(rand(1, 3) * RARITY_MULT[item.rarity]);
+      bonus.crit += Math.round(rand(1, 3) * RARITY_MULT[rarity]);
     if (stat === 'haste')
-      item.haste += Math.round(rand(2, 4) * RARITY_MULT[item.rarity]);
+      bonus.haste += Math.round(rand(2, 4) * RARITY_MULT[rarity]);
   }
+  return bonus;
+};
+
+const addBonusStats = (item: Item, bonus: ItemStats) => {
+  item.atk += bonus.atk;
+  item.def += bonus.def;
+  item.hp += bonus.hp;
+  item.crit += bonus.crit;
+  item.haste += bonus.haste;
+};
+
+const addBonuses = (item: Item) => {
+  item.intrinsic = {
+    atk: item.atk,
+    def: item.def,
+    hp: item.hp,
+    crit: item.crit,
+    haste: item.haste,
+    block: item.block ?? 0,
+  };
+  const bonus = rollBonuses(item.rarity, item.level);
+  item.bonus = bonus;
+  addBonusStats(item, bonus);
   item.base = {
     atk: item.atk,
     def: item.def,
     hp: item.hp,
     crit: item.crit,
     haste: item.haste,
+    block: item.block ?? 0,
   };
   return item;
+};
+
+/** Reconstruct a legacy item's pre-bonus stats from its creation formula */
+const intrinsicStats = (item: Item): ItemStats => {
+  if (item.intrinsic) return item.intrinsic;
+  const mult = RARITY_MULT[item.rarity];
+  if (item.type === 'weapon') {
+    return {
+      atk: Math.round(
+        (3 + item.level * 2.4 + item.level * item.level * 0.012) * mult,
+      ),
+      def: 0,
+      hp: 0,
+      crit: 0,
+      haste: 0,
+      block:
+        item.wclass === 'shield' ? Math.round(blockBase(item.level) * mult) : 0,
+    };
+  }
+  if (item.type === 'armor') {
+    return {
+      atk: 0,
+      def: Math.round(
+        (1 + item.level * 0.3 + item.level * item.level * 0.002) * mult,
+      ),
+      hp: Math.round(
+        (5 + item.level * 2.5 + item.level * item.level * 0.03) * mult,
+      ),
+      crit: 0,
+      haste: 0,
+      block: 0,
+    };
+  }
+  return { ...(item.intrinsic ?? emptyStats()) };
+};
+
+export const canReroll = (item: Item) =>
+  (item.type === 'weapon' || item.type === 'armor') &&
+  BONUS_ROLLS[item.rarity] > 0;
+
+export const rerollItem = (item: Item) => {
+  if (!canReroll(item)) return false;
+  const intrinsic = intrinsicStats(item);
+  const bonus = rollBonuses(item.rarity, item.level);
+  item.intrinsic = intrinsic;
+  item.bonus = bonus;
+  Object.assign(item, intrinsic);
+  addBonusStats(item, bonus);
+  item.base = {
+    atk: item.atk,
+    def: item.def,
+    hp: item.hp,
+    crit: item.crit,
+    haste: item.haste,
+    block: item.block ?? intrinsic.block,
+  };
+  const current = statsAt(item, item.upgrade ?? 0);
+  item.atk = current.atk;
+  item.def = current.def;
+  item.hp = current.hp;
+  item.crit = current.crit;
+  item.haste = current.haste;
+  item.block = current.block;
+  return true;
+};
+
+export const rerollCost = (item: Item) =>
+  Math.max(100, Math.round(upgradeCost(item) * 0.6));
+
+const subtractStats = (a: ItemStats, b: ItemStats): ItemStats => ({
+  atk: Math.max(0, a.atk - b.atk),
+  def: Math.max(0, a.def - b.def),
+  hp: Math.max(0, a.hp - b.hp),
+  crit: Math.max(0, a.crit - b.crit),
+  haste: Math.max(0, a.haste - b.haste),
+  block: Math.max(0, a.block - b.block),
+});
+
+/** Bonus stat contribution at the item's current upgrade level */
+export const itemBonusStats = (item: Item): ItemStats => {
+  if (!isGear(item)) return emptyStats();
+  const raw =
+    item.bonus ??
+    subtractStats(
+      item.base ?? {
+        atk: item.atk,
+        def: item.def,
+        hp: item.hp,
+        crit: item.crit,
+        haste: item.haste,
+        block: item.block ?? 0,
+      },
+      intrinsicStats(item),
+    );
+  const upgrade = item.upgrade ?? 0;
+  const mult = 1 + UPGRADE_STAT_GAIN * upgrade;
+  const grow = (value: number) =>
+    value > 0 ? Math.max(value + upgrade, Math.round(value * mult)) : 0;
+  return {
+    atk: grow(raw.atk),
+    def: grow(raw.def),
+    hp: grow(raw.hp),
+    crit: grow(raw.crit),
+    haste: grow(raw.haste),
+    block: grow(raw.block),
+  };
+};
+
+export const itemBaseStats = (item: Item): ItemStats => {
+  const current = statsAt(item, item.upgrade ?? 0);
+  return subtractStats(current, itemBonusStats(item));
 };
 
 export const gearLevel = (level: number) =>
@@ -484,6 +898,7 @@ export const makeWeapon = (
   wclass: WeaponClass,
   rarity: Rarity,
   rolledLevel = 1,
+  source?: RaidKind,
 ): Item => {
   const level = gearLevel(rolledLevel);
   return addBonuses({
@@ -492,6 +907,7 @@ export const makeWeapon = (
     slot: 'weapon',
     wclass,
     rarity,
+    source,
     level,
     upgrade: 0,
     name: `${levelNamePrefix(level)} ${WEAPON_NAMES[wclass][rarity]}`,
@@ -500,6 +916,7 @@ export const makeWeapon = (
     hp: 0,
     crit: 0,
     haste: 0,
+    block: wclass === 'shield' ? rollStat(blockBase(level), rarity) : 0,
   });
 };
 
@@ -564,7 +981,7 @@ const bandSet = (
 export const SETS: Record<SetId, SetDef> = {
   snofnugg: bandSet('snofnugg', 'Snøfnuggpansring', 'rare', [
     { pieces: 2, def: 6, hp: 50, text: '+6 forsvar, +50 liv' },
-    { pieces: 4, atk: 6, haste: 4, text: '+6 angrep, +4% fart' },
+    { pieces: 4, atk: 6, haste: 4, text: '+6 angrep, +4% angrepshastighet' },
   ]),
   vintervakt: bandSet('vintervakt', 'Vintervakt', 'epic', [
     { pieces: 2, def: 10, hp: 80, text: '+10 forsvar, +80 liv' },
@@ -589,7 +1006,17 @@ export const SETS: Record<SetId, SetDef> = {
       atk: 26,
       crit: 12,
       haste: 6,
-      text: '+26 angrep, +12 teknikk, +6% fart',
+      text: '+26 angrep, +12 teknikk, +6% angrepshastighet',
+    },
+  ]),
+  pepperkake: bandSet('pepperkake', 'Pepperkakerustning', 'mythic', [
+    { pieces: 2, def: 16, hp: 140, text: '+16 forsvar, +140 liv' },
+    {
+      pieces: 4,
+      atk: 22,
+      crit: 10,
+      haste: 5,
+      text: '+22 angrep, +10 teknikk, +5% angrepshastighet',
     },
   ]),
   evig: bandSet('evig', 'Evig vinter', 'celestial', [
@@ -639,8 +1066,11 @@ export const vendorBuyPrice = (item: Item) =>
     ),
   );
 
-export const vendorSellPrice = (item: Item) =>
-  Math.max(1, Math.round(vendorBuyPrice(item) * 0.35));
+export const vendorSellPrice = (item: Item) => {
+  if (item.type === 'material') return 10 * (item.amount ?? 1);
+  if (item.type === 'scroll') return 500;
+  return Math.max(1, Math.round(vendorBuyPrice(item) * 0.35));
+};
 
 export const makeVendorStock = (
   level: number,
@@ -776,22 +1206,26 @@ export const rollBossLoot = (kind: RaidKind, first: boolean) => {
     ? VINTERDRAGEN.level
     : kind === 'mecha'
       ? 45
-      : kind === 'troll'
-        ? 55
-        : BOSS.level;
-  const setId = setForLevel(level);
+      : kind === 'bakeri'
+        ? 50
+        : kind === 'troll'
+          ? 55
+          : BOSS.level;
+  const setId = kind === 'bakeri' ? 'pepperkake' : setForLevel(level);
   const rarity =
     kind === 'dragon20'
       ? 'celestial'
-      : dragon || kind === 'mecha' || kind === 'troll'
+      : dragon || kind !== 'abakua'
         ? 'mythic'
         : 'legendary';
   const items: Item[] = [
     makeSetItem(setId, pick(ARMOR_SLOTS), level),
-    makeWeapon(anyWeaponClass(), rarity, level),
+    makeWeapon(anyWeaponClass(), rarity, level, kind),
   ];
   if (first || Math.random() < 0.35)
     items.push(makeSetItem(setId, pick(ARMOR_SLOTS), level));
+  const [lo, hi] = MATERIAL_AMOUNTS[kind];
+  items.push(makeMaterial(kind, rand(lo, hi)));
   return items;
 };
 
@@ -817,7 +1251,7 @@ export const mobXp = (mobLevel: number, playerLevel: number) => {
 };
 
 export const mobGold = (level: number): [number, number] => {
-  const base = Math.round(2 + 1.2 * level + 0.035 * level * level);
+  const base = Math.round(3 + 1.5 * level + 0.06 * level * level);
   return [base, Math.round(base * 1.6)];
 };
 
@@ -830,8 +1264,6 @@ export const mobStats = (kind: MobKind, level: number) => {
     gold: mobGold(level),
   };
 };
-
-type Vec2 = { x: number; y: number };
 
 export type Region = {
   id: RegionId;
@@ -1029,6 +1461,17 @@ export const REGIONS: Region[] = [
       { kind: 'julegolem', from: 0.5, to: 1 },
     ],
   ),
+  region(
+    'start',
+    'Treningsleiren',
+    [20, 3600, 240, 700],
+    [1, 1],
+    'w',
+    'town',
+    '#eef3f8',
+    '#dbe5ef',
+    [],
+  ),
 ];
 
 export const regionById = (id: RegionId) =>
@@ -1075,11 +1518,15 @@ const inBox = (r: Region, x: number, y: number) =>
   x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
 
 const owner = (x: number, y: number): Region | null => {
-  const town = REGIONS[0];
-  if (inBox(town, x, y)) return town;
+  const exact = REGIONS.find(
+    (r) => (r.safe || r.id === 'start') && inBox(r, x, y),
+  );
+  if (exact) return exact;
   const wx = x + warpX(x, y);
   const wy = y + warpY(x, y);
-  return REGIONS.find((r) => !r.safe && inBox(r, wx, wy)) ?? null;
+  return (
+    REGIONS.find((r) => !r.safe && r.id !== 'start' && inBox(r, wx, wy)) ?? null
+  );
 };
 
 export const insideShape = (r: Region, x: number, y: number) =>
@@ -1159,10 +1606,10 @@ const barrierObstacles = (a: Region, b: Region) => {
   return list;
 };
 
-const outlineCache = new Map<RegionId, Vec2[]>();
+const outlineCache = new Map<RegionId, Vec[]>();
 
 /** The edge of a region's ground, traced outwards from the middle */
-export const regionOutline = (r: Region): Vec2[] => {
+export const regionOutline = (r: Region): Vec[] => {
   const cached = outlineCache.get(r.id);
   if (cached) return cached;
   const c = { x: r.x + r.w / 2, y: r.y + r.h / 2 };
@@ -1191,7 +1638,7 @@ export const neighbours = (id: RegionId) =>
 const center = (r: Region) => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
 
 /** Paths from every opening of a region to its middle */
-export const ROADS: { region: RegionId; from: Vec2; to: Vec2 }[] =
+export const ROADS: { region: RegionId; from: Vec; to: Vec }[] =
   REGIONS.flatMap((r) =>
     PORTALS.filter((p) => p.a === r.id || p.b === r.id).map((p) => ({
       region: r.id,
@@ -1200,7 +1647,7 @@ export const ROADS: { region: RegionId; from: Vec2; to: Vec2 }[] =
     })),
   );
 
-const segmentDistance = (p: Vec2, a: Vec2, b: Vec2) => {
+const segmentDistance = (p: Vec, a: Vec, b: Vec) => {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
   const len = dx * dx + dy * dy;
@@ -1210,7 +1657,7 @@ const segmentDistance = (p: Vec2, a: Vec2, b: Vec2) => {
   return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
 };
 
-export const nearRoad = (r: Region, p: Vec2, margin: number) =>
+export const nearRoad = (r: Region, p: Vec, margin: number) =>
   ROADS.some(
     (road) =>
       road.region === r.id && segmentDistance(p, road.from, road.to) < margin,
@@ -1265,13 +1712,6 @@ export const GATES: GateDef[] = [
   },
 ];
 
-const seeded = (seed: number) => () => {
-  seed = (seed + 0x6d2b79f5) | 0;
-  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-};
-
 export type Obstacle = { x: number; y: number; r: number; kind?: BarrierKind };
 
 const OBSTACLE_SIZE: Record<Region['decor'], [number, number, number]> = {
@@ -1297,8 +1737,8 @@ export const obstaclesIn = (id: RegionId): Obstacle[] => {
   const r = REGIONS[index];
   {
     const [count, min, max] = OBSTACLE_SIZE[r.decor];
-    const random = seeded(index * 7919 + 17);
-    const keepClear: Vec2[] = [
+    const random = mulberry(index * 7919 + 17);
+    const keepClear: Vec[] = [
       ...GATES.filter((g) => g.region === r.id).map((g) => g.spawn),
       ...BAM_TYPES.filter((b) => b.region === r.id).flatMap((b) => b.lairs),
     ];
@@ -1356,12 +1796,7 @@ export const respawnPoint = (x: number, y: number) => {
     const other = regionById(p.a === r.id ? p.b : p.a);
     return (other.levels?.[0] ?? 0) < floor;
   });
-  if (!entrances.length) return SPAWN;
-  return entrances.reduce((best, p) =>
-    Math.hypot(p.x - x, p.y - y) < Math.hypot(best.x - x, best.y - y)
-      ? p
-      : best,
-  );
+  return nearest(entrances, { x, y }) ?? SPAWN;
 };
 
 export const randomSpotInRegion = (r: Region) => {
@@ -1389,7 +1824,7 @@ export const mobSpawns = (id: RegionId): MobSpawn[] => {
   const r = REGIONS[index];
   const lairs = BAM_TYPES.flatMap((b) => b.lairs);
   {
-    const random = seeded(index * 104729 + 3);
+    const random = mulberry(index * 104729 + 3);
     const spawns: MobSpawn[] = [];
     spawnCache.set(id, spawns);
     if (!r.mobs.length) return spawns;
@@ -1434,7 +1869,7 @@ export type BamDef = {
   respawn: number;
   color: string;
   /** Fixed places in its biome where it can appear */
-  lairs: Vec2[];
+  lairs: Vec[];
 };
 
 export const BAM_PVP_RADIUS = 900;
@@ -1510,34 +1945,50 @@ export const BAM_TYPES: BamDef[] = [
   },
 ];
 
-export const SHIELD_RARITY_BONUS: Record<Rarity, number> = {
-  common: 0,
-  rare: 2,
-  epic: 4,
-  legendary: 7,
-  mythic: 10,
-  celestial: 14,
-};
+const blockBase = (level: number) => 6 + 2.2 * level + 0.01 * level * level;
 
-export const shieldPower = (shield: Item | null) => {
-  if (!shield || shield.wclass !== 'shield') return 0;
-  return (
-    shield.level +
-    (shield.upgrade ?? 0) * 2 +
-    SHIELD_RARITY_BONUS[shield.rarity]
-  );
-};
+const expectedBlock = (item: Item) =>
+  item.wclass === 'shield'
+    ? Math.round(blockBase(item.level) * RARITY_MULT[item.rarity])
+    : 0;
 
-export const blockReduction = (
-  shield: Item | null,
+export const shieldPower = (shield: Item | null) =>
+  shield?.wclass === 'shield' ? shield.block || expectedBlock(shield) : 0;
+
+export const BLOCK_ENERGY = 100;
+export const BLOCK_DRAIN = 5;
+export const BLOCK_HIT_COST = 6;
+export const BLOCK_MIN_START = 15;
+export const BLOCK_REGEN = 30;
+export const BLOCK_REGEN_DELAY = 1;
+export const PERFECT_BLOCK_WINDOW = 0.2;
+
+/** Shield quality relative to an on-level rare shield, weakened by level difference */
+export const blockStats = (
+  power: number,
+  level: number,
   attackerLevel: number,
-  damage: number,
+  maxHp: number,
 ) => {
-  const power = shieldPower(shield);
-  if (power <= 0) return 0;
-  const attack = attackerLevel + damage / 40;
-  const ratio = power / (power + attack);
-  return Math.max(0, Math.min(0.92, 0.08 + 0.95 * ratio));
+  const quality = power / (blockBase(level) * RARITY_MULT.rare);
+  const edge = clamp(Math.pow(1.07, level - attackerLevel), 0.4, 1.6);
+  return {
+    threshold: maxHp * 0.08 * quality * edge,
+    reduction: Math.min(0.9, 0.35 + 0.3 * quality * edge),
+    edge,
+  };
+};
+
+export const blockedDamage = (
+  damage: number,
+  stats: ReturnType<typeof blockStats>,
+  perfect: boolean,
+) => {
+  const threshold = stats.threshold * (perfect ? 2 : 1);
+  const reduction = perfect
+    ? Math.min(1, stats.reduction + 0.45 * stats.edge)
+    : stats.reduction;
+  return Math.max(0, damage - threshold) * (1 - reduction);
 };
 
 const angleDiff = (a: number, b: number) =>
@@ -1556,8 +2007,6 @@ export const isBackAttack = (
 
 export const BACK_CRIT_CHANCE = 20;
 export const BACK_CRIT_MULT = 1.8;
-export const PERFECT_BLOCK_WINDOW = 0.2;
-
 export const BOSS = {
   name: 'Ond Abakua',
   level: 30,
@@ -1590,14 +2039,32 @@ export const MECHA = {
 
 export const TROLL = {
   name: 'Trollkongen',
-  level: 52,
-  hp: 420000,
-  dmgScale: 8.5,
+  level: 56,
+  hp: 480000,
+  dmgScale: 9,
   speed: 90,
-  timeLimit: 600,
   maxPlayers: 5,
-  totemHp: 5000,
-  mechanics: [0.7, 0.4],
+  burrowEvery: 45,
+  shareEvery: 28,
+  goblinHp: 1,
+  goblinEvery: 40,
+  goblinSpeed: 6.5,
+  goblinStun: 2,
+  goblinStunCd: 4,
+  rockEvery: 35,
+  rockR: 55,
+  rockSpeed: 520,
+  greedDmg: 0.1,
+  greedSpeed: 0.08,
+};
+
+export const BAKERI = {
+  level: 48,
+  hp: 60000,
+  dmgScale: 7,
+  speed: 100,
+  bosses: ['Deigmesteren', 'Glasurheksa', 'Ovnen'],
+  shieldHp: 9000,
 };
 
 export const VINTERDRAGEN = {
@@ -1680,6 +2147,8 @@ export const RAID_DEFS: Record<
     maxPlayers: number;
     timeLimit: number;
     hp: number;
+    xp: number;
+    gear: number;
   }
 > = {
   abakua: {
@@ -1689,6 +2158,8 @@ export const RAID_DEFS: Record<
     maxPlayers: 4,
     timeLimit: BOSS.timeLimit,
     hp: BOSS.hp,
+    xp: 4000,
+    gear: 25,
   },
   mecha: {
     name: MECHA.name,
@@ -1697,29 +2168,54 @@ export const RAID_DEFS: Record<
     maxPlayers: MECHA.maxPlayers,
     timeLimit: MECHA.timeLimit,
     hp: MECHA.hp,
+    xp: 3500,
+    gear: 45,
+  },
+  bakeri: {
+    name: 'Pepperkakebakeriet',
+    level: BAKERI.level,
+    recommended: [40, 47],
+    maxPlayers: 3,
+    timeLimit: Infinity,
+    hp: BAKERI.hp,
+    xp: 4200,
+    gear: 55,
   },
   troll: {
     name: TROLL.name,
     level: TROLL.level,
-    recommended: [35, 55],
+    recommended: [45, 60],
     maxPlayers: TROLL.maxPlayers,
-    timeLimit: TROLL.timeLimit,
+    timeLimit: Infinity,
     hp: TROLL.hp,
+    xp: 5000,
+    gear: 62,
   },
   dragon6: {
-    name: VINTERDRAGEN.name,
+    name: `${VINTERDRAGEN.name} (6 spillere)`,
     level: VINTERDRAGEN.level,
     recommended: [60, 70],
     maxPlayers: 6,
     timeLimit: VINTERDRAGEN.timeLimit6,
     hp: VINTERDRAGEN.hp6,
+    xp: 21000,
+    gear: 80,
   },
   dragon20: {
-    name: VINTERDRAGEN.name,
+    name: `${VINTERDRAGEN.name} (20 spillere)`,
     level: VINTERDRAGEN.level,
     recommended: [60, 70],
     maxPlayers: 20,
     timeLimit: VINTERDRAGEN.timeLimit20,
     hp: VINTERDRAGEN.hp20,
+    xp: 24000,
+    gear: 85,
   },
+};
+
+export const raidXp = (kind: RaidKind, players: number) => {
+  const def = RAID_DEFS[kind];
+  return Math.round(
+    def.xp * clamp(def.maxPlayers / Math.max(1, players), 1, 2),
+  );
 };
