@@ -2,6 +2,8 @@ import { Button } from '@webkom/lego-bricks';
 import cx from 'classnames';
 import { Lock } from 'lucide-react';
 import styles from './JuleRpg.module.css';
+import { PxIcon } from './PixelIcon';
+import { isCoreIcon } from './pixelIcons';
 import {
   SPECS,
   TALENT_LEVELS,
@@ -166,7 +168,11 @@ export const TalentTree = ({ game }: { game: Game }) => {
                           disabled={!canPick(cls, level, picks, talent)}
                           onClick={() => game.learnTalent(talent.id)}
                         >
-                          <talent.icon size={20} />
+                          {isCoreIcon(talent.id) ? (
+                            <PxIcon core={talent.id} />
+                          ) : (
+                            <PxIcon icon={talent.icon} />
+                          )}
                           <strong>
                             {talent.name}{' '}
                             <kbd className={styles.hubKey}>
@@ -202,7 +208,7 @@ export const TalentTree = ({ game }: { game: Game }) => {
                         onClick={() => game.learnTalent(talent.id)}
                       >
                         <span className={styles.nodeIcon}>
-                          <talent.icon size={20} />
+                          <PxIcon icon={talent.icon} />
                         </span>
                         <strong className={styles.nodeName}>
                           {talent.name}

@@ -8,38 +8,27 @@ import {
 import cx from 'classnames';
 import {
   Backpack,
-  ChevronsRight,
   CircleHelp,
   Coins,
   Crown,
-  HeartPulse,
   Keyboard,
-  Megaphone,
   MessageSquare,
   Move,
   Shield,
-  ShieldHalf,
-  Snowflake,
+  Smartphone,
   Sparkles,
   Sword,
   Wind,
-  Zap,
   Gavel,
-  Ghost,
   Hourglass,
   GitFork,
   Lock,
   Pencil,
-  Orbit,
-  ShieldPlus,
   Skull,
-  Sparkle,
   Star,
-  Tornado,
   LogOut,
   Map as MapIcon,
   Palette,
-  Repeat,
   Store,
   Swords,
   Trophy,
@@ -65,10 +54,11 @@ import {
   PartyPanel,
   RaidMap,
   RaidsPanel,
+  ArenaPanel,
   ShopPanel,
   WorldMap,
 } from './Panels';
-import { ItemSprite } from './PixelIcon';
+import { ItemSprite, PxIcon } from './PixelIcon';
 import { Splash } from './Splash';
 import { TalentTree } from './TalentTree';
 import {
@@ -100,11 +90,14 @@ import {
   xpNext,
 } from './data';
 import { Game, partyGroups } from './game';
+import { isCoreIcon } from './pixelIcons';
 import { draw, previewSprite } from './render';
 import type { Character } from './character';
 import type { BaseSkill, Cls, Item, Looks, RaidKind, SkillKey } from './data';
 import type { ChatLine, LeaderboardEntry } from './game';
+import type { CoreIcon } from './pixelIcons';
 import type { View } from './render';
+import type { LucideIcon } from 'lucide-react';
 import type {
   CSSProperties,
   MouseEvent as ReactMouseEvent,
@@ -127,17 +120,19 @@ type Panel =
   | 'shop'
   | 'talents'
   | 'leaderboard'
+  | 'arena'
   | null;
 
-const MENU: [Exclude<Panel, null>, ReactNode, string, string][] = [
-  ['inventory', <Backpack key="inventory" />, 'Ryggsekk', 'I'],
-  ['shop', <Store key="shop" />, 'Handel', 'B'],
-  ['auction', <Gavel key="auction" />, 'Auksjonshus', 'U'],
-  ['party', <Users key="party" />, 'Gruppe', 'G'],
-  ['raids', <Swords key="raids" />, 'Raids', 'H'],
-  ['leaderboard', <Trophy key="leaderboard" />, 'Toppliste', 'V'],
-  ['customize', <Palette key="customize" />, 'Min karakter', 'C'],
-  ['help', <CircleHelp key="help" />, 'Hjelp', '?'],
+const MENU: [Exclude<Panel, null>, LucideIcon, string, string][] = [
+  ['inventory', Backpack, 'Ryggsekk', 'I'],
+  ['shop', Store, 'Handel', 'B'],
+  ['auction', Gavel, 'Auksjonshus', 'U'],
+  ['party', Users, 'Gruppe', 'G'],
+  ['raids', Swords, 'Raids', 'H'],
+  ['arena', Sword, 'Arena', 'P'],
+  ['leaderboard', Trophy, 'Toppliste', 'V'],
+  ['customize', Palette, 'Min karakter', 'C'],
+  ['help', CircleHelp, 'Hjelp', '?'],
 ];
 
 const CONTROLS: { keys: string; what: string; icon: ReactNode }[] = [
@@ -457,28 +452,63 @@ const SKILL_KEYS: [SkillKey, string, string][] = [
   ['dodge', 'Space', 'mellomrom'],
 ];
 
-const SKILL_ICONS: Record<Cls, Record<BaseSkill, ReactNode>> = {
+const SKILL_ICONS: Record<Cls, Record<BaseSkill, CoreIcon>> = {
   damage: {
-    primary: <Sword />,
-    secondary: <Swords />,
-    q: <ChevronsRight />,
-    e: <Ghost />,
-    ult: <Tornado />,
+    primary: 'hugg',
+    secondary: 'motangrep',
+    q: 'stormlop',
+    e: 'bakhold',
+    ult: 'sverdstorm',
   },
   tank: {
-    primary: <Shield />,
-    secondary: <ShieldHalf />,
-    q: <Megaphone />,
-    e: <Zap />,
-    ult: <ShieldPlus />,
+    primary: 'skjoldslag',
+    secondary: 'blokk',
+    q: 'han',
+    e: 'skjoldstot',
+    ult: 'vern',
   },
   healer: {
-    primary: <Snowflake />,
-    secondary: <Orbit />,
-    q: <Star />,
-    e: <HeartPulse />,
-    ult: <Sparkle />,
+    primary: 'isbolt',
+    secondary: 'frostring',
+    q: 'velsignelse',
+    e: 'gjenoppliv',
+    ult: 'lysand',
   },
+};
+
+/** Tooltips pop up on stray taps on phones, so touch skips them */
+const Hint = ({
+  touch,
+  content,
+  children,
+}: {
+  touch: boolean;
+  content: ReactNode;
+  children: ReactNode;
+}) => (touch ? children : <Tooltip content={content}>{children}</Tooltip>);
+
+const PAD_X = 64;
+const PAD_Y = 62;
+/** Touch layout: [angle in degrees, distance] from the attack button */
+const PAD: Record<string, [number, number]> = {
+  primary: [0, 0],
+  dodge: [180, 138],
+  secondary: [157.5, 138],
+  q: [135, 138],
+  e: [112.5, 138],
+  ult: [90, 138],
+  s1: [172, 214],
+  s2: [148, 214],
+  s3: [124, 214],
+};
+
+const padStyle = (slot: string): CSSProperties => {
+  const [deg, r] = PAD[slot];
+  const a = (deg * Math.PI) / 180;
+  return {
+    right: PAD_X - Math.cos(a) * r,
+    bottom: PAD_Y + Math.sin(a) * r,
+  };
 };
 
 const IDLE_KICK = 60;
@@ -690,6 +720,16 @@ const GameView = ({
   const shiftHeld = useRef(false);
   const lastPointer = useRef<{ x: number; y: number } | null>(null);
   const lastInput = useRef(performance.now() / 1000);
+
+  useEffect(() => {
+    if (!touch) return;
+    const html = document.documentElement;
+    const previous = html.style.overflow;
+    html.style.overflow = 'hidden';
+    return () => {
+      html.style.overflow = previous;
+    };
+  }, [touch]);
   const onIdleRef = useRef(onIdle);
   onIdleRef.current = onIdle;
 
@@ -699,6 +739,7 @@ const GameView = ({
     const events = ['keydown', 'pointerdown', 'pointermove', 'wheel'];
     events.forEach((event) => window.addEventListener(event, active));
     const id = window.setInterval(() => {
+      if (game.myQueue) lastInput.current = performance.now() / 1000;
       if (performance.now() / 1000 - lastInput.current < IDLE_KICK) return;
       game.goodbye();
       onIdleRef.current();
@@ -741,8 +782,10 @@ const GameView = ({
     const resize = () => {
       const ratio = Math.min(window.devicePixelRatio || 1, 1.5);
       const width = wrap.clientWidth;
-      const height =
-        width < 600
+      const fill = window.matchMedia('(pointer: coarse)').matches;
+      const height = fill
+        ? wrap.clientHeight
+        : width < 600
           ? Math.max(
               width * 1.1,
               Math.min(window.innerHeight * 0.74, width * 1.6),
@@ -829,17 +872,23 @@ const GameView = ({
       } else if (key === 'm') {
         setPanel((p) => (p === 'map' ? null : 'map'));
       } else if (key === 'b') {
-        if (game.nearbyAuction) {
+        const folk = game.nearbyFolk;
+        if (folk && !game.nearbyVillager && !game.nearbyAuction) {
+          game.talkTo(folk.i);
+        } else if (game.nearbyAuction) {
           setPanel((p) => (p === 'auction' ? null : 'auction'));
         } else {
           const villager = game.nearbyVillager ?? VILLAGERS[0];
-          if (villager.role === 'raids') {
-            setPanel((p) => (p === 'raids' ? null : 'raids'));
+          if (villager.role === 'raids' || villager.role === 'arena') {
+            const target = villager.role;
+            setPanel((p) => (p === target ? null : target));
           } else {
             setShopVillager(villager.id);
             setPanel((p) => (p === 'shop' ? null : 'shop'));
           }
         }
+      } else if (key === 'p') {
+        setPanel((p) => (p === 'arena' ? null : 'arena'));
       } else if (key === 'v') {
         setPanel((p) => (p === 'leaderboard' ? null : 'leaderboard'));
       } else if (key === 'y') {
@@ -917,6 +966,7 @@ const GameView = ({
   const bam = game.currentBam;
   const villager = game.nearbyVillager;
   const auction = game.nearbyAuction;
+  const folk = game.nearbyFolk;
   const duelTarget = game.duelTarget;
   const hint =
     game.dead && !raid
@@ -962,28 +1012,28 @@ const GameView = ({
           )}
         </div>
         <div className={styles.tools}>
-          <Tooltip content="Talenter (T)">
+          <Hint touch={touch} content="Talenter (T)">
             <Button
               flat
               aria-label="Talenter"
               onPress={() => setPanel('talents')}
             >
-              <Icon iconNode={<GitFork />} size={20} />
+              <PxIcon icon={GitFork} />
               {game.talentPoints > 0 && (
                 <span className={cx(styles.count, styles.countNew)}>
                   {game.talentPoints}
                 </span>
               )}
             </Button>
-          </Tooltip>
-          <Tooltip content="Kart (M)">
+          </Hint>
+          <Hint touch={touch} content="Kart (M)">
             <Button flat aria-label="Kart" onPress={() => setPanel('map')}>
-              <Icon iconNode={<MapIcon />} size={20} />
+              <PxIcon icon={MapIcon} />
             </Button>
-          </Tooltip>
+          </Hint>
           {MENU.filter(([key]) => !raid || key !== 'raids').map(
             ([key, icon, label, hotkey]) => (
-              <Tooltip key={key} content={`${label} (${hotkey})`}>
+              <Hint key={key} touch={touch} content={`${label} (${hotkey})`}>
                 <Button
                   flat
                   aria-label={label}
@@ -999,14 +1049,14 @@ const GameView = ({
                     setPanel(key);
                   }}
                 >
-                  <Icon iconNode={icon} size={20} />
+                  <PxIcon icon={icon} />
                   {key === 'party' && game.party && (
                     <span className={styles.count}>
                       {game.party.members.length}
                     </span>
                   )}
                 </Button>
-              </Tooltip>
+              </Hint>
             ),
           )}
           {raid && <LeaveRaid game={game} />}
@@ -1025,7 +1075,7 @@ const GameView = ({
       {raid && game.dead && (
         <div className={styles.banner}>
           <Icon iconNode={<Skull />} size={18} />
-          <span>Du er slått ut. En helbreder kan reise deg.</span>
+          <span>Du er slått ut. En helbreder kan gjenopplive deg.</span>
           <LeaveRaid game={game} flat />
         </div>
       )}
@@ -1033,9 +1083,9 @@ const GameView = ({
         <div className={styles.banner}>
           <Icon iconNode={<Hourglass />} size={18} />
           <span>
-            I kø for <strong>{RAID_DEFS[game.myQueue.kind].name}</strong> ·{' '}
+            I kø for <strong>{game.queueName(game.myQueue.kind)}</strong> ·{' '}
             {game.queueCount(game.myQueue.kind)}/
-            {RAID_DEFS[game.myQueue.kind].maxPlayers} spillere ·{' '}
+            {game.queueTotal(game.myQueue.kind)} spillere ·{' '}
             {clockTime(Date.now() / 1000 - game.myQueue.since)}
           </span>
           <Button flat danger onPress={() => game.leaveQueue()}>
@@ -1047,8 +1097,24 @@ const GameView = ({
         <div className={styles.banner}>
           <Icon iconNode={<Swords />} size={18} />
           <span>
-            Duell mot <strong>{game.duel.opponent.name}</strong> ·{' '}
-            {Math.round(game.duelElo)} Elo
+            {game.duel.mode === '1v1' ? (
+              <>
+                Duell mot <strong>{game.duel.opponent.name}</strong> ·{' '}
+                {Math.round(game.duelElo)} Elo
+              </>
+            ) : (
+              <>
+                <strong>{game.duelName(game.duel.mode)}</strong> ·{' '}
+                <span className={styles.teamRed}>
+                  Rød {game.aliveIn(game.duel.teams[0], now).length}
+                </span>{' '}
+                ·{' '}
+                <span className={styles.teamBlue}>
+                  Blå {game.aliveIn(game.duel.teams[1], now).length}
+                </span>{' '}
+                i live · {clockTime(Math.max(0, game.duel.endAt - now))}
+              </>
+            )}
             {game.duel.state === 'countdown' &&
               ` · starter om ${Math.max(0, Math.ceil(game.duel.startsAt - now))} s`}
           </span>
@@ -1116,7 +1182,9 @@ const GameView = ({
               <ClassIcon cls={game.c.cls} />
               <strong>{game.name}</strong>
               <span className={styles.tag}>Nv {game.c.level}</span>
-              <span className={styles.tag}>Utstyr {gearScore(game.c)}</span>
+              <span className={cx(styles.tag, styles.gearTag)}>
+                Utstyr {gearScore(game.c)}
+              </span>
             </span>
             <div className={styles.bar}>
               <div
@@ -1354,6 +1422,15 @@ const GameView = ({
             )}
           </div>
         )}
+        {!panel && !villager && !auction && folk && (
+          <button
+            type="button"
+            className={styles.villagerHint}
+            onClick={() => game.talkTo(folk.i)}
+          >
+            Trykk <kbd>B</kbd> for å snakke med {folk.name}
+          </button>
+        )}
         {!panel && !villager && auction && (
           <button
             type="button"
@@ -1384,8 +1461,8 @@ const GameView = ({
             type="button"
             className={styles.villagerHint}
             onClick={() => {
-              if (villager.role === 'raids') {
-                setPanel('raids');
+              if (villager.role === 'raids' || villager.role === 'arena') {
+                setPanel(villager.role);
               } else {
                 setShopVillager(villager.id);
                 setPanel('shop');
@@ -1395,6 +1472,10 @@ const GameView = ({
             {villager.role === 'raids' ? (
               <>
                 Trykk <kbd>B</kbd> for å åpne raids
+              </>
+            ) : villager.role === 'arena' ? (
+              <>
+                Trykk <kbd>B</kbd> for å åpne arenaen
               </>
             ) : (
               <>
@@ -1441,6 +1522,13 @@ const GameView = ({
         <ChatBox game={game} inputRef={chatRef} touch={touch} />
 
         {touch && <Joystick game={game} />}
+        {touch && (
+          <div className={styles.rotateHint}>
+            <Smartphone size={56} />
+            <strong>Snu telefonen</strong>
+            <span>Spillet kan bare spilles liggende eller på PC.</span>
+          </div>
+        )}
         {game.hasCombo && (
           <div
             className={styles.combo}
@@ -1465,20 +1553,7 @@ const GameView = ({
             </b>
           </div>
         )}
-        <div className={styles.skills}>
-          {touch && (
-            <Button
-              className={cx(styles.skill, game.autoAttack && styles.autoOn)}
-              aria-label="Slå autoangrep av eller på"
-              aria-pressed={game.autoAttack}
-              onPress={() => {
-                game.autoAttack = !game.autoAttack;
-              }}
-            >
-              <Repeat />
-              <kbd className={styles.key}>Auto</kbd>
-            </Button>
-          )}
+        <div className={cx(styles.skills, touch && styles.pad)}>
           {SKILL_KEYS.filter(
             ([skill]) =>
               !['s1', 's2', 's3'].includes(skill) || game.activeTalent(skill),
@@ -1505,8 +1580,9 @@ const GameView = ({
                 ? game.chain
                 : 0;
             return (
-              <Tooltip
+              <Hint
                 key={skill}
+                touch={touch}
                 content={
                   shiftHeld.current ? (
                     <SkillTip
@@ -1525,6 +1601,7 @@ const GameView = ({
                 <Button
                   className={cx(
                     styles.skill,
+                    touch && skill === 'primary' && styles.padMain,
                     skill === 'ult' && styles.ult,
                     skill === 'ult' &&
                       !locked &&
@@ -1533,19 +1610,30 @@ const GameView = ({
                       styles.ultReady,
                     (locked || starved) && styles.skillDim,
                   )}
-                  style={{ color: CLASS_COLORS[game.c.cls] }}
+                  style={{
+                    color: CLASS_COLORS[game.c.cls],
+                    ...(touch ? padStyle(skill) : {}),
+                  }}
                   aria-label={label}
                   onPressStart={() => !locked && pressSkill(skill, true)}
                   onPressEnd={() => !locked && pressSkill(skill, false)}
                 >
                   {locked ? (
-                    <Lock />
+                    <PxIcon icon={Lock} />
                   ) : skill === 'dodge' ? (
-                    <Wind />
+                    <PxIcon core="dodge" />
+                  ) : talent && isCoreIcon(talent.id) ? (
+                    <PxIcon
+                      core={talent.id}
+                      scale={touch && skill === 'primary' ? 2 : 1}
+                    />
                   ) : talent ? (
-                    <talent.icon />
+                    <PxIcon icon={talent.icon} />
                   ) : (
-                    SKILL_ICONS[game.c.cls][skill as BaseSkill]
+                    <PxIcon
+                      core={SKILL_ICONS[game.c.cls][skill as BaseSkill]}
+                      scale={touch && skill === 'primary' ? 2 : 1}
+                    />
                   )}
                   {!touch && <kbd className={styles.key}>{key}</kbd>}
                   {skill === 'dodge' && (
@@ -1572,7 +1660,7 @@ const GameView = ({
                     </em>
                   )}
                 </Button>
-              </Tooltip>
+              </Hint>
             );
           })}
         </div>
@@ -1602,17 +1690,19 @@ const GameView = ({
         onOpenChange={(open) => {
           if (!open) setPanel(null);
         }}
-        contentClassName={
+        contentClassName={cx(
+          styles.pxModal,
+          touch && styles.touchModal,
           panel === 'auction' || panel === 'talents' || panel === 'leaderboard'
             ? styles.auctionModal
             : panel === 'inventory'
               ? styles.invModal
               : panel === 'customize'
                 ? styles.characterModal
-                : panel === 'raids'
+                : panel === 'raids' || panel === 'arena'
                   ? styles.raidsModal
-                  : undefined
-        }
+                  : undefined,
+        )}
         title={
           {
             inventory: 'Ryggsekk',
@@ -1624,6 +1714,7 @@ const GameView = ({
             map: 'Kart over Juleverdenen',
             talents: `Talenter for ${CLASS_NAMES[game.c.cls]}`,
             leaderboard: 'Toppliste',
+            arena: 'PvP-arena',
             shop: `Handel med ${
               VILLAGERS.find((villager) => villager.id === shopVillager)
                 ?.name ?? VILLAGERS[0].name
@@ -1656,6 +1747,7 @@ const GameView = ({
           ) : (
             <WorldMap game={game} large />
           ))}
+        {panel === 'arena' && <ArenaPanel game={game} />}
         {panel === 'raids' && (
           <RaidsPanel
             game={game}
@@ -1708,16 +1800,15 @@ const JuleRpg = ({ onComplete }: Props) => {
           } | null;
           if (
             !entry ||
-            (entry.mode !== 'elo' &&
-              entry.mode !== 'time' &&
-              entry.mode !== 'dps') ||
+            !entry.mode ||
+            !['elo', 'time', 'dps', 'arena3', 'arena5'].includes(entry.mode) ||
             typeof entry.value !== 'number' ||
             !Number.isFinite(entry.value)
           )
             return;
           const kind =
             entry.kind && entry.kind in RAID_DEFS ? entry.kind : undefined;
-          if (entry.mode !== 'elo' && !kind) return;
+          if ((entry.mode === 'time' || entry.mode === 'dps') && !kind) return;
           leaderboard.push({
             mode: entry.mode,
             kind,

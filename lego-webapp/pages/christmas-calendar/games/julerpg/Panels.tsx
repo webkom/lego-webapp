@@ -23,8 +23,8 @@ import { createPortal } from 'react-dom';
 import { Enchant } from './Enchant';
 import styles from './JuleRpg.module.css';
 import { LootReveal } from './LootBag';
-import { ItemSprite } from './PixelIcon';
-import { STAT_COLORS, StatLines } from './StatLines';
+import { Honor, ItemSprite, PxIcon } from './PixelIcon';
+import { CompareTable, STAT_COLORS, StatLines } from './StatLines';
 import {
   attack,
   canEquip,
@@ -56,6 +56,10 @@ import {
   MECHA_OBSTACLES,
   OVERWORLD,
   RAID_DEFS,
+  ARENA_DEFS,
+  ARMOR_SLOTS,
+  gearLevel,
+  relevelCost,
   PORTALS,
   REGIONS,
   obstaclesIn,
@@ -77,7 +81,16 @@ import {
 } from './data';
 import { PARTY_SIZE, WORLD, partyGroups } from './game';
 import { previewSprite, raidBossSprite } from './render';
-import type { Cls, Item, Looks, RaidKind, SetId, Slot } from './data';
+import type {
+  ArenaKind,
+  Cls,
+  DuelMode,
+  Item,
+  Looks,
+  RaidKind,
+  SetId,
+  Slot,
+} from './data';
 import type { ChatChannel, Game, LeaderboardMode } from './game';
 import type {
   CSSProperties,
@@ -257,7 +270,7 @@ const UpgradeButton = ({
       ? 'Rull bonus på nytt'
       : 'Fullt oppgradert';
   return (
-    <Tooltip content={label}>
+    <Tooltip containerClassName={styles.tipLayer} content={label}>
       <Button aria-label={label} onPress={onOpen}>
         <CircleArrowUp size={16} />
         {canUpgrade(item)
@@ -529,7 +542,15 @@ const itemDescription = (item: Item) =>
         ? `Trengs for å oppgradere legendarisk, mytisk og himmelsk utstyr fra ${RAID_DEFS[item.material].name}: 1, 2 eller 3 per forsøk. Dropper fra samme raid.`
         : null;
 
-const ItemTip = ({ item, cls }: { item: Item; cls: Cls }) => (
+const ItemTip = ({
+  item,
+  cls,
+  compare,
+}: {
+  item: Item;
+  cls: Cls;
+  compare?: Item | null;
+}) => (
   <div className={styles.tip}>
     <ItemName item={item} />
     <span className={styles.itemMeta}>
@@ -540,12 +561,43 @@ const ItemTip = ({ item, cls }: { item: Item; cls: Cls }) => (
       <span className={styles.itemMeta}>{SETS[item.set].name}</span>
     )}
     <ClassBadge item={item} cls={cls} />
-    <Stats item={item} />
+    {compare ? (
+      <StatLines item={item} compare={compare} />
+    ) : (
+      <Stats item={item} />
+    )}
     {itemDescription(item) && (
       <span className={styles.itemMeta}>{itemDescription(item)}</span>
     )}
   </div>
 );
+
+/** The hovered item measured against what you wear in that slot */
+const CompareTip = ({
+  item,
+  cls,
+  equipped,
+}: {
+  item: Item;
+  cls: Cls;
+  equipped?: Item | null;
+}) =>
+  equipped && equipped !== item ? (
+    <div className={styles.tip}>
+      <ItemName item={item} />
+      <span className={styles.itemMeta}>
+        {SLOT_LABEL(item)} · Nv {item.level ?? 1}
+        {item.set && SETS[item.set] && ` · ${SETS[item.set].name}`}
+      </span>
+      <span className={styles.itemMeta}>
+        På deg: {equipped.name} · Nv {equipped.level ?? 1}
+      </span>
+      <ClassBadge item={item} cls={cls} />
+      <CompareTable item={item} compare={equipped} />
+    </div>
+  ) : (
+    <ItemTip item={item} cls={cls} />
+  );
 
 const Cell = ({
   item,
@@ -558,10 +610,12 @@ const Cell = ({
   onDoubleClick,
   onShiftClick,
   onGrab,
+  equipped,
 }: {
   item: Item | null;
   slot: Slot | null;
   cls: Cls;
+  equipped?: Item | null;
   selected: boolean;
   multiSelected?: boolean;
   better?: boolean;
@@ -638,7 +692,12 @@ const Cell = ({
     </button>
   );
   return item ? (
-    <Tooltip content={<ItemTip item={item} cls={cls} />}>{cell}</Tooltip>
+    <Tooltip
+      containerClassName={styles.tipLayer}
+      content={<CompareTip item={item} cls={cls} equipped={equipped} />}
+    >
+      {cell}
+    </Tooltip>
   ) : (
     cell
   );
@@ -775,7 +834,10 @@ export const InventoryPanel = ({ game }: { game: Game }) => {
           <ClassIcon cls={c.cls} size={16} />
           <strong>{CLASS_NAMES[c.cls]}</strong>
           <span className={styles.tag}>Nivå {c.level}</span>
-          <Tooltip content="Utstyrsnivå: snittet av våpen og rustning">
+          <Tooltip
+            containerClassName={styles.tipLayer}
+            content="Utstyrsnivå: snittet av våpen og rustning"
+          >
             <span className={styles.tag}>Utstyr {gearScore(c)}</span>
           </Tooltip>
         </header>
@@ -827,7 +889,11 @@ export const InventoryPanel = ({ game }: { game: Game }) => {
           <span className={styles.goldTag}>
             <Coins size={14} /> {c.gold.toLocaleString('nb-NO')}
           </span>
-          <Tooltip content="Klikk for detaljer · dobbeltklikk for å ta på · shift+klikk for å velge flere og dra dem ut for å kaste">
+          {(c.honor ?? 0) > 0 && <Honor amount={c.honor ?? 0} />}
+          <Tooltip
+            containerClassName={styles.tipLayer}
+            content="Klikk for detaljer · dobbeltklikk for å ta på · shift+klikk for å velge flere og dra dem ut for å kaste"
+          >
             <Info size={16} className={styles.cardHint} />
           </Tooltip>
         </header>
@@ -841,6 +907,7 @@ export const InventoryPanel = ({ game }: { game: Game }) => {
               slot={null}
               item={item}
               cls={c.cls}
+              equipped={equippedAt(item)}
               selected={selection?.from === 'bag' && selection.id === item?.id}
               multiSelected={!!item && checked.has(item.id)}
               better={
@@ -908,7 +975,10 @@ export const InventoryPanel = ({ game }: { game: Game }) => {
             {selection?.from === 'equipped' ? (
               <>
                 {selected.slot !== 'weapon' && (
-                  <Tooltip content={`Ta av ${selected.name}`}>
+                  <Tooltip
+                    containerClassName={styles.tipLayer}
+                    content={`Ta av ${selected.name}`}
+                  >
                     <Button
                       onPress={() => {
                         game.unequip(selected.slot as Exclude<Slot, 'weapon'>);
@@ -934,7 +1004,10 @@ export const InventoryPanel = ({ game }: { game: Game }) => {
                 {isGear(selected) && (
                   <>
                     {canEquip(c, selected) ? (
-                      <Tooltip content={`Ta på ${selected.name}`}>
+                      <Tooltip
+                        containerClassName={styles.tipLayer}
+                        content={`Ta på ${selected.name}`}
+                      >
                         <Button
                           onPress={() => {
                             game.equip(selected.id);
@@ -967,7 +1040,10 @@ export const InventoryPanel = ({ game }: { game: Game }) => {
                     onChange={(e) => setPrice(e.target.value)}
                     aria-label="Pris i gull"
                   />
-                  <Tooltip content="Legg ut på auksjonshuset">
+                  <Tooltip
+                    containerClassName={styles.tipLayer}
+                    content="Legg ut på auksjonshuset"
+                  >
                     <Button
                       flat
                       onPress={() => {
@@ -979,7 +1055,7 @@ export const InventoryPanel = ({ game }: { game: Game }) => {
                     </Button>
                   </Tooltip>
                 </span>
-                <Tooltip content="Kast">
+                <Tooltip containerClassName={styles.tipLayer} content="Kast">
                   <Button
                     flat
                     danger
@@ -1173,7 +1249,10 @@ export const AuctionPanel = ({ game }: { game: Game }) => {
             {listings.map((listing) => (
               <ItemLine key={listing.id} item={listing.item} cls={game.c.cls}>
                 <span className={styles.itemMeta}>{listing.price} g</span>
-                <Tooltip content={`Trekk tilbake ${listing.item.name}`}>
+                <Tooltip
+                  containerClassName={styles.tipLayer}
+                  content={`Trekk tilbake ${listing.item.name}`}
+                >
                   <Button onPress={() => game.cancelListing(listing.id)}>
                     Trekk tilbake
                   </Button>
@@ -1604,20 +1683,31 @@ const LB_MODES: { id: LeaderboardMode; label: string }[] = [
   { id: 'time', label: 'Raskeste raid' },
   { id: 'dps', label: 'Mest DPS' },
   { id: 'elo', label: 'Duell' },
+  { id: 'arena3', label: '3v3' },
+  { id: 'arena5', label: '5v5' },
 ];
+
+const PVP_MODES: Partial<Record<LeaderboardMode, DuelMode>> = {
+  elo: '1v1',
+  arena3: '3v3',
+  arena5: '5v5',
+};
 
 export const LeaderboardPanel = ({ game }: { game: Game }) => {
   const [mode, setMode] = useState<LeaderboardMode>('time');
   const [kind, setKind] = useState<RaidKind>('abakua');
-  const rows =
-    mode === 'elo'
-      ? game.leaderboardTop('elo')
-      : game.leaderboardTop(mode, kind);
-  const own = mode === 'elo' ? undefined : game.personalBest(kind, mode);
+  const pvp = PVP_MODES[mode];
+  const rows = pvp
+    ? game.leaderboardTop(mode)
+    : game.leaderboardTop(mode, kind);
+  const own =
+    mode === 'time' || mode === 'dps'
+      ? game.personalBest(kind, mode)
+      : undefined;
   const target = game.duelTarget;
   const value = (entry: number) =>
-    mode === 'elo'
-      ? `${Math.round(entry)} Elo`
+    pvp
+      ? `${Math.round(entry)} ${pvp === '1v1' ? 'Elo' : 'rating'}`
       : mode === 'time'
         ? clearTime(entry)
         : `${Math.round(entry)} DPS`;
@@ -1635,16 +1725,22 @@ export const LeaderboardPanel = ({ game }: { game: Game }) => {
           </Button>
         ))}
       </div>
-      {mode === 'elo' ? (
+      {pvp ? (
         <div className={styles.lbOwn}>
           <span>
-            Din rating: <strong>{Math.round(game.duelElo)}</strong>
+            Din rating: <strong>{Math.round(game.rating(pvp))}</strong>
           </span>
-          <Button disabled={!target} onPress={() => game.challengeNearest()}>
-            {target
-              ? `Utfordre ${target.name} (Y)`
-              : 'Ingen spillere i nærheten'}
-          </Button>
+          {pvp === '1v1' ? (
+            <Button disabled={!target} onPress={() => game.challengeNearest()}>
+              {target
+                ? `Utfordre ${target.name} (Y)`
+                : 'Ingen spillere i nærheten'}
+            </Button>
+          ) : (
+            <span className={styles.itemMeta}>
+              Still i kø hos Arenamesteren (P)
+            </span>
+          )}
         </div>
       ) : (
         <div className={styles.lbTabs}>
@@ -1657,9 +1753,11 @@ export const LeaderboardPanel = ({ game }: { game: Game }) => {
       )}
       {rows.length === 0 ? (
         <p className={styles.itemMeta}>
-          {mode === 'elo'
+          {pvp === '1v1'
             ? 'Ingen har duellert ennå.'
-            : 'Ingen har klart denne raiden ennå.'}
+            : pvp
+              ? 'Ingen har spilt denne arenaen ennå.'
+              : 'Ingen har klart denne raiden ennå.'}
         </p>
       ) : (
         <ul className={styles.itemList}>
@@ -1748,6 +1846,168 @@ const RaidBossIcon = ({ kind }: { kind: RaidKind }) => {
   );
 };
 
+const ARENA_KINDS: ArenaKind[] = ['arena3', 'arena5'];
+
+/** Team arena queues and the shop for the arena set */
+const ArenaSection = ({ game }: { game: Game }) => {
+  const honor = game.c.honor ?? 0;
+  const target = gearLevel(game.c.level);
+  return (
+    <>
+      {ARENA_KINDS.map((kind) => {
+        const def = ARENA_DEFS[kind];
+        const inQueue = game.myQueue?.kind === kind;
+        const tooBig = game.raidGroup.length > def.size;
+        const queued = game.queueCount(kind);
+        return (
+          <div
+            key={kind}
+            className={styles.raid}
+            style={{ '--raid': '#f2c94c' } as CSSProperties}
+          >
+            <span className={styles.raidIcon}>
+              <PxIcon core="motangrep" scale={2} />
+            </span>
+            <div className={styles.raidInfo}>
+              <strong className={styles.raidTitle}>PvP-arena {def.mode}</strong>
+              <span className={styles.raidBoss}>
+                Siste lag som står vinner. Helbredere kan gjenopplive
+                lagkamerater.
+              </span>
+              <div className={styles.raidTags}>
+                <span className={styles.tag}>
+                  Rating {Math.round(game.rating(def.mode))}
+                </span>
+                <span className={styles.tag}>
+                  <Users size={12} /> {def.size} mot {def.size}
+                </span>
+                <span className={cx(styles.tag, queued > 0 && styles.tagGood)}>
+                  <Hourglass size={12} /> {queued} i kø
+                </span>
+              </div>
+            </div>
+            <div className={styles.raidActions}>
+              {inQueue ? (
+                <Button danger onPress={() => game.leaveQueue()}>
+                  Forlat kø
+                </Button>
+              ) : (
+                <Button
+                  success
+                  disabled={!game.canStartRaid(kind) || !!game.myQueue}
+                  onPress={() => game.joinQueue(kind)}
+                >
+                  {tooBig
+                    ? `Gruppen er for stor (maks ${def.size})`
+                    : game.party
+                      ? 'Still i kø med gruppe'
+                      : 'Still i kø'}
+                </Button>
+              )}
+            </div>
+          </div>
+        );
+      })}
+      <div className={styles.arenaShop}>
+        <div className={styles.sectionHead}>
+          <strong>Arenabutikk</strong>
+          <Honor amount={honor} />
+        </div>
+        <span className={styles.itemMeta}>
+          Arenarustning får du bare her: 3 ærestegn for seier, 1 for uavgjort og
+          1 for vunnet duell. Delene lages på ditt nivå og kan løftes senere.
+          Våpenet teller som en del av settet, og settet virker også i raids.
+        </span>
+        <ul className={styles.arenaBonuses}>
+          {SETS.arena.bonuses.map((bonus) => (
+            <li key={bonus.pieces}>
+              <strong>{bonus.pieces} deler:</strong> {bonus.text}
+            </li>
+          ))}
+        </ul>
+        <div className={styles.arenaOffers}>
+          {(['weapon', ...ARMOR_SLOTS] as const).map((slot) => {
+            const item = game.arenaOffer(slot);
+            const price = game.arenaPrice(slot);
+            return (
+              <Tooltip
+                key={slot}
+                containerClassName={styles.tipLayer}
+                content={
+                  <CompareTip
+                    item={item}
+                    cls={game.c.cls}
+                    equipped={game.c.equipment[slot]}
+                  />
+                }
+              >
+                <div
+                  className={styles.arenaOffer}
+                  style={
+                    { '--rarity': RARITY_COLORS[item.rarity] } as CSSProperties
+                  }
+                >
+                  <div className={styles.arenaOfferHead}>
+                    <ItemSprite item={item} size={48} />
+                    <div>
+                      <strong>{item.name}</strong>
+                      <span className={styles.itemMeta}>
+                        Nv {item.level} · {SLOT_NAMES[slot]}
+                      </span>
+                    </div>
+                  </div>
+                  <StatLines item={item} compare={game.c.equipment[slot]} />
+                  <Button
+                    success
+                    disabled={honor < price}
+                    onPress={() => game.buyArenaPiece(slot)}
+                  >
+                    Kjøp · <Honor amount={price} />
+                  </Button>
+                </div>
+              </Tooltip>
+            );
+          })}
+        </div>
+        {game.arenaPieces.length > 0 && (
+          <ul className={styles.itemList}>
+            {game.arenaPieces.map((item) => {
+              const cost = relevelCost(item, target);
+              return (
+                <li key={item.id} className={styles.arenaPiece}>
+                  <ItemSprite item={item} size={32} />
+                  <strong>{item.name}</strong>
+                  <span className={styles.tag}>Nv {item.level}</span>
+                  {game.canRelevel(item) ? (
+                    <Button
+                      disabled={honor < cost}
+                      onPress={() => game.relevelArenaPiece(item.id)}
+                    >
+                      Løft til nivå {target} · <Honor amount={cost} />
+                    </Button>
+                  ) : (
+                    <span className={styles.itemMeta}>På ditt nivå</span>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+    </>
+  );
+};
+
+export const ArenaPanel = ({ game }: { game: Game }) => (
+  <div className={cx(styles.panelBody, styles.raidList)}>
+    {game.raid || game.duel ? (
+      <p className={styles.itemMeta}>Du er allerede i en kamp.</p>
+    ) : (
+      <ArenaSection game={game} />
+    )}
+  </div>
+);
+
 export const RaidsPanel = ({
   game,
   onStart,
@@ -1795,6 +2055,7 @@ export const RaidsPanel = ({
               </Button>
             ) : (
               <Tooltip
+                containerClassName={styles.tipLayer}
                 content={
                   game.canQueue(kind)
                     ? 'Finn andre spillere til raiden'
@@ -1906,7 +2167,9 @@ export const ChatBox = ({
           ref={inputRef}
           value={text}
           maxLength={200}
-          placeholder="Trykk Enter for å chatte"
+          placeholder={
+            touch ? 'Trykk for å chatte' : 'Trykk Enter for å chatte'
+          }
           aria-label="Chatmelding"
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
@@ -1950,6 +2213,7 @@ const HELP_OTHER: HelpKey[] = [
   { keys: 'H', what: 'Raids' },
   { keys: 'V', what: 'Rangering' },
   { keys: 'Y', what: 'Utfordre nærmeste til duell' },
+  { keys: 'P', what: 'PvP-arena 3v3 og 5v5' },
   {
     keys: 'B',
     what: 'Snakk med kjøpmann eller åpne auksjonshuset du står ved',

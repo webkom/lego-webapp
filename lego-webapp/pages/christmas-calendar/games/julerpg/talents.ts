@@ -335,13 +335,13 @@ const tree = (rows: Talent[][]) =>
   rows.map((row, r) => {
     const prev = rows[r - 1];
     if (!prev || isSkillRow(row) || isSkillRow(prev)) return row;
-    return row.map((talent, i) => ({
-      ...talent,
-      from: talent.from ?? [
-        prev[i].id,
-        prev[(i + (r % 2 ? prev.length - 1 : 1)) % prev.length].id,
-      ],
-    }));
+    return row.map((talent, i) => {
+      const side = prev[i + (r % 2 ? -1 : 1)];
+      return {
+        ...talent,
+        from: talent.from ?? [prev[i].id, ...(side ? [side.id] : [])],
+      };
+    });
   });
 
 export const TALENT_TREES: Record<Cls, Talent[][]> = {

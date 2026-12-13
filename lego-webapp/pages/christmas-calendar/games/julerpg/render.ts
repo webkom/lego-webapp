@@ -13,10 +13,18 @@ import {
   OVERWORLD,
   DEFAULT_LOOKS,
   DUEL_ARENA_R,
+  ARENA_RADIUS,
   RARITY_COLORS,
   BAM_TYPES,
   PORTALS,
   REGIONS,
+  TOWN_FOLK,
+  TOWN_ARENA,
+  ACCESSORIES,
+  COLORS,
+  FACES,
+  HATS,
+  TRIMS,
   ROADS,
   bridgeAt,
   insideShape,
@@ -38,6 +46,8 @@ import {
   puddleRadius,
   SHARE_R,
   SMOKE_TIME,
+  AVALANCHE_REACH,
+  AVALANCHE_TIME,
   STORHUGG_WINDUP,
   trollRockPos,
 } from './game';
@@ -45,6 +55,7 @@ import type {
   Accessory,
   BarrierKind,
   Cls,
+  DuelMode,
   DragonKind,
   Face,
   Hat,
@@ -1370,8 +1381,10 @@ const drawDuelArena = (
   ctx: CanvasRenderingContext2D,
   now: number,
   view: View,
+  mode: DuelMode,
 ) => {
-  const r = DUEL_ARENA_R;
+  const r = ARENA_RADIUS[mode];
+  const team = mode === '1v1' ? 1 : Number(mode[0]);
   ctx.fillStyle = '#1a2230';
   ctx.fillRect(0, 0, ARENA.w, ARENA.h);
   ctx.fillStyle = '#2b3445';
@@ -1390,7 +1403,8 @@ const drawDuelArena = (
     ctx.arc(ARENA.x, ARENA.y, ring - 12, 0, Math.PI * 2);
     ctx.stroke();
   });
-  CROWD.forEach(({ a, r: cr, color, phase }) => {
+  CROWD.forEach(({ a, r: seat, color, phase }) => {
+    const cr = seat - DUEL_ARENA_R + r;
     const x = ARENA.x + Math.cos(a) * cr;
     const hop = Math.max(0, Math.sin(now * 5 + phase)) * 6;
     const y = ARENA.y + Math.sin(a) * cr - hop;
@@ -1420,11 +1434,11 @@ const drawDuelArena = (
     [-1, '#d1201b'],
     [1, '#1e6fd9'],
   ].forEach(([side, color]) => {
-    const x = ARENA.x + (side as number) * 220;
+    const x = ARENA.x + (side as number) * (team > 1 ? r - 110 : 220);
     ctx.fillStyle = color as string;
     ctx.globalAlpha = 0.55;
     ctx.beginPath();
-    ctx.ellipse(x, ARENA.y + 14, 34, 14, 0, 0, Math.PI * 2);
+    ctx.ellipse(x, ARENA.y + 14, 34, 14 + (team - 1) * 35, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.globalAlpha = 1;
   });
@@ -2966,6 +2980,134 @@ const drawObstacle = (
   drawRock(ctx, x + r * 0.55, y + r * 0.45, r / 110);
 };
 
+const folkLooks = (i: number) => ({
+  color: COLORS[(i * 5 + 2) % COLORS.length],
+  hat: HATS[(i * 3 + 1) % HATS.length],
+  accessory: ACCESSORIES[i % ACCESSORIES.length],
+  face: FACES[(i * 2) % FACES.length],
+  trim: TRIMS[(i * 3) % TRIMS.length],
+});
+
+/** A small sand ring with red and blue banners where the Arenamester stands */
+const drawTownArena = (ctx: CanvasRenderingContext2D, now: number) => {
+  const { x, y, r } = TOWN_ARENA;
+  ctx.fillStyle = 'rgba(30, 40, 60, 0.2)';
+  disc(ctx, x + 6, y + 8, r + 14, (r + 14) * 0.62);
+  ctx.fill();
+  ctx.fillStyle = '#7a5434';
+  disc(ctx, x, y, r + 12, (r + 12) * 0.62);
+  ctx.fill();
+  ctx.fillStyle = '#d8c59c';
+  disc(ctx, x, y, r, r * 0.62);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+  ctx.lineWidth = PX;
+  ctx.setLineDash([PX * 3, PX * 2]);
+  disc(ctx, x, y, r * 0.35, r * 0.22);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  (
+    [
+      [-1, '#d1201b'],
+      [1, '#1e6fd9'],
+    ] as const
+  ).forEach(([side, color]) => {
+    const bx = x + side * (r + 4);
+    ctx.fillStyle = '#4a3020';
+    ctx.fillRect(bx - PX, y - 70, PX * 2, 64);
+    ctx.fillStyle = color;
+    ctx.fillRect(bx - 12, y - 68, 24, 26);
+    ctx.beginPath();
+    ctx.moveTo(bx - 12, y - 42);
+    ctx.lineTo(bx, y - 34 + Math.sin(now * 2 + side) * 2);
+    ctx.lineTo(bx + 12, y - 42);
+    ctx.fill();
+  });
+  label('ARENA', x, y + r * 0.62 + 26, '#ffffff', 14);
+};
+
+const drawLamp = (ctx: CanvasRenderingContext2D, x: number, y: number) => {
+  ctx.fillStyle = 'rgba(30, 40, 60, 0.2)';
+  ctx.fillRect(x - 2, y, 10, 4);
+  ctx.fillStyle = '#2b2f3a';
+  ctx.fillRect(x - 2, y - 34, 4, 36);
+  ctx.fillRect(x - 6, y - 40, 12, 8);
+  ctx.fillStyle = '#ffe082';
+  ctx.fillRect(x - 4, y - 38, 8, 4);
+  glow(ctx, x, y - 36, 26, '#ffe082', 0.35);
+};
+
+type Fallen = {
+  x: number;
+  y: number;
+  ang: number;
+  turn: number;
+  cls: Cls;
+  looks: Looks;
+};
+
+const fallenCache = new Map<string, Fallen[]>();
+const FALLEN_CLASSES: Cls[] = ['damage', 'tank', 'healer'];
+
+/** Fallen adventurers scattered over a dangerous area, same spots every time */
+const regionFallen = (region: (typeof REGIONS)[number], index: number) => {
+  const cached = fallenCache.get(region.id);
+  if (cached) return cached;
+  const list: Fallen[] = [];
+  if (!region.safe && region.id !== 'start') {
+    const random = mulberry(index * 97 + 13);
+    const count = Math.max(3, Math.round((region.w * region.h) / 7e5));
+    for (let i = 0; i < count * 6 && list.length < count; i++) {
+      const x = region.x + 80 + random() * (region.w - 160);
+      const y = region.y + 80 + random() * (region.h - 160);
+      if (!isWalkable(x, y) || nearRoad(region, { x, y }, 90)) continue;
+      list.push({
+        x,
+        y,
+        ang: random() * Math.PI * 2,
+        turn: random() * Math.PI * 2,
+        cls: FALLEN_CLASSES[Math.floor(random() * 3)],
+        looks: folkLooks(Math.floor(random() * 50)),
+      });
+    }
+  }
+  fallenCache.set(region.id, list);
+  return list;
+};
+
+const drawFallen = (ctx: CanvasRenderingContext2D, f: Fallen, now: number) => {
+  const weapon = weaponSprite(f.cls, null);
+  ctx.save();
+  ctx.translate(f.x + 22, f.y + 14);
+  ctx.rotate(f.turn);
+  ctx.drawImage(
+    weapon,
+    (-weapon.width * PX) / 2,
+    (-weapon.height * PX) / 2,
+    weapon.width * PX,
+    weapon.height * PX,
+  );
+  ctx.restore();
+  drawPose(
+    ctx,
+    {
+      id: `fallen:${Math.round(f.x)}:${Math.round(f.y)}`,
+      x: f.x,
+      y: f.y,
+      hp: 0,
+      ang: f.ang,
+      sprite: abakuSprite(f.looks, {}, f.ang),
+      size: 16 * PX,
+      lying: true,
+      alpha: 0.9,
+    },
+    now,
+  );
+  ctx.fillStyle = '#f4f7fb';
+  ctx.fillRect(f.x - 10, f.y + 2, 6, 3);
+  ctx.fillRect(f.x + 4, f.y - 4, 5, 3);
+};
+
 const drawGround = (
   ctx: CanvasRenderingContext2D,
   game: Game,
@@ -2993,7 +3135,7 @@ const drawGround = (
     return;
   }
   if (game.duel) {
-    drawDuelArena(ctx, now, view);
+    drawDuelArena(ctx, now, view, game.duel.mode);
     return;
   }
   ctx.fillStyle = '#1b2433';
@@ -3121,6 +3263,9 @@ const drawGround = (
     regionDecor(region, index).forEach((d) => {
       if (inView(d.x, d.y)) drawDecor(ctx, region.decor, d);
     });
+    regionFallen(region, index).forEach((f) => {
+      if (inView(f.x, f.y)) drawFallen(ctx, f, now);
+    });
 
     const river = obstaclesIn(region.id).filter(
       (o) => o.kind === 'river' && inView(o.x, o.y),
@@ -3209,6 +3354,34 @@ const drawGround = (
   const tx = TOWN.x + TOWN.w / 2;
   const ty = TOWN.y + TOWN.h / 2;
 
+  (
+    [
+      [-470, -640, '#8d6e63', '#1e6fd9'],
+      [-230, -650, '#6d4c41', '#c62828'],
+      [60, -640, '#795548', '#f2c94c'],
+      [300, -650, '#5d4037', '#3c9a3c'],
+      [-480, 480, '#6d4c41', '#3c9a3c'],
+      [-240, 490, '#8d6e63', '#7e57c2'],
+      [90, 480, '#5d4037', '#1e6fd9'],
+    ] as const
+  ).forEach(([x, y, wall, roof]) =>
+    drawHouse(ctx, tx + x, ty + y, 150, 90, wall, roof),
+  );
+  (
+    [
+      [-430, -400],
+      [430, -400],
+      [-430, 410],
+      [430, 410],
+      [-160, 410],
+      [160, 410],
+      [-160, -400],
+      [160, -400],
+    ] as const
+  ).forEach(([x, y]) => drawLamp(ctx, tx + x, ty + y));
+
+  drawTownArena(ctx, now);
+
   drawHouse(ctx, tx - 280, ty + 80, 160, 100, '#8d6e63', '#b71c1c');
   drawHouse(ctx, tx + 120, ty + 80, 160, 100, '#6d4c41', '#1e6fd9');
   drawHouse(ctx, tx - 270, ty - 220, 150, 100, '#795548', '#3c9a3c');
@@ -3248,6 +3421,25 @@ const drawGround = (
       now,
     );
     label(villager.name, villager.x, top - 6, '#ffe066', 11);
+  });
+
+  TOWN_FOLK.forEach((folk, i) => {
+    const at = game.folkAt(i);
+    const { top } = drawPose(
+      ctx,
+      {
+        id: `folk:${i}`,
+        x: at.x,
+        y: at.y,
+        hp: 1,
+        ang: at.ang,
+        sprite: abakuSprite(folkLooks(i), {}, at.ang),
+        size: 16 * PX,
+      },
+      now,
+    );
+    label(folk.name, at.x, top - 6, '#ffffff', 10);
+    if (game.talk?.i === i) drawBubble(at.x, at.y - 58, game.talk.line);
   });
 
   label('JULEBYEN', tx, ty + 300, '#ffffff', 22);
@@ -4067,11 +4259,14 @@ const drawWeapon = (
   }
 };
 
+const TEAM_COLORS = ['#ff5252', '#4f8dff'];
+
 const drawPlayer = (
   ctx: CanvasRenderingContext2D,
   p: PlayerView,
   isMe: boolean,
   now: number,
+  team?: number,
 ) => {
   const id = `p:${p.id}`;
   const size = 16 * PX;
@@ -4206,6 +4401,15 @@ const drawPlayer = (
   if (ult !== null) drawUlt(ctx, p, ult, false);
   const heavy = p.dead ? null : heavyTime(a, now);
   if (heavy !== null) drawHeavy(ctx, p, heavy, false);
+  if (team !== undefined) {
+    ctx.save();
+    ctx.globalAlpha = 0.7;
+    ctx.strokeStyle = TEAM_COLORS[team];
+    ctx.lineWidth = PX * 2;
+    disc(ctx, snap(p.x), snap(p.y + size * 0.45), size * 0.45, size * 0.16);
+    ctx.stroke();
+    ctx.restore();
+  }
   const behind = !p.dead && Math.sin(p.ang) < -0.3;
   if (behind) drawWeapon(ctx, p, a, p.x, p.y + 4, now);
   const { top } = drawPose(
@@ -4264,14 +4468,15 @@ const drawPlayer = (
     );
     label(`NIVÅ ${p.lvl}!`, p.x, p.y - 60 - levelAge * 30, '#ffe066', 16);
   }
-  const color = isMe ? '#fff7a8' : '#ffffff';
+  const color =
+    team !== undefined ? TEAM_COLORS[team] : isMe ? '#fff7a8' : '#ffffff';
   nameplate(
     `${p.name} (${p.lvl})`,
     p.x,
     top - 2,
     p.dead ? null : p.hp / p.maxHp,
     40,
-    '#4caf50',
+    team !== undefined ? TEAM_COLORS[team] : '#4caf50',
     color,
     12,
   );
@@ -4306,14 +4511,23 @@ const drawBag = (ctx: CanvasRenderingContext2D, bag: Bag, now: number) => {
 
 const drawBubble = (x: number, y: number, value: string) =>
   later((ctx) => {
-    const line = value.length > 42 ? `${value.slice(0, 40)}…` : value;
+    const words = value.split(' ');
+    const lines = words.reduce<string[]>((rows, word) => {
+      const last = rows[rows.length - 1];
+      if (last !== undefined && `${last} ${word}`.length <= 34)
+        rows[rows.length - 1] = `${last} ${word}`;
+      else rows.push(word);
+      return rows;
+    }, []);
+    if (lines.length > 3) lines.splice(3, lines.length, `${lines[2]}…`);
     ctx.font = '12px sans-serif';
-    const width = ctx.measureText(line).width + 14;
+    const width = Math.max(...lines.map((l) => ctx.measureText(l).width)) + 14;
+    const height = lines.length * 15 + 6;
     ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
     ctx.strokeStyle = 'rgba(0, 0, 0, 0.6)';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.roundRect(x - width / 2, y - 22, width, 20, 6);
+    ctx.roundRect(x - width / 2, y - height - 2, width, height, 6);
     ctx.fill();
     ctx.stroke();
     ctx.beginPath();
@@ -4323,7 +4537,7 @@ const drawBubble = (x: number, y: number, value: string) =>
     ctx.fill();
     ctx.fillStyle = '#222';
     ctx.textAlign = 'center';
-    ctx.fillText(line, x, y - 8);
+    lines.forEach((line, n) => ctx.fillText(line, x, y - height + 11 + n * 15));
   });
 
 const teleShape = (ctx: CanvasRenderingContext2D, t: Telegraph, grow = 1) => {
@@ -4430,6 +4644,70 @@ const drawFx = (ctx: CanvasRenderingContext2D, f: Fx, now: number) => {
   const fade = Math.max(0, 1 - age / 1.2);
   const seed = (f.at * 1000) % 7;
   if (f.kind === 'quake') return;
+  if (f.kind === 'avalanche') {
+    const t = age / AVALANCHE_TIME;
+    if (t > 1) return;
+    const a = f.a ?? 0;
+    const cos = Math.cos(a);
+    const sin = Math.sin(a);
+    const front = AVALANCHE_REACH * Math.min(1, age / 0.45) ** 0.8;
+    const fadeOut = t < 0.55 ? 1 : 1 - (t - 0.55) / 0.45;
+    const at = (d: number, side: number) => ({
+      x: f.x + cos * d - sin * side,
+      y: f.y + sin * d + cos * side,
+    });
+    ctx.save();
+    ctx.globalAlpha = 0.6 * fadeOut;
+    ctx.fillStyle = '#e8f4fb';
+    ctx.beginPath();
+    [at(0, -22), at(front, -70), at(front, 70), at(0, 22)].forEach((p, i) =>
+      i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y),
+    );
+    ctx.closePath();
+    ctx.fill();
+    ctx.globalAlpha = 0.45 * fadeOut;
+    ctx.strokeStyle = '#9fc9e3';
+    ctx.lineWidth = PX;
+    [-44, -18, 12, 38].forEach((side) => {
+      const from = at(0, side * 0.3);
+      const to = at(front * 0.95, side);
+      ctx.beginPath();
+      ctx.moveTo(from.x, from.y);
+      ctx.lineTo(to.x, to.y);
+      ctx.stroke();
+    });
+    ctx.restore();
+    const head = at(front, 0);
+    glow(ctx, head.x, head.y - 10, 100, '#cfe7f5', 0.45 * fadeOut);
+    const tones = ['#ffffff', '#e3f2fb', '#cfe7f5'];
+    for (let i = 0; i < 11; i++) {
+      const side = (i - 5) * 13;
+      const roll = Math.sin(now * 16 + i * 1.7) * 7;
+      const r = Math.max(
+        5,
+        24 + ((i * 7) % 3) * 9 - Math.abs(i - 5) * 2 - t * 12,
+      );
+      const p = at(front - Math.abs(i - 5) * 6 + roll, side);
+      ctx.save();
+      ctx.globalAlpha = fadeOut;
+      ctx.fillStyle = tones[i % 3];
+      disc(ctx, p.x, p.y - 12 - Math.abs(roll), r);
+      ctx.fill();
+      ctx.restore();
+    }
+    burst(
+      ctx,
+      head.x,
+      head.y - 14,
+      (age % 0.3) / 0.3,
+      12,
+      80,
+      ['#ffffff', '#cfe7f5'],
+      seed + Math.floor(age / 0.3),
+      24,
+    );
+    return;
+  }
   if (f.kind === 'smoke') {
     const life = age / SMOKE_TIME;
     if (life > 1) return;
@@ -4754,6 +5032,9 @@ export const draw = (canvas: HTMLCanvasElement, game: Game, now: number) => {
   if (game.fx.some((f) => f.kind === 'quake' && now - f.at < 0.05)) {
     shake = { power: 12, at: now };
   }
+  if (game.fx.some((f) => f.kind === 'avalanche' && now - f.at < 0.45)) {
+    shake = { power: Math.max(5, shake.power), at: now };
+  }
   const quake = Math.max(0, 1 - (now - shake.at) / 0.3) * shake.power;
   if (quake === 0) shake.power = 0;
 
@@ -4865,6 +5146,14 @@ export const draw = (canvas: HTMLCanvasElement, game: Game, now: number) => {
       Math.max(windups.get(t.src) ?? 0, Math.min(1, progress)),
     );
   });
+  const teamOf = (id: number) =>
+    game.duel
+      ? game.duel.teams[0].includes(id)
+        ? 0
+        : game.duel.teams[1].includes(id)
+          ? 1
+          : undefined
+      : undefined;
   const players = [...game.remotes.values()].filter(
     (r) => r.zone === game.zone,
   );
@@ -4891,9 +5180,12 @@ export const draw = (canvas: HTMLCanvasElement, game: Game, now: number) => {
     })),
     ...players.map((p) => ({
       y: p.y,
-      paint: () => drawPlayer(b, p, false, now),
+      paint: () => drawPlayer(b, p, false, now, teamOf(p.id)),
     })),
-    { y: game.y, paint: () => drawPlayer(b, self, true, now) },
+    {
+      y: game.y,
+      paint: () => drawPlayer(b, self, true, now, teamOf(game.uid)),
+    },
   ].sort((a, c) => a.y - c.y);
 
   corpses = corpses.filter((corpse) => now - corpse.at < 0.6);

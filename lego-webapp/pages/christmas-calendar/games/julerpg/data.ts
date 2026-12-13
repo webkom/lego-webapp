@@ -42,7 +42,8 @@ export type SetId =
   | 'mekanisk'
   | 'troll'
   | 'pepperkake'
-  | 'evig';
+  | 'evig'
+  | 'arena';
 export type RegionId =
   | 'start'
   | 'town'
@@ -114,8 +115,8 @@ export const SLOT_LABEL = (item: Item) =>
         : SLOT_NAMES[item.slot ?? 'charm'];
 
 export const OVERWORLD = { w: 10800, h: 7900 };
-export const TOWN = { x: 300, y: 3500, w: 1000, h: 900 };
-export type VillagerRole = 'general' | 'weapons' | 'armor' | 'raids';
+export const TOWN = { x: 300, y: 3200, w: 1000, h: 1500 };
+export type VillagerRole = 'general' | 'weapons' | 'armor' | 'raids' | 'arena';
 // Placed in front of the four town houses, not inside them.
 export const VILLAGERS: {
   id: string;
@@ -157,10 +158,200 @@ export const VILLAGERS: {
     y: TOWN.y + TOWN.h / 2 - 80,
     color: '#f2c94c',
   },
+  {
+    id: 'arenamester',
+    name: 'Arenamester',
+    role: 'arena',
+    x: TOWN.x + TOWN.w / 2 + 395,
+    y: TOWN.y + TOWN.h / 2 + 455,
+    color: '#d1201b',
+  },
 ];
+/** The small arena in the south-east of town, next to the Arenamester */
+export const TOWN_ARENA = {
+  x: TOWN.x + TOWN.w / 2 + 395,
+  y: TOWN.y + TOWN.h / 2 + 560,
+  r: 72,
+};
 export const SPAWN = { x: 800, y: 3950 };
+
+/** Walking routes for town folk, relative to the town centre */
+const TOWN_PATHS: Record<string, [number, number][]> = {
+  ring: [
+    [-370, -360],
+    [370, -360],
+    [370, 370],
+    [-370, 370],
+  ],
+  north: [
+    [-470, -470],
+    [470, -470],
+  ],
+  south: [
+    [-470, 640],
+    [470, 640],
+  ],
+  tree: [
+    [-95, -20],
+    [95, -20],
+    [95, 140],
+    [-95, 140],
+  ],
+  gate: [
+    [380, 20],
+    [470, -10],
+  ],
+};
+
+export const TOWN_FOLK: {
+  name: string;
+  path: string;
+  offset: number;
+  speed: number;
+  lines: string[];
+}[] = [
+  {
+    name: 'Ola',
+    path: 'ring',
+    offset: 0,
+    speed: 46,
+    lines: [
+      'Snømennene i Juleskogen er sterkere enn de ser ut.',
+      'Jeg handler alltid hos Kjøpmannen før jeg drar ut.',
+    ],
+  },
+  {
+    name: 'Kari',
+    path: 'ring',
+    offset: 0.34,
+    speed: 40,
+    lines: [
+      'Raidmesteren finner en gruppe til deg om du ikke vil gå alene.',
+      'Det er trygt her i byen. Ingen kan angripe deg.',
+    ],
+  },
+  {
+    name: 'Per',
+    path: 'ring',
+    offset: 0.68,
+    speed: 52,
+    lines: [
+      'Jeg mistet sverdet mitt i Frostmyra. Ikke gå dit alene.',
+      'Har du sett de falne eventyrerne ute i villmarka? Stakkars dem.',
+    ],
+  },
+  {
+    name: 'Ingrid',
+    path: 'north',
+    offset: 0.1,
+    speed: 38,
+    lines: [
+      'Smeden har nye våpen hver dag. Ta en titt!',
+      'Gamle ting kan du selge i butikken for litt gull.',
+    ],
+  },
+  {
+    name: 'Nils',
+    path: 'north',
+    offset: 0.6,
+    speed: 44,
+    lines: [
+      'Det sies at Trollkongen bor i en hule langt øst.',
+      'Lengre ut i verden blir fiendene sterkere.',
+    ],
+  },
+  {
+    name: 'Sigrid',
+    path: 'south',
+    offset: 0.3,
+    speed: 42,
+    lines: [
+      'Velkommen til Julebyen!',
+      'Auksjonshuset ligger midt i byen, rett under treet.',
+    ],
+  },
+  {
+    name: 'Lars',
+    path: 'south',
+    offset: 0.85,
+    speed: 36,
+    lines: [
+      'Unnvik og angrip med en gang, så får du et utfall.',
+      'Talenttreet åpner nye evner på nivå 20, 30 og 50.',
+    ],
+  },
+  {
+    name: 'Marit',
+    path: 'tree',
+    offset: 0.5,
+    speed: 30,
+    lines: [
+      'Treet blir pyntet på nytt hver kveld.',
+      'God jul! Har du fått noe fint i år?',
+    ],
+  },
+  {
+    name: 'Torbjørn',
+    path: 'gate',
+    offset: 0.2,
+    speed: 24,
+    lines: [
+      'Juleskogen ligger rett øst for porten. Lykke til!',
+      'Jeg passer på porten. Ingenting kommer inn uten at jeg vet det.',
+    ],
+  },
+];
+
+/** Where a town walker is at time t; two-point paths are walked back and forth */
+export const folkPath = (i: number, t: number) => {
+  const folk = TOWN_FOLK[i];
+  const pts = TOWN_PATHS[folk.path];
+  const loop = [...pts, pts[0]];
+  const lengths = loop
+    .slice(1)
+    .map((p, n) => Math.hypot(p[0] - loop[n][0], p[1] - loop[n][1]));
+  const total = lengths.reduce((a, b) => a + b, 0);
+  let d = (t * folk.speed + folk.offset * total) % total;
+  const cx = TOWN.x + TOWN.w / 2;
+  const cy = TOWN.y + TOWN.h / 2;
+  for (let n = 0; n < lengths.length; n++) {
+    if (d <= lengths[n]) {
+      const [ax, ay] = loop[n];
+      const [bx, by] = loop[n + 1];
+      const k = d / lengths[n];
+      return {
+        x: cx + ax + (bx - ax) * k,
+        y: cy + ay + (by - ay) * k,
+        ang: Math.atan2(by - ay, bx - ax),
+      };
+    }
+    d -= lengths[n];
+  }
+  return { x: cx + loop[0][0], y: cy + loop[0][1], ang: 0 };
+};
 export const ARENA = { x: 600, y: 600, r: 540, w: 1200, h: 1200 };
 export const DUEL_ARENA_R = 380;
+
+export type DuelMode = '1v1' | '3v3' | '5v5';
+export type ArenaKind = 'arena3' | 'arena5';
+export const ARENA_DEFS: Record<
+  ArenaKind,
+  { size: number; mode: DuelMode; name: string }
+> = {
+  arena3: { size: 3, mode: '3v3', name: '3v3-arena' },
+  arena5: { size: 5, mode: '5v5', name: '5v5-arena' },
+};
+export const isArenaKind = (kind: string): kind is ArenaKind =>
+  kind in ARENA_DEFS;
+export const ARENA_RADIUS: Record<DuelMode, number> = {
+  '1v1': DUEL_ARENA_R,
+  '3v3': 440,
+  '5v5': 520,
+};
+/** Ærestegn: buying an arena piece, and raising one by two levels */
+export const HONOR_PIECE = 10;
+export const HONOR_WEAPON = 15;
+export const HONOR_PER_LEVELS = 2;
 /** Front of the AUKSJON building in the town centre */
 export const AUCTION_HOUSE = {
   x: TOWN.x + TOWN.w / 2,
@@ -252,7 +443,7 @@ export const SKILLS: Record<Cls, Record<BaseSkill, [string, number]>> = {
   },
   healer: {
     primary: ['Isbolt', 0.5],
-    secondary: ['Frostring', 8],
+    secondary: ['Frostring', 13.6],
     q: ['Velsignelse', 25],
     e: ['Gjenoppliv', 20],
     ult: ['Lysånd', 40],
@@ -676,7 +867,7 @@ export const consumeMaterial = (
   return next;
 };
 
-const RARITY_ORDER: Rarity[] = [
+export const RARITY_ORDER: Rarity[] = [
   'common',
   'rare',
   'epic',
@@ -952,6 +1143,8 @@ export const makeArmor = (
 
 export type SetBonus = {
   pieces: number;
+  /** More damage to players and less damage from players */
+  pvp?: number;
   atk?: number;
   def?: number;
   hp?: number;
@@ -1026,6 +1219,27 @@ export const SETS: Record<SetId, SetDef> = {
       text: '+22 angrep, +10 teknikk, +5% angrepshastighet',
     },
   ]),
+  arena: {
+    id: 'arena',
+    name: 'Arenarustning',
+    rarity: 'legendary',
+    bonuses: [
+      { pieces: 2, def: 18, hp: 130, text: '+18 forsvar, +130 liv' },
+      {
+        pieces: 4,
+        atk: 18,
+        crit: 8,
+        pvp: 0.1,
+        text: '+18 angrep, +8 teknikk, 10% mer skade mot spillere og 10% mindre skade fra spillere',
+      },
+    ],
+    pieces: {
+      head: 'Arenahjelm',
+      chest: 'Arenabrynje',
+      legs: 'Arenabukse',
+      feet: 'Arenastøvler',
+    },
+  },
   evig: bandSet('evig', 'Evig vinter', 'celestial', [
     { pieces: 2, atk: 24, text: '+24 angrep' },
     {
@@ -1045,6 +1259,43 @@ export const makeSetItem = (setId: SetId, slot: ArmorSlot, level: number) => {
   item.set = setId;
   return item;
 };
+
+const ARENA_WEAPON_NAMES: Record<WeaponClass, string> = {
+  sword: 'Arenasverd',
+  shield: 'Arenaskjold',
+  staff: 'Arenastav',
+};
+
+/** The arena weapon for a class; it counts as a piece of Arenarustning */
+export const makeArenaWeapon = (wclass: WeaponClass, level: number) => {
+  const item = makeWeapon(wclass, 'legendary', level);
+  item.name = ARENA_WEAPON_NAMES[wclass];
+  item.set = 'arena';
+  return item;
+};
+
+/** Rebuilds an arena piece at a new level, keeping its +N upgrades */
+export const relevelItem = (item: Item, level: number) => {
+  if (!item.set || !item.slot) return;
+  const fresh =
+    item.type === 'weapon' && item.wclass
+      ? makeArenaWeapon(item.wclass, level)
+      : item.type === 'armor'
+        ? makeSetItem(item.set, item.slot as ArmorSlot, level)
+        : null;
+  if (!fresh) return;
+  normalizeItemUpgrade(fresh);
+  Object.assign(item, {
+    ...fresh,
+    id: item.id,
+    upgrade: item.upgrade ?? 0,
+    fails: item.fails,
+  });
+  refreshItemStats(item);
+};
+
+export const relevelCost = (item: Item, level: number) =>
+  Math.max(1, Math.ceil((level - item.level) / HONOR_PER_LEVELS));
 
 export const setPieceCount = (items: (Item | null)[], setId: SetId) =>
   items.filter((item) => item?.set === setId).length;
@@ -1104,7 +1355,7 @@ export const makeVendorStock = (
 };
 
 export const activeSetBonuses = (items: (Item | null)[]) => {
-  const result = { atk: 0, def: 0, hp: 0, crit: 0, haste: 0 };
+  const result = { atk: 0, def: 0, hp: 0, crit: 0, haste: 0, pvp: 0 };
   (Object.keys(SETS) as SetId[]).forEach((setId) => {
     const count = setPieceCount(items, setId);
     SETS[setId].bonuses.forEach((bonus) => {
@@ -1114,6 +1365,7 @@ export const activeSetBonuses = (items: (Item | null)[]) => {
       result.hp += bonus.hp ?? 0;
       result.crit += bonus.crit ?? 0;
       result.haste += bonus.haste ?? 0;
+      result.pvp += bonus.pvp ?? 0;
     });
   });
   return result;
@@ -1480,7 +1732,7 @@ export const REGIONS: Region[] = [
   region(
     'start',
     'Treningsleiren',
-    [20, 3600, 240, 700],
+    [300, 1900, 1000, 750],
     [1, 1],
     'w',
     'town',

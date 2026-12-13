@@ -10,11 +10,11 @@ import {
   grantXp,
   maxHp,
   mods,
+  pvpBonus,
   unequip,
 } from './character';
 import {
   ARENA,
-  DUEL_ARENA_R,
   ARMOR_SLOTS,
   AUCTION_HOUSE,
   AUCTION_RADIUS,
@@ -35,6 +35,15 @@ import {
   DRAGON_POSITIONS,
   GATES,
   INVENTORY_SIZE,
+  ARENA_DEFS,
+  ARENA_RADIUS,
+  HONOR_PIECE,
+  HONOR_WEAPON,
+  makeArenaWeapon,
+  gearLevel,
+  isArenaKind,
+  relevelCost,
+  relevelItem,
   MAX_LISTINGS,
   MATERIAL_NAMES,
   MECHA,
@@ -59,6 +68,8 @@ import {
   ULT_LEVEL,
   ULT_MIN_COMBO,
   VILLAGERS,
+  TOWN_FOLK,
+  folkPath,
   VINTERDRAGEN,
   applyUpgrade,
   BLOCK_DRAIN,
@@ -134,7 +145,10 @@ import type {
   RaidKind,
   Rarity,
   RegionId,
+  ArenaKind,
+  ArmorSlot,
   BaseSkill,
+  DuelMode,
   SkillKey,
   Slot,
 } from './data';
@@ -170,6 +184,8 @@ const QUEUE_BEAT = 3;
 const QUEUE_STALE = 8;
 const QUEUE_PATIENCE = 45;
 const DUEL_COUNTDOWN = 3;
+const PVP_REWARD_GOLD = 15;
+const PVP_REWARD_XP = 8;
 const DUEL_TIME_LIMIT = 180;
 const DUEL_RANGE = 800;
 const DUEL_INVITE_TTL = 30;
@@ -179,8 +195,11 @@ const SCROLL_DROP = 0.4;
 const DP_DURATION = 5;
 const DP_RADIUS = 300;
 const UTFALL_WINDOW = 0.4;
+const FROST_HEAL = 1;
 export const STORHUGG_WINDUP = 0.6;
 export const SMOKE_TIME = 2.2;
+export const AVALANCHE_REACH = 450;
+export const AVALANCHE_TIME = 0.95;
 const SMOKE_R = 150;
 const DP_REDUCTION = 0.6;
 const BLESS_DURATION = 10;
@@ -220,6 +239,8 @@ export type PlayerView = {
   face?: Face;
   trim?: string;
   elo?: number;
+  ar3?: number;
+  ar5?: number;
   lvl: number;
   x: number;
   y: number;
@@ -353,7 +374,9 @@ export type Fx = {
   color?: string;
 };
 
-export type LeaderboardMode = 'elo' | 'time' | 'dps';
+export type QueueKind = RaidKind | ArenaKind;
+
+export type LeaderboardMode = 'elo' | 'time' | 'dps' | 'arena3' | 'arena5';
 export type LeaderboardEntry = {
   mode: LeaderboardMode;
   kind?: RaidKind;
@@ -365,6 +388,10 @@ export type LeaderboardEntry = {
 
 export type Duel = {
   id: string;
+  mode: DuelMode;
+  teams: [number[], number[]];
+  names: Record<number, string>;
+  /** The first enemy, which is the only one in a 1v1 */
   opponent: { id: number; name: string };
   host: boolean;
   startsAt: number;
@@ -758,7 +785,6 @@ export class Game {
   block = false;
   blockStartedAt = 0;
   holdPrimary = false;
-  autoAttack = false;
   keyboardAim = false;
   popup: Popup | null = null;
   areaPopup: { text: string; until: number } | null = null;
@@ -780,10 +806,10 @@ export class Game {
   seenRegions = new Set<RegionId>(['town']);
   party: Party | null = null;
   invites: Invite[] = [];
-  myQueue: { kind: RaidKind; since: number } | null = null;
+  myQueue: { kind: QueueKind; since: number } | null = null;
   queuers = new Map<
     number,
-    { kind: RaidKind; members: number[]; since: number; seen: number }
+    { kind: QueueKind; members: number[]; since: number; seen: number }
   >();
   private nextQueueBeat = 0;
   private nextMatchCheck = 0;
@@ -1021,6 +1047,46 @@ export class Game {
     return this.bams.find((bam) => bam.region === this.region.id) ?? null;
   }
 
+  talk: { i: number; line: string; at: number; until: number } | null = null;
+  private folkLag = new Map<number, number>();
+  private folkTalks = 0;
+
+  /** A town walker's spot; they stop and face you while you talk */
+  folkAt(i: number) {
+    const wall = Date.now() / 1000;
+    const lag = this.folkLag.get(i) ?? 0;
+    const talking = this.talk?.i === i && wall < this.talk.until;
+    const spot = folkPath(i, (talking ? this.talk!.at : wall) - lag);
+    if (!talking) return spot;
+    return { ...spot, ang: Math.atan2(this.y - spot.y, this.x - spot.x) };
+  }
+
+  get nearbyFolk() {
+    if (this.raid || this.duel || !isTown(this.x, this.y)) return null;
+    const i = TOWN_FOLK.findIndex((_, n) => {
+      const at = this.folkAt(n);
+      return dist(this.x, this.y, at.x, at.y) < 80;
+    });
+    return i < 0 ? null : { i, name: TOWN_FOLK[i].name };
+  }
+
+  talkTo(i: number) {
+    const folk = TOWN_FOLK[i];
+    const wall = Date.now() / 1000;
+    this.endTalk(wall);
+    const line = folk.lines[this.folkTalks++ % folk.lines.length];
+    this.talk = { i, line, at: wall, until: wall + 4 };
+    this.say(`${folk.name}: ${line}`);
+  }
+
+  private endTalk(wall: number) {
+    const talk = this.talk;
+    if (!talk) return;
+    const held = Math.min(wall, talk.until) - talk.at;
+    this.folkLag.set(talk.i, (this.folkLag.get(talk.i) ?? 0) + held);
+    this.talk = null;
+  }
+
   get nearbyVillager() {
     if (this.raid || this.duel) return null;
     return (
@@ -1212,7 +1278,7 @@ export class Game {
       ? VILLAGERS.filter((villager) => villager.id === villagerId)
       : VILLAGERS;
     villagers.forEach((villager) => {
-      if (villager.role === 'raids') return;
+      if (villager.role === 'raids' || villager.role === 'arena') return;
       const stock = this.vendorStocks.get(villager.id);
       if (
         this.vendorLevels.get(villager.id) === this.c.level &&
@@ -1465,16 +1531,34 @@ export class Game {
       : [this.uid];
   }
 
-  canStartRaid(kind: RaidKind) {
+  /** Most players one group may bring: a raid's size, or one arena team */
+  queueCap(kind: QueueKind) {
+    return isArenaKind(kind)
+      ? ARENA_DEFS[kind].size
+      : RAID_DEFS[kind].maxPlayers;
+  }
+
+  queueName(kind: QueueKind) {
+    return isArenaKind(kind) ? ARENA_DEFS[kind].name : RAID_DEFS[kind].name;
+  }
+
+  /** Players a full match needs: both arena teams, or a full raid */
+  queueTotal(kind: QueueKind) {
+    return isArenaKind(kind) ? this.queueCap(kind) * 2 : this.queueCap(kind);
+  }
+
+  canStartRaid(kind: QueueKind) {
     return (
       !this.raid &&
       !this.duel &&
+      !this.tutorial &&
       (!this.party || this.party.leader === this.uid) &&
-      this.raidGroup.length <= RAID_DEFS[kind].maxPlayers
+      this.raidGroup.length <= this.queueCap(kind)
     );
   }
 
-  canQueue(kind: RaidKind) {
+  canQueue(kind: QueueKind) {
+    if (isArenaKind(kind)) return true;
     const min = RAID_DEFS[kind].recommended[0];
     return this.raidGroup.every(
       (id) =>
@@ -1483,7 +1567,7 @@ export class Game {
     );
   }
 
-  joinQueue(kind: RaidKind) {
+  joinQueue(kind: QueueKind) {
     if (!this.canStartRaid(kind) || !this.canQueue(kind)) return;
     this.myQueue = { kind, since: Date.now() / 1000 };
     this.nextQueueBeat = 0;
@@ -1496,7 +1580,7 @@ export class Game {
     this.send(WORLD, { t: 'unqueue' });
   }
 
-  private queueEntries(kind: RaidKind) {
+  private queueEntries(kind: QueueKind) {
     const entries = [...this.queuers]
       .filter(([, entry]) => entry.kind === kind)
       .map(([uid, entry]) => ({ uid, ...entry }));
@@ -1512,7 +1596,7 @@ export class Game {
     return entries.sort((a, b) => a.since - b.since);
   }
 
-  queueCount(kind: RaidKind) {
+  queueCount(kind: QueueKind) {
     return this.queueEntries(kind).reduce((n, e) => n + e.members.length, 0);
   }
 
@@ -1543,6 +1627,10 @@ export class Game {
     this.nextMatchCheck = now + 1;
     const entries = this.queueEntries(queue.kind);
     if (Math.min(...entries.map((e) => e.uid)) !== this.uid) return;
+    if (isArenaKind(queue.kind)) {
+      this.matchArena(queue.kind, entries, now);
+      return;
+    }
     const max = RAID_DEFS[queue.kind].maxPlayers;
     const members: number[] = [];
     entries.forEach((entry) => {
@@ -1564,6 +1652,105 @@ export class Game {
       });
       this.onMatch(raidId, members, now, queue.kind);
     }
+  }
+
+  /** Splits whole groups into two even teams; shrinks to 2v2 after waiting */
+  private matchArena(
+    kind: ArenaKind,
+    entries: { uid: number; members: number[]; since: number }[],
+    now: number,
+  ) {
+    const size = ARENA_DEFS[kind].size;
+    const waited = Date.now() / 1000 - entries[0].since;
+    const groups = [...entries].sort(
+      (a, b) => b.members.length - a.members.length || a.since - b.since,
+    );
+    const pack = (cap: number) => {
+      const teams: [number[], number[]] = [[], []];
+      groups.forEach((group) => {
+        const order = teams[0].length <= teams[1].length ? [0, 1] : [1, 0];
+        const t = order.find(
+          (i) => teams[i].length + group.members.length <= cap,
+        );
+        if (t !== undefined) teams[t].push(...group.members);
+      });
+      return teams;
+    };
+    const smallest = waited >= QUEUE_PATIENCE ? 2 : size;
+    for (let cap = size; cap >= smallest; cap--) {
+      const teams = pack(cap);
+      if (teams[0].length !== cap || teams[1].length !== cap) continue;
+      const id = `arena-${newId()}`;
+      const mode = ARENA_DEFS[kind].mode;
+      this.send(WORLD, { t: 'arena_match', id, teams, mode });
+      const members = teams.flat();
+      [...this.queuers].forEach(([uid, entry]) => {
+        if (entry.members.some((m) => members.includes(m)))
+          this.queuers.delete(uid);
+      });
+      this.onDuel(id, teams, mode, now);
+      return;
+    }
+  }
+
+  // Arena shop ------------------------------------------------------------------
+
+  get arenaPieces() {
+    return [...Object.values(this.c.equipment), ...this.c.inventory].filter(
+      (item): item is Item => !!item && item.set === 'arena',
+    );
+  }
+
+  private arenaStock = new Map<string, Item>();
+
+  /** The exact piece the shop sells for a slot at your current item level */
+  arenaOffer(slot: ArmorSlot | 'weapon') {
+    const key = `${slot}:${gearLevel(this.c.level)}`;
+    let item = this.arenaStock.get(key);
+    if (!item) {
+      item =
+        slot === 'weapon'
+          ? makeArenaWeapon(CLASS_WEAPON[this.c.cls], this.c.level)
+          : makeSetItem('arena', slot, this.c.level);
+      this.arenaStock.set(key, item);
+    }
+    return item;
+  }
+
+  arenaPrice(slot: ArmorSlot | 'weapon') {
+    return slot === 'weapon' ? HONOR_WEAPON : HONOR_PIECE;
+  }
+
+  buyArenaPiece(slot: ArmorSlot | 'weapon') {
+    const now = performance.now() / 1000;
+    const price = this.arenaPrice(slot);
+    if ((this.c.honor ?? 0) < price) return;
+    if (this.c.inventory.length >= INVENTORY_SIZE) {
+      this.say('Ryggsekken er full.', now);
+      return;
+    }
+    const item = this.arenaOffer(slot);
+    this.arenaStock.delete(`${slot}:${gearLevel(this.c.level)}`);
+    this.c.honor = (this.c.honor ?? 0) - price;
+    this.gain(item, now, true);
+    this.say(`Du kjøpte ${item.name}.`, now);
+    this.save();
+  }
+
+  canRelevel(item: Item) {
+    return item.level < gearLevel(this.c.level);
+  }
+
+  relevelArenaPiece(id: string) {
+    const item = this.arenaPieces.find((piece) => piece.id === id);
+    if (!item || !this.canRelevel(item)) return;
+    const cost = relevelCost(item, gearLevel(this.c.level));
+    if ((this.c.honor ?? 0) < cost) return;
+    this.c.honor = (this.c.honor ?? 0) - cost;
+    relevelItem(item, this.c.level);
+    this.hp = Math.min(this.hp, this.maxHp);
+    this.say(`${item.name} er nå nivå ${item.level}.`);
+    this.save();
   }
 
   // Duels --------------------------------------------------------------------
@@ -1611,9 +1798,12 @@ export class Game {
     if (this.raid || this.duel || this.myQueue) return;
     const now = performance.now() / 1000;
     const id = `duel-${newId()}`;
-    const members = [this.uid, invite.from];
-    this.send(WORLD, { t: 'duel_start', id, members });
-    this.onDuel(id, members, now);
+    const teams: [number[], number[]] = [
+      [Math.min(this.uid, invite.from)],
+      [Math.max(this.uid, invite.from)],
+    ];
+    this.send(WORLD, { t: 'duel_start', id, teams, mode: '1v1' });
+    this.onDuel(id, teams, '1v1', now);
   }
 
   declineDuel(invite: { from: number }) {
@@ -1621,30 +1811,72 @@ export class Game {
     this.send(WORLD, { t: 'duel_decline', to: invite.from });
   }
 
-  private onDuel(id: string, members: number[], now: number) {
+  private teamIndex(id: number) {
+    return this.duel?.teams[0].includes(id) ? 0 : 1;
+  }
+
+  /** Whether a player fights on your side right now */
+  isAlly(id: number) {
+    if (id === this.uid || this.raid) return true;
+    if (this.duel)
+      return this.duel.teams[this.teamIndex(this.uid)].includes(id);
+    return !!this.party?.members.some((m) => m.id === id);
+  }
+
+  get allies() {
+    return this.raidPlayers.filter((p) => this.isAlly(p.id));
+  }
+
+  /** Team members still standing: you, or remotes that are here and fresh */
+  aliveIn(team: number[], now: number) {
+    return team.filter((id) => {
+      if (id === this.uid) return !this.dead;
+      const remote = this.remotes.get(id);
+      return (
+        !!remote &&
+        remote.zone === this.zone &&
+        !remote.dead &&
+        now - remote.seen <= STALE_AFTER
+      );
+    });
+  }
+
+  private onDuel(
+    id: string,
+    teams: [number[], number[]],
+    mode: DuelMode,
+    now: number,
+  ) {
+    const members = teams.flat();
     if (this.raid || this.duel || !members.includes(this.uid)) return;
-    const opponentId = members.find((member) => member !== this.uid);
-    if (!opponentId) return;
     if (this.myQueue) this.leaveQueue();
     this.pendingDuel = null;
     this.duelInvites = [];
     this.send(WORLD, { t: 'away' });
     this.relay.join(id);
     this.zone = id;
+    const mine = teams[0].includes(this.uid) ? 0 : 1;
+    const names: Record<number, string> = {};
+    members.forEach((m) => {
+      names[m] =
+        m === this.uid ? this.name : (this.remotes.get(m)?.name ?? 'spilleren');
+    });
+    const first = teams[1 - mine][0];
     this.duel = {
       id,
-      opponent: {
-        id: opponentId,
-        name: this.remotes.get(opponentId)?.name ?? 'spilleren',
-      },
+      mode,
+      teams,
+      names,
+      opponent: { id: first, name: names[first] },
       host: Math.min(...members) === this.uid,
       startsAt: now + DUEL_COUNTDOWN,
       endAt: now + DUEL_TIME_LIMIT,
       state: 'countdown',
     };
-    const side = Math.min(...members) === this.uid ? -1 : 1;
-    this.x = ARENA.x + side * 220;
-    this.y = ARENA.y;
+    const team = [...teams[mine]].sort((a, b) => a - b);
+    const side = mine === 0 ? -1 : 1;
+    this.x = ARENA.x + side * (mode === '1v1' ? 220 : ARENA_RADIUS[mode] - 110);
+    this.y = ARENA.y + (team.indexOf(this.uid) - (team.length - 1) / 2) * 70;
     this.hp = this.maxHp;
     this.dead = false;
     this.slowUntil = 0;
@@ -1652,12 +1884,113 @@ export class Game {
     this.tele = [];
     this.proj = [];
     this.areaPopup = null;
-    this.say(`Duell mot ${this.duel.opponent.name}!`, now);
+    this.say(
+      mode === '1v1'
+        ? `Duell mot ${names[first]}!`
+        : `${this.duelName(mode)}: du er på ${mine === 0 ? 'rødt' : 'blått'} lag!`,
+      now,
+    );
+  }
+
+  duelName(mode: DuelMode) {
+    return mode === '1v1' ? 'Duell' : `${mode}-arena`;
   }
 
   forfeitDuel() {
-    if (!this.duel) return;
-    this.finishDuel(false, performance.now() / 1000);
+    const duel = this.duel;
+    if (!duel) return;
+    const now = performance.now() / 1000;
+    if (duel.mode === '1v1') {
+      this.finishDuel(false, now);
+      return;
+    }
+    duel.state = 'over';
+    this.settleRating(duel, false);
+    this.send(this.zone, { t: 'away' });
+    this.say(`Du forlot ${this.duelName(duel.mode)}.`, now);
+    this.leaveDuel();
+  }
+
+  private ratingKey(mode: DuelMode) {
+    return mode === '1v1' ? 'elo' : mode === '3v3' ? 'arena3' : 'arena5';
+  }
+
+  rating(mode: DuelMode) {
+    return this.c[this.ratingKey(mode)] ?? ELO_START;
+  }
+
+  private ratingOf(id: number, mode: DuelMode) {
+    const key = this.ratingKey(mode);
+    const remote = this.remotes.get(id);
+    const seen =
+      key === 'elo'
+        ? remote?.elo
+        : key === 'arena3'
+          ? remote?.ar3
+          : remote?.ar5;
+    return (
+      seen ??
+      this.leaderboard.get(this.lbKey({ mode: key, uid: id }))?.value ??
+      ELO_START
+    );
+  }
+
+  /** Elo against the enemy team's average rating */
+  private settleRating(duel: Duel, won: boolean, forcedDelta?: number) {
+    const key = this.ratingKey(duel.mode);
+    const enemies = duel.teams[1 - this.teamIndex(this.uid)];
+    const theirs =
+      enemies.reduce((sum, id) => sum + this.ratingOf(id, duel.mode), 0) /
+      Math.max(1, enemies.length);
+    const mine = this.rating(duel.mode);
+    const expected = 1 / (1 + Math.pow(10, (theirs - mine) / 400));
+    const delta =
+      forcedDelta ?? Math.round(ELO_K * (won ? 1 - expected : expected));
+    const value = Math.max(0, won ? mine + delta : mine - delta);
+    this.c[key] = value;
+    this.save();
+    this.publishLeaderboard({
+      mode: key,
+      value,
+      name: this.name,
+      uid: this.uid,
+      at: Date.now(),
+    });
+    return delta;
+  }
+
+  /** Gold, XP and ærestegn for a finished duel or arena match */
+  private pvpReward(
+    mode: DuelMode,
+    result: 'win' | 'draw' | 'loss',
+    now: number,
+  ) {
+    const share = result === 'win' ? 1 : result === 'draw' ? 0.5 : 1 / 3;
+    const level = this.c.level;
+    const gold = Math.round(mobGold(level)[1] * PVP_REWARD_GOLD * share);
+    const xp = Math.round(mobXp(level, level) * PVP_REWARD_XP * share);
+    const honor =
+      mode === '1v1'
+        ? result === 'win'
+          ? 1
+          : 0
+        : result === 'win'
+          ? 3
+          : result === 'draw'
+            ? 1
+            : 0;
+    this.c.gold += gold;
+    this.toastGold(gold, now);
+    if (grantXp(this.c, xp)) {
+      this.hp = this.maxHp;
+      this.say(`Nivå ${this.c.level}!`, now);
+    }
+    if (honor) this.c.honor = (this.c.honor ?? 0) + honor;
+    this.say(
+      `+${gold} gull, +${xp} XP${honor ? `, +${honor} ærestegn` : ''}`,
+      now,
+    );
+    this.save();
   }
 
   private finishDuel(
@@ -1669,26 +2002,8 @@ export class Game {
     const duel = this.duel;
     if (!duel || duel.state === 'over') return;
     duel.state = 'over';
-    const opponentElo =
-      this.remotes.get(duel.opponent.id)?.elo ??
-      this.leaderboard.get(this.lbKey({ mode: 'elo', uid: duel.opponent.id }))
-        ?.value ??
-      ELO_START;
-    const mine = this.duelElo;
-    const expected = 1 / (1 + Math.pow(10, (opponentElo - mine) / 400));
-    const delta =
-      forcedDelta ?? Math.round(ELO_K * (won ? 1 - expected : expected));
-    const elo = Math.max(0, won ? mine + delta : mine - delta);
-    this.c.elo = elo;
-    this.save();
-    this.publishLeaderboard({
-      mode: 'elo',
-      value: elo,
-      name: this.name,
-      uid: this.uid,
-      at: Date.now(),
-    });
-    if (notify) {
+    const delta = this.settleRating(duel, won, forcedDelta);
+    if (notify && duel.mode === '1v1') {
       this.send(this.zone, {
         t: 'duel_end',
         to: duel.opponent.id,
@@ -1696,24 +2011,34 @@ export class Game {
         delta,
       });
     }
+    const what =
+      duel.mode === '1v1'
+        ? `duellen mot ${duel.opponent.name}`
+        : this.duelName(duel.mode);
+    const unit = duel.mode === '1v1' ? 'Elo' : 'rating';
     this.say(
       won
-        ? `Du vant duellen mot ${duel.opponent.name}! +${delta} Elo`
-        : `Du tapte duellen mot ${duel.opponent.name}. -${delta} Elo`,
+        ? `Du vant ${what}! +${delta} ${unit}`
+        : `Du tapte ${what}. -${delta} ${unit}`,
       now,
     );
+    this.pvpReward(duel.mode, won ? 'win' : 'loss', now);
     this.leaveDuel();
   }
 
-  private duelDraw(now: number) {
-    if (!this.duel) return;
-    this.duel.state = 'over';
-    this.send(this.zone, {
-      t: 'duel_end',
-      to: this.duel.opponent.id,
-      draw: true,
-    });
-    this.say('Duellen endte uavgjort.', now);
+  private duelDraw(now: number, notify = true) {
+    const duel = this.duel;
+    if (!duel || duel.state === 'over') return;
+    duel.state = 'over';
+    if (notify && duel.mode === '1v1') {
+      this.send(this.zone, {
+        t: 'duel_end',
+        to: duel.opponent.id,
+        draw: true,
+      });
+    }
+    this.say(`${this.duelName(duel.mode)} endte uavgjort.`, now);
+    this.pvpReward(duel.mode, 'draw', now);
     this.leaveDuel();
   }
 
@@ -1733,6 +2058,10 @@ export class Game {
     this.dash = null;
     this.tele = [];
     this.proj = [];
+    this.ticks = [];
+    this.procs.clear();
+    this.shield = { hp: 0, until: 0 };
+    this.cleanse();
     [...this.remotes.values()]
       .filter((remote) => remote.zone !== WORLD)
       .forEach((remote) => this.remotes.delete(remote.id));
@@ -1747,7 +2076,14 @@ export class Game {
     if (!duel) return;
     if (duel.state === 'countdown' && now >= duel.startsAt) {
       duel.state = 'fight';
-      this.say('Duellen starter!', now);
+      this.say(
+        duel.mode === '1v1' ? 'Duellen starter!' : 'Kampen starter!',
+        now,
+      );
+    }
+    if (duel.mode !== '1v1') {
+      this.stepTeamDuel(duel, now);
+      return;
     }
     const opponent = this.remotes.get(duel.opponent.id);
     if (
@@ -1757,11 +2093,48 @@ export class Game {
       this.finishDuel(true, now, false);
       return;
     }
-    if (now >= duel.endAt) {
-      this.duelDraw(now);
+    if (now >= duel.endAt) this.duelDraw(now);
+  }
+
+  /** The lowest uid still here decides how a team match ends */
+  private stepTeamDuel(duel: Duel, now: number) {
+    if (duel.state !== 'fight' || now < duel.startsAt + DUEL_COUNTDOWN) return;
+    if (now >= duel.endAt + 6) {
+      this.duelDraw(now, false);
       return;
     }
-    if (duel.state !== 'fight') return;
+    const present = duel.teams.flat().filter((id) => {
+      if (id === this.uid) return true;
+      const remote = this.remotes.get(id);
+      return (
+        !!remote &&
+        remote.zone === this.zone &&
+        now - remote.seen <= STALE_AFTER
+      );
+    });
+    if (Math.min(...present) !== this.uid) return;
+    const alive = duel.teams.map((team) => this.aliveIn(team, now));
+    const health = (team: number[]) =>
+      team.reduce((sum, id) => {
+        if (id === this.uid) return sum + this.hp / this.maxHp;
+        const remote = this.remotes.get(id);
+        return sum + (remote ? remote.hp / Math.max(1, remote.maxHp) : 0);
+      }, 0);
+    let winner: number | null = null;
+    if (!alive[0].length || !alive[1].length) {
+      winner = alive[0].length ? 0 : alive[1].length ? 1 : -1;
+    } else if (now >= duel.endAt) {
+      if (alive[0].length !== alive[1].length) {
+        winner = alive[0].length > alive[1].length ? 0 : 1;
+      } else {
+        const hp = alive.map(health);
+        winner = Math.abs(hp[0] - hp[1]) < 0.01 ? -1 : hp[0] > hp[1] ? 0 : 1;
+      }
+    }
+    if (winner === null) return;
+    this.send(this.zone, { t: 'duel_end', team: true, winner });
+    if (winner < 0) this.duelDraw(now, false);
+    else this.finishDuel(this.teamIndex(this.uid) === winner, now, false);
   }
 
   startRaid(now: number, kind: RaidKind = 'abakua') {
@@ -2062,6 +2435,17 @@ export class Game {
           }
         }
         break;
+      case 'avalanche':
+        if (room === this.zone && from !== this.uid) {
+          this.fx.push({
+            kind: 'avalanche',
+            x: num(data.x),
+            y: num(data.y),
+            at: now,
+            a: num(data.a),
+          });
+        }
+        break;
       case 'smoke':
         if (room === this.zone && from !== this.uid) {
           this.fx.push({
@@ -2105,9 +2489,12 @@ export class Game {
         break;
       }
       case 'queue':
-        if (typeof data.kind === 'string' && data.kind in RAID_DEFS) {
+        if (
+          typeof data.kind === 'string' &&
+          (data.kind in RAID_DEFS || isArenaKind(data.kind))
+        ) {
           this.queuers.set(from, {
-            kind: data.kind as RaidKind,
+            kind: data.kind as QueueKind,
             members: Array.isArray(data.members)
               ? (data.members as unknown[]).filter(
                   (m): m is number => typeof m === 'number',
@@ -2193,7 +2580,8 @@ export class Game {
         const inDuel =
           this.duel !== null &&
           room === this.duel.id &&
-          from === this.duel.opponent.id &&
+          this.duel.teams.flat().includes(from) &&
+          !this.isAlly(from) &&
           this.duel.state === 'fight';
         if (
           data.to === this.uid &&
@@ -2238,17 +2626,43 @@ export class Game {
         }
         break;
       case 'duel_start':
-        if (Array.isArray(data.members)) {
-          this.onDuel(String(data.id), data.members as number[], now);
+        if (Array.isArray(data.teams)) {
+          this.onDuel(
+            String(data.id),
+            data.teams as [number[], number[]],
+            '1v1',
+            now,
+          );
         }
         break;
+      case 'arena_match': {
+        const mode = data.mode === '5v5' ? '5v5' : '3v3';
+        if (Array.isArray(data.teams) && data.teams.length === 2) {
+          const members = (data.teams as number[][]).flat();
+          [...this.queuers].forEach(([uid, entry]) => {
+            if (entry.members.some((m) => members.includes(m)))
+              this.queuers.delete(uid);
+          });
+          this.onDuel(
+            String(data.id),
+            data.teams as [number[], number[]],
+            mode,
+            now,
+          );
+        }
+        break;
+      }
       case 'duel_end':
+        if (data.team === true) {
+          if (!this.duel || room !== this.duel.id) break;
+          const winner = num(data.winner, -1);
+          if (winner < 0) this.duelDraw(now, false);
+          else this.finishDuel(this.teamIndex(this.uid) === winner, now, false);
+          break;
+        }
         if (data.to !== this.uid) break;
         if (data.draw) {
-          if (!this.duel || this.duel.state === 'over') break;
-          this.duel.state = 'over';
-          this.say('Duellen endte uavgjort.', now);
-          this.leaveDuel();
+          this.duelDraw(now, false);
         } else {
           this.finishDuel(
             Boolean(data.won),
@@ -2263,9 +2677,7 @@ export class Game {
         if (
           entry &&
           typeof entry.uid === 'number' &&
-          (entry.mode === 'elo' ||
-            entry.mode === 'time' ||
-            entry.mode === 'dps')
+          ['elo', 'time', 'dps', 'arena3', 'arena5'].includes(entry.mode)
         )
           this.recordLeaderboard(entry);
         break;
@@ -2446,6 +2858,34 @@ export class Game {
       default:
         if (this.raid && room === this.raid.id)
           this.receiveRaid(from, data, now);
+        else if (
+          this.duel &&
+          room === this.duel.id &&
+          this.isAlly(from) &&
+          (data.t === 'heal' || data.t === 'revive')
+        )
+          this.receiveHelp(data, now);
+    }
+  }
+
+  /** Heals and revives from allies, in raids and team arenas */
+  private receiveHelp(data: RelayMessage['data'], now: number) {
+    if (data.t === 'heal' && data.to === this.uid && !this.dead) {
+      this.hp = Math.min(this.maxHp, this.hp + num(data.v));
+      this.cleanse();
+      this.fx.push({
+        kind: data.crit === true ? 'healcrit' : 'heal',
+        x: this.x,
+        y: this.y - 30,
+        at: now,
+        v: num(data.v),
+      });
+    }
+    if (data.t === 'revive' && data.to === this.uid && this.dead) {
+      this.dead = false;
+      this.hp = this.maxHp * Math.min(1, num(data.hp, 0.5));
+      this.slowUntil = 0;
+      this.say('Du ble gjenopplivet!', now);
     }
   }
 
@@ -2489,17 +2929,8 @@ export class Game {
         }
         break;
       case 'heal':
-        if (data.to === this.uid && !this.dead) {
-          this.hp = Math.min(this.maxHp, this.hp + num(data.v));
-          this.cleanse();
-          this.fx.push({
-            kind: data.crit === true ? 'healcrit' : 'heal',
-            x: this.x,
-            y: this.y - 30,
-            at: now,
-            v: num(data.v),
-          });
-        }
+      case 'revive':
+        this.receiveHelp(data, now);
         break;
       case 'hurt':
         if (data.to === this.uid) {
@@ -2537,14 +2968,6 @@ export class Game {
             at: now,
             v: Math.round(num(data.duration)),
           });
-        }
-        break;
-      case 'revive':
-        if (data.to === this.uid && this.dead) {
-          this.dead = false;
-          this.hp = this.maxHp * Math.min(1, num(data.hp, 0.5));
-          this.slowUntil = 0;
-          this.say('Du ble gjenopplivet!', now);
         }
         break;
       case 'pull':
@@ -2963,6 +3386,8 @@ export class Game {
       face: this.c.face,
       trim: this.c.trim,
       elo: Math.round(this.duelElo),
+      ar3: Math.round(this.rating('3v3')),
+      ar5: Math.round(this.rating('5v5')),
       lvl: this.c.level,
       x: Math.round(this.x),
       y: Math.round(this.y),
@@ -3213,6 +3638,7 @@ export class Game {
       }
     }
     if (!ignoreMitigation) taken *= 1 - Math.min(0.8, this.mod('dr'));
+    if (killer) taken *= 1 - pvpBonus(this.c);
     if (now < this.shield.until && this.shield.hp > 0) {
       const absorbed = Math.min(this.shield.hp, taken);
       this.shield.hp -= absorbed;
@@ -3265,10 +3691,15 @@ export class Game {
         this.say(`Smykket ${charm.name} knuste da du falt.`, now);
         this.save();
       }
-      if (this.duel) this.finishDuel(false, now);
+      if (this.duel?.mode === '1v1') this.finishDuel(false, now);
+      else if (this.duel)
+        this.say(
+          'Du er slått ut! En helbreder på laget kan gjenopplive deg.',
+          now,
+        );
       else if (killer) this.pvpDeath(killer, now);
       else if (this.raid)
-        this.say('Du ble slått ut! En helbreder kan reise deg.', now);
+        this.say('Du ble slått ut! En helbreder kan gjenopplive deg.', now);
       else
         this.say('Du ble slått ut! Du våkner ved inngangen til området.', now);
     }
@@ -3372,14 +3803,17 @@ export class Game {
   }
 
   get pvpTargets(): Remote[] {
-    if (this.duel) {
-      const opponent = this.remotes.get(this.duel.opponent.id);
-      return opponent &&
-        opponent.zone === this.zone &&
-        !opponent.dead &&
-        this.duel.state === 'fight'
-        ? [opponent]
-        : [];
+    const duel = this.duel;
+    if (duel) {
+      if (duel.state !== 'fight') return [];
+      const members = duel.teams.flat();
+      return [...this.remotes.values()].filter(
+        (r) =>
+          r.zone === this.zone &&
+          !r.dead &&
+          members.includes(r.id) &&
+          !this.isAlly(r.id),
+      );
     }
     if (this.raid || this.tutorial || !inWild(this.x, this.y)) return [];
     if (this.protectedByBam(this.x, this.y)) return [];
@@ -3396,7 +3830,7 @@ export class Game {
     let dmg = mult * attack(this.c) * rand(0.9, 1.1) * PVP_SCALE;
     if (now < this.blessUntil) dmg *= 1 + this.blessPower;
     if (now < this.weakUntil) dmg *= 0.75;
-    dmg *= 1 + this.mod('dmg');
+    dmg *= (1 + this.mod('dmg')) * (1 + pvpBonus(this.c));
     const back = isBackAttack(this.x, this.y, target.x, target.y, target.ang);
     const crit =
       Math.random() * 100 < critChance(this.c) + (back ? BACK_CRIT_CHANCE : 0);
@@ -3816,7 +4250,10 @@ export class Game {
 
   private baseSkillInfo(skill: SkillKey, now: number) {
     const atk = attack(this.c);
-    const hit = (mult: number) => String(Math.round(atk * mult));
+    const scale = this.c.cls === 'healer' ? HEALER_DAMAGE : 1;
+    const hit = (mult: number) => String(Math.round(atk * mult * scale));
+    const heals = (mult: number) =>
+      String(Math.round(atk * mult * (1 + this.mod('heal'))));
     const secs = (v: number) => `${v.toFixed(v < 10 ? 1 : 0)} s`;
     const pct = (v: number) => `${Math.round(v * 100)}%`;
     const cd: [string, string] = [
@@ -3966,7 +4403,7 @@ export class Game {
               'Helbreder',
               String(
                 Math.round(
-                  2 *
+                  FROST_HEAL *
                     atk *
                     (1 + this.mod('frostHeal')) *
                     (1 + this.mod('heal')),
@@ -4006,7 +4443,62 @@ export class Game {
           ],
         );
     }
-    return info(talent?.text ?? '', [cd]);
+    const text = talent?.text ?? '';
+    switch (talent?.id) {
+      case 'storhugg':
+        return info(text, [
+          [
+            'Skade nå',
+            this.combo >= ULT_MIN_COMBO
+              ? hit(1 + 0.75 * this.combo)
+              : 'for lite combo',
+          ],
+          [
+            `Ved ${this.maxCombo} combo`,
+            hit((1 + 0.75 * this.maxCombo) * (1 + this.mod('ultFull'))),
+          ],
+          cd,
+        ]);
+      case 'snoskred':
+        return info(text, [
+          ['Skade', hit(8 * (1 + this.mod('avalanche')))],
+          ['Lammer', secs(1)],
+          cd,
+        ]);
+      case 'kastekniv':
+        return info(text, [
+          ['Skade', hit(1.2)],
+          ['Blødning', `${hit(0.9)} over 3 s`],
+          cd,
+        ]);
+      case 'sprang':
+        return info(text, [['Skade', hit(1.8)], cd]);
+      case 'kutteserie':
+        return info(text, [['Skade', `6 × ${hit(0.6)}`], cd]);
+      case 'nadestot':
+        return info(text, [['Skade', hit(4)], ['Under 30% liv', hit(8)], cd]);
+      case 'skyggedans':
+        return info(text, [['Skade', `3 × ${hit(1.6)}`], cd]);
+      case 'skjoldkast':
+        return info(text, [['Skade', `3 × ${hit(1.2)}`], cd]);
+      case 'lansestot':
+        return info(text, [['Skade', hit(2.2)], cd]);
+      case 'krok':
+        return info(text, [['Skade', hit(0.8)], cd]);
+      case 'bakkeslag':
+        return info(text, [['Skade', `3 × ${hit(1)}`], cd]);
+      case 'istapp':
+        return info(text, [['Skade', hit(3)], cd]);
+      case 'snofall':
+        return info(text, [['Skade', `8 × ${hit(0.5)}`], cd]);
+      case 'isfall':
+        return info(text, [['Skade', hit(6)], cd]);
+      case 'helende-bolge':
+        return info(text, [['Helbreder', heals(4)], cd]);
+      case 'lysregn':
+        return info(text, [['Helbreder', `5 × ${heals(1)}`], cd]);
+    }
+    return info(text, [cd]);
   }
 
   private mod(key: Mod) {
@@ -4103,12 +4595,12 @@ export class Game {
         untargetable,
       );
     }
-    const allies = this.raidPlayers.filter(
+    const allies = this.allies.filter(
       (p) =>
         !p.dead &&
         p.id !== this.uid &&
         dist(p.x, p.y, x, y) < radius &&
-        (this.raid !== null || this.party?.members.some((m) => m.id === p.id)),
+        this.isAlly(p.id),
     );
     if (!allies.length) return;
     this.send(this.zone, {
@@ -4301,7 +4793,7 @@ export class Game {
   }
 
   get hasCombo() {
-    return usesCombo(this.c.cls, this.c.talents);
+    return this.ultUnlocked && usesCombo(this.c.cls, this.c.talents);
   }
 
   get ultUnlocked() {
@@ -4604,7 +5096,7 @@ export class Game {
         now,
         (at) => {
           this.fx.push({ kind: 'healzone', x, y, at, r: radius });
-          this.raidPlayers
+          this.allies
             .filter((p) => !p.dead && dist(p.x, p.y, x, y) < radius)
             .forEach((p) => this.healAlly(p.id, 0.5 * attack(this.c), at));
         },
@@ -4653,20 +5145,14 @@ export class Game {
         const hit: string[] = [];
         const power = 8 * (1 + this.mod('avalanche'));
         const { x, y } = this;
+        this.fx.push({ kind: 'avalanche', x, y, at: now, a: ang });
+        this.send(this.zone, { t: 'avalanche', x, y, a: ang });
         this.repeat(3, 0.15, now, (at) => {
           const step = Math.round((at - now) / 0.15);
           const sx = x + Math.cos(ang) * step * 150;
           const sy = y + Math.sin(ang) * step * 150;
           const ex = sx + Math.cos(ang) * 150;
           const ey = sy + Math.sin(ang) * 150;
-          this.fx.push({
-            kind: 'impact',
-            x: (sx + ex) / 2,
-            y: (sy + ey) / 2,
-            at,
-            r: 90,
-            color: '#e8f7ff',
-          });
           const struck = this.enemies.filter(
             (e) =>
               !hit.includes(e.id) && segmentDist(e.x, e.y, sx, sy, ex, ey) < 70,
@@ -4996,7 +5482,7 @@ export class Game {
         this.cleanse();
         this.repeat(5, 1, now, (at) => {
           this.fx.push({ kind: 'healzone', x: this.x, y: this.y, at, r: 350 });
-          this.raidPlayers
+          this.allies
             .filter((p) => !p.dead && dist(p.x, p.y, this.x, this.y) < 350)
             .forEach((p) => this.healAlly(p.id, atk, at));
         });
@@ -5042,8 +5528,8 @@ export class Game {
         at: now,
         v: Math.round(value),
       });
-    } else if (this.raid) {
-      this.send(this.raid.id, { t: 'heal', to: id, v: value, crit });
+    } else if (this.raid || this.duel) {
+      this.send(this.zone, { t: 'heal', to: id, v: value, crit });
       const ally = this.remotes.get(id);
       if (ally) {
         this.fx.push({
@@ -5213,7 +5699,7 @@ export class Game {
         this.dpUntil = now + DP_DURATION + this.mod('dpTime');
         if (this.mod('dpHeal')) {
           const group = this.groupIds;
-          this.raidPlayers
+          this.allies
             .filter(
               (p) =>
                 !p.dead &&
@@ -5271,10 +5757,14 @@ export class Game {
           at: now,
           r: frost,
         });
-        this.raidPlayers
+        this.allies
           .filter((p) => !p.dead && dist(p.x, p.y, this.x, this.y) < frost)
           .forEach((p) =>
-            this.healAlly(p.id, 2 * atk * (1 + this.mod('frostHeal')), now),
+            this.healAlly(
+              p.id,
+              FROST_HEAL * atk * (1 + this.mod('frostHeal')),
+              now,
+            ),
           );
         this.fx.push({
           kind: 'impact',
@@ -5310,15 +5800,15 @@ export class Game {
         );
         return;
       case 'healer:e': {
-        const fallen = this.raidPlayers.find(
+        const fallen = this.allies.find(
           (p) =>
             p.id !== this.uid && p.dead && dist(p.x, p.y, this.x, this.y) < 140,
         );
-        if (!fallen || !this.raid) {
+        if (!fallen || !(this.raid || this.duel)) {
           this.say('Ingen i nærheten å gjenopplive.', now);
           return false;
         }
-        this.send(this.raid.id, {
+        this.send(this.zone, {
           t: 'revive',
           to: fallen.id,
           hp: this.mod('reviveFull') ? 1 : 0.5,
@@ -5492,14 +5982,13 @@ export class Game {
   ) {
     const power = BLESS_BONUS - 1 + this.mod('blessPower');
     const armor = this.mod('blessArmor');
-    const allies = this.raidPlayers
+    const allies = this.allies
       .filter(
         (p) =>
           !p.dead &&
           p.id !== this.uid &&
           dist(p.x, p.y, x, y) < radius &&
-          (this.raid !== null ||
-            this.party?.members.some((m) => m.id === p.id)),
+          this.isAlly(p.id),
       )
       .map((p) => p.id);
     if (this.mod('blessHeal') && dur > 2) {
@@ -5535,7 +6024,7 @@ export class Game {
             dist(b.x, b.y, thrall.x, thrall.y),
         )[0];
     const hurt = near(
-      this.raidPlayers.filter((p) => !p.dead && p.hp < p.maxHp * 0.8),
+      this.allies.filter((p) => !p.dead && p.hp < p.maxHp * 0.8),
     );
     const foe = near(this.enemies);
     const [goal, keep] = hurt
@@ -5559,7 +6048,7 @@ export class Game {
         at: now,
         r: 60,
       });
-      this.raidPlayers
+      this.allies
         .filter(
           (p) => !p.dead && dist(p.x, p.y, thrall.x, thrall.y) < THRALL_RADIUS,
         )
@@ -5620,6 +6109,9 @@ export class Game {
   // Simulation -----------------------------------------------------------------
 
   update(dt: number, now: number) {
+    if (this.talk && Date.now() / 1000 >= this.talk.until) {
+      this.endTalk(Date.now() / 1000);
+    }
     if (now > this.clock && this.clock > 0)
       this.fps += (1 / (now - this.clock) - this.fps) * 0.05;
     this.clock = now;
@@ -5643,18 +6135,6 @@ export class Game {
     if (this.holdPrimary) {
       if (this.keyboardAim) this.autoAim('primary');
       this.useSkill('primary', now);
-    } else if (this.autoAttack && !this.dead) {
-      const reach = this.c.cls === 'healer' ? 460 : 120;
-      const target = [...this.enemies, ...this.pvpTargets]
-        .filter((e) => dist(e.x, e.y, this.x, this.y) < reach)
-        .sort(
-          (a, b) =>
-            dist(a.x, a.y, this.x, this.y) - dist(b.x, b.y, this.x, this.y),
-        )[0];
-      if (target) {
-        this.aim = { x: target.x, y: target.y };
-        this.useSkill('primary', now);
-      }
     }
     this.stepSelf(dt, now);
     this.stepTutorial(dt, now);
@@ -5945,7 +6425,7 @@ export class Game {
   }
 
   private weakestAlly(range = 400) {
-    return this.raidPlayers
+    return this.allies
       .filter((m) => !m.dead && dist(m.x, m.y, this.x, this.y) < range)
       .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
   }
@@ -5973,7 +6453,7 @@ export class Game {
     this.enemies
       .filter((e) => e.id !== skip && dist(e.x, e.y, x, y) < BOLT_BURST_R)
       .forEach((e) => this.strike(e, mult * BOLT_BURST_DMG, now));
-    this.raidPlayers
+    this.allies
       .filter((m) => !m.dead && dist(m.x, m.y, x, y) < BOLT_BURST_R)
       .forEach((m) =>
         this.healAlly(
@@ -6166,7 +6646,8 @@ export class Game {
 
   private clampToArena(e: { x: number; y: number }, margin = 0) {
     const r =
-      (this.raid?.arenaR ?? (this.duel ? DUEL_ARENA_R : ARENA.r)) - margin;
+      (this.raid?.arenaR ??
+        (this.duel ? ARENA_RADIUS[this.duel.mode] : ARENA.r)) - margin;
     const d = dist(e.x, e.y, ARENA.x, ARENA.y);
     if (d > r) {
       e.x = ARENA.x + ((e.x - ARENA.x) * r) / d;
@@ -8782,7 +9263,7 @@ export class Game {
 
   autoAim(skill: SkillKey) {
     if (skill === 'ult' && this.activeTalent('ult')?.id === 'lysand') {
-      const hurt = this.raidPlayers
+      const hurt = this.allies
         .filter((p) => !p.dead && dist(p.x, p.y, this.x, this.y) < 300)
         .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
       if (hurt) this.aim = { x: hurt.x, y: hurt.y };

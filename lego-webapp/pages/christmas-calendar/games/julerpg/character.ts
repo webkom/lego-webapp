@@ -45,6 +45,9 @@ export type Character = {
   seenRegions?: RegionId[];
   hideGoal?: boolean;
   talents?: string[];
+  arena3?: number;
+  arena5?: number;
+  honor?: number;
   hat?: Hat;
   face?: Face;
   trim?: string;
@@ -140,6 +143,9 @@ const gear = (c: Character) =>
   Object.values(c.equipment).filter((item): item is Item => item !== null);
 
 const bonus = (c: Character) => activeSetBonuses(gear(c));
+
+/** Extra damage to players and less damage from players, from the arena set */
+export const pvpBonus = (c: Character) => bonus(c).pvp;
 
 export const mods = (c: Character) => talentMods(c.cls, c.talents);
 

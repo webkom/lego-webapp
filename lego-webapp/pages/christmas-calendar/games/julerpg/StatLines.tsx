@@ -88,3 +88,41 @@ export const StatLines = ({
     </Wrap>
   );
 };
+
+/** Stat by stat: this item, what you wear, and the difference */
+export const CompareTable = ({
+  item,
+  compare,
+}: {
+  item: Item;
+  compare: Item;
+}) => (
+  <div className={styles.statCompare}>
+    <span />
+    <span className={styles.statCompareHead}>Denne</span>
+    <span className={styles.statCompareHead}>På deg</span>
+    <span />
+    {STAT_NAMES.filter(
+      ([key]) => (item[key] ?? 0) > 0 || (compare[key] ?? 0) > 0,
+    ).map(([key, label]) => {
+      const mine = item[key] ?? 0;
+      const theirs = compare[key] ?? 0;
+      const diff = mine - theirs;
+      return [
+        <span key={`${key}-label`} style={{ color: STAT_COLORS[key] }}>
+          {label}
+        </span>,
+        <span key={`${key}-mine`}>{statValue(key, mine)}</span>,
+        <span key={`${key}-theirs`}>{statValue(key, theirs)}</span>,
+        <span
+          key={`${key}-diff`}
+          className={
+            diff > 0 ? styles.diffUp : diff < 0 ? styles.diffDown : undefined
+          }
+        >
+          {diff > 0 ? `+${diff}` : diff < 0 ? diff : ''}
+        </span>,
+      ];
+    })}
+  </div>
+);

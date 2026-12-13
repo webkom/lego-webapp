@@ -181,6 +181,7 @@ const SET_PALETTE: Record<SetId, [string, string, string]> = {
   troll: ['#2f3d24', '#5f7a3c', '#c9b26a'],
   pepperkake: ['#5a3418', '#a8662e', '#f6e3c4'],
   evig: ['#352456', '#6e55a8', '#cbb6ff'],
+  arena: ['#4a1c1c', '#b23a3a', '#f2c94c'],
 };
 
 const charmAccent = (item: Item) => {

@@ -1,0 +1,5 @@
+Silkscreen font (silkscreen.woff2, silkscreen-bold.woff2)
+Copyright 2001 The Silkscreen Project Authors (https://github.com/googlefonts/silkscreen)
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+The license is available with a FAQ at: https://openfontlicense.org
