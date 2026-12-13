@@ -32,7 +32,7 @@ const games: Record<string, ComponentType<GameProps>> = {
   '6': AbakuaDoors,
   '7': AbakuaHappy,
   '10': Bodegaen,
-  '11': AbakuaWar,
+  '13': AbakuaWar,
   '14': JuleRpg,
   '17': SnowballStand,
 };
