@@ -1,5 +1,6 @@
 import cx from 'classnames';
 import { memo, useEffect, useRef, useState } from 'react';
+import type { PointerEvent as ReactPointerEvent } from 'react';
 import styles from './AbakuaWar.module.css';
 import {
   AGES,
@@ -45,12 +46,48 @@ const HEIGHT = 100;
 const SCALE = 0.8; // unit sprites are drawn at 80 %
 const RIDER_SCALE = 0.95; // the big cow should look bigger than the others
 
+// On narrow screens the whole field gets tiny, so we show a zoomed-in part
+// of it and let a camera follow the front line (drag to look around)
+const NARROW_QUERY = '(width <= 520px)';
+const NARROW_VIEW = 160; // how much of the 240 wide field we show on mobile
+const DRAG_PAUSE = 3000; // ms before the camera follows the fight again
+const CAMERA_SPEED = 2.5;
+
+const clampCamera = (x: number) =>
+  Math.max(0, Math.min(FIELD.width - NARROW_VIEW, x));
+
+// Where the camera wants to be: between the two front cows
+const cameraTarget = (world: World) => {
+  let front = FIELD.playerBase;
+  let enemyFront = FIELD.enemyBase;
+  for (const u of world.units) {
+    if (u.side === 'player') front = Math.max(front, u.x);
+    else enemyFront = Math.min(enemyFront, u.x);
+  }
+  return clampCamera((front + enemyFront) / 2 - NARROW_VIEW / 2);
+};
+
+const useNarrow = () => {
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    const query = window.matchMedia(NARROW_QUERY);
+    const update = () => setNarrow(query.matches);
+    update();
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, []);
+  return narrow;
+};
+
 const AbakuaWar = ({ onComplete }: Props) => {
   const worldRef = useRef<World>(createWorld());
   const [runId, setRunId] = useState(0);
   const [, setFrame] = useState(0);
   const onCompleteRef = useRef(onComplete);
   onCompleteRef.current = onComplete;
+  const narrow = useNarrow();
+  const camera = useRef({ x: clampCamera(FIELD.width / 2), pausedUntil: 0 });
+  const drag = useRef<{ pointerX: number; cameraX: number } | null>(null);
 
   const rerender = () => setFrame((f) => f + 1);
 
@@ -65,6 +102,12 @@ const AbakuaWar = ({ onComplete }: Props) => {
       last = now;
       const world = worldRef.current;
       step(world, dt);
+      // Glide the camera towards the fight, unless the player just dragged
+      if (now > camera.current.pausedUntil) {
+        const target = cameraTarget(world);
+        camera.current.x +=
+          (target - camera.current.x) * Math.min(1, dt * CAMERA_SPEED);
+      }
       if (world.status === 'won') onCompleteRef.current?.();
       setFrame((f) => f + 1);
       if (world.status === 'playing') raf = requestAnimationFrame(loop);
@@ -95,6 +138,7 @@ const AbakuaWar = ({ onComplete }: Props) => {
 
   const start = () => {
     worldRef.current = createWorld('playing');
+    camera.current = { x: clampCamera(FIELD.width / 2), pausedUntil: 0 };
     setRunId((r) => r + 1);
   };
 
@@ -104,19 +148,45 @@ const AbakuaWar = ({ onComplete }: Props) => {
   const xpNeeded = xpToNext(world, 'player');
   const prevNeeded =
     world.age.player > 0 ? AGES[world.age.player - 1].xpToNext! : 0;
-  const xpShare =
-    xpNeeded === null
-      ? 1
-      : Math.min(1, (world.xp.player - prevNeeded) / (xpNeeded - prevNeeded));
+  // XP is counted from the start of the current age, so the bar and the
+  // numbers both start at 0 after a new age
+  const xpInAge = Math.floor(world.xp.player - prevNeeded);
+  const xpForAge = xpNeeded === null ? null : xpNeeded - prevNeeded;
+  const xpShare = xpForAge === null ? 1 : Math.min(1, xpInAge / xpForAge);
   const special = currentSpecial(world);
+  const viewX = narrow ? camera.current.x : 0;
+  const viewW = narrow ? NARROW_VIEW : FIELD.width;
+
+  // Dragging sideways moves the camera (mobile only)
+  const onPointerDown = (e: ReactPointerEvent<SVGSVGElement>) => {
+    if (!narrow) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    drag.current = { pointerX: e.clientX, cameraX: camera.current.x };
+  };
+  const onPointerMove = (e: ReactPointerEvent<SVGSVGElement>) => {
+    if (!drag.current) return;
+    const perPixel = NARROW_VIEW / e.currentTarget.clientWidth;
+    camera.current.x = clampCamera(
+      drag.current.cameraX - (e.clientX - drag.current.pointerX) * perPixel,
+    );
+    camera.current.pausedUntil = performance.now() + DRAG_PAUSE;
+    rerender();
+  };
+  const onPointerUp = () => {
+    drag.current = null;
+  };
   const specialIn = Math.ceil(world.specialReadyAt - world.time);
 
   return (
     <div className={styles.game}>
       <div className={styles.sceneWrap}>
         <svg
-          viewBox={`0 0 ${FIELD.width} ${HEIGHT}`}
+          viewBox={`${viewX} 0 ${viewW} ${HEIGHT}`}
           className={styles.scene}
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onPointerCancel={onPointerUp}
           shapeRendering="crispEdges"
         >
           <Background />
@@ -133,14 +203,14 @@ const AbakuaWar = ({ onComplete }: Props) => {
           })}
 
           <HpBar
-            x={3}
+            x={viewX + 3}
             label="Abakua"
             hp={world.baseHp.player}
             color="#e8524a"
             age={AGES[world.age.player].name}
           />
           <HpBar
-            x={FIELD.width - 63}
+            x={viewX + viewW - 63}
             label="Thildekua"
             hp={world.baseHp.enemy}
             color="#6aa0f0"
@@ -270,8 +340,9 @@ const AbakuaWar = ({ onComplete }: Props) => {
                   med bedre våpen. Knus låven til Thildekua før den knuser din.
                 </p>
                 <p className={styles.hint}>
-                  Taster: 1-3 kjøper kuer, Q = spesialangrep, E = neste
-                  tidsalder
+                  {narrow
+                    ? 'Dra i bildet for å se deg rundt på slagmarken'
+                    : 'Taster: 1-3 kjøper kuer, Q = spesialangrep, E = neste tidsalder'}
                 </p>
               </>
             )}
@@ -338,9 +409,7 @@ const AbakuaWar = ({ onComplete }: Props) => {
           />
         </div>
         <span className={styles.xpText}>
-          {xpNeeded === null
-            ? 'Maks'
-            : `${Math.floor(world.xp.player)} / ${xpNeeded} XP`}
+          {xpForAge === null ? 'Maks' : `${xpInAge} / ${xpForAge} XP`}
         </span>
       </div>
 
@@ -420,7 +489,7 @@ const AbakuaWar = ({ onComplete }: Props) => {
           {nextAge ? `Gå til ${nextAge.name.toLowerCase()}` : 'Siste tidsalder'}{' '}
           <kbd>E</kbd>
           <span className={styles.cost}>
-            {xpNeeded === null ? '' : `${xpNeeded} XP`}
+            {xpForAge === null ? '' : `${xpForAge} XP`}
           </span>
         </button>
       </div>
