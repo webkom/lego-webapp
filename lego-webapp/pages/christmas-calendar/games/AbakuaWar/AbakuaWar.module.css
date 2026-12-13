@@ -1,0 +1,396 @@
+.game {
+  display: flex;
+  color: var(--lego-font-color);
+  flex-direction: column;
+  gap: var(--spacing-sm);
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+  font-family: monospace;
+}
+
+.sceneWrap {
+  position: relative;
+  /* On mobile the camera only shows part of the field. Safari counts the
+     rest of the SVG as page width unless we clip it here. */
+  overflow: hidden;
+}
+
+.scene {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  border: 4px solid #2b3a4a;
+  border-radius: 4px;
+  background: #1d2b4a;
+  overflow: hidden;
+  user-select: none;
+}
+
+.pixel {
+  image-rendering: pixelated;
+}
+
+.hit {
+  filter: brightness(0) invert(1);
+}
+
+.overlay {
+  position: absolute;
+  inset: 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-md);
+  background: rgb(13 21 38 / 80%);
+  color: #fff;
+  text-align: center;
+}
+
+.overlay strong {
+  font-size: 1.4rem;
+}
+
+.overlay p {
+  max-width: 440px;
+  margin: 0;
+}
+
+.banner {
+  position: absolute;
+  top: 18%;
+  right: 12px;
+  left: 12px;
+  width: fit-content;
+  margin: 0 auto;
+  padding: 6px 14px;
+  border: 3px solid #2b3a4a;
+  border-radius: 4px;
+  background: #f2c94c;
+  color: #2b3a4a;
+  font-weight: bold;
+  text-align: center;
+  pointer-events: none;
+  animation: bannerIn 0.35s ease-out;
+}
+
+.bannerEnemy {
+  background: #6aa0f0;
+  color: #0d1526;
+}
+
+@keyframes bannerIn {
+  from {
+    transform: translateY(-12px) scale(0.9);
+  }
+
+  to {
+    transform: translateY(0) scale(1);
+  }
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  gap: 6px 20px;
+  margin: 0;
+}
+
+.stats div {
+  display: flex;
+  flex-direction: column;
+}
+
+.stats dt {
+  opacity: 0.7;
+  font-size: 0.8rem;
+}
+
+.stats dd {
+  margin: 0;
+  font-size: 1.1rem;
+  font-weight: bold;
+  color: #f2c94c;
+}
+
+.hint {
+  opacity: 0.7;
+  font-size: 0.85rem;
+}
+
+.bigButton,
+.shopButton,
+.actionButton {
+  border: 3px solid var(--color-gray-4);
+  border-radius: 4px;
+  background: var(--lego-card-color);
+  color: var(--lego-font-color);
+  font-family: monospace;
+  cursor: pointer;
+  box-shadow: 0 3px 0 var(--color-gray-4);
+}
+
+.shopButton:hover:not(:disabled),
+.actionButton:hover:not(:disabled) {
+  border-color: var(--color-gray-6);
+}
+
+.bigButton:active:not(:disabled),
+.shopButton:active:not(:disabled),
+.actionButton:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--color-gray-4);
+}
+
+/* Sits on the dark overlay, so it keeps its own colours in both modes */
+.bigButton {
+  padding: 6px 24px;
+  border-color: #2b3a4a;
+  font-size: 1.1rem;
+  font-weight: bold;
+  background: #f2c94c;
+  color: #2b3a4a;
+  box-shadow: 0 3px 0 #2b3a4a;
+}
+
+.hud {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-sm);
+  min-height: 32px;
+}
+
+.gold strong {
+  color: #c99a1a;
+  font-size: 1.2rem;
+}
+
+.income {
+  opacity: 0.7;
+}
+
+.queue {
+  display: flex;
+  gap: 4px;
+}
+
+.queueItem {
+  position: relative;
+  width: 32px;
+  height: 28px;
+  border: 2px solid var(--color-gray-4);
+  border-radius: 3px;
+  background: #1d2b4a;
+  overflow: hidden;
+}
+
+.queueItem img {
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+
+.progress {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  background: var(--success-color);
+}
+
+.shop {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--spacing-sm);
+}
+
+.shopButton {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 4px;
+}
+
+.shopButton img {
+  width: 48px;
+  height: 36px;
+  image-rendering: pixelated;
+}
+
+.shopButton:disabled,
+.actionButton:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.riderIcon {
+  width: 44px !important;
+  height: 41px !important;
+}
+
+.ageBar {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+}
+
+.xpTrack {
+  position: relative;
+  flex: 1;
+  height: 10px;
+  border: 2px solid var(--color-gray-4);
+  border-radius: 3px;
+  background: var(--additive-background);
+  overflow: hidden;
+}
+
+.xpFill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: #9b6bf0;
+}
+
+.xpText {
+  opacity: 0.8;
+  font-size: 0.9rem;
+}
+
+.cost {
+  font-weight: bold;
+  color: var(--secondary-font-color);
+}
+
+.towers {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--spacing-sm);
+}
+
+.slotButton {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-height: 74px;
+  padding: 6px 4px;
+  border: 3px dashed var(--color-gray-4);
+  border-radius: 4px;
+  background: var(--additive-background);
+  color: var(--lego-font-color);
+  font-family: monospace;
+  cursor: pointer;
+}
+
+.slotButton img {
+  width: 28px;
+  height: 28px;
+  image-rendering: pixelated;
+}
+
+.slotButton:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.slotLocked {
+  justify-content: center;
+}
+
+.slotButton:hover:not(:disabled) {
+  border-color: var(--color-gray-6);
+}
+
+.slotSell {
+  border-style: solid;
+  border-color: var(--danger-color);
+  background: color-mix(in srgb, var(--danger-color) 15%, transparent);
+}
+
+.slotSell .cost {
+  color: var(--danger-color);
+}
+
+.slotSell:hover:not(:disabled) {
+  border-color: var(--danger-color);
+  background: color-mix(in srgb, var(--danger-color) 28%, transparent);
+}
+
+.actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--spacing-sm);
+}
+
+.actionButton {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--spacing-sm);
+  padding: 8px 12px;
+}
+
+.ready {
+  border-color: var(--success-color);
+  background: color-mix(
+    in srgb,
+    var(--success-color) 18%,
+    var(--lego-card-color)
+  );
+  animation: pulse 1s ease-in-out infinite;
+}
+
+kbd {
+  padding: 0 4px;
+  border: 1px solid currentcolor;
+  border-radius: 3px;
+  font-size: 0.75rem;
+  opacity: 0.6;
+}
+
+@keyframes pulse {
+  50% {
+    filter: brightness(1.12);
+  }
+}
+
+@media (width <= 520px) {
+  /* The scene is shorter on mobile, so the overlay text must fit */
+  .overlay {
+    justify-content: safe center;
+    gap: 6px;
+    padding: var(--spacing-sm);
+    overflow-y: auto;
+    font-size: 0.8rem;
+  }
+
+  .overlay strong {
+    font-size: 1.1rem;
+  }
+
+  .stats {
+    gap: 2px 12px;
+  }
+
+  .stats dd {
+    font-size: 0.95rem;
+  }
+
+  .bigButton {
+    padding: 4px 18px;
+    font-size: 1rem;
+  }
+
+  .scene {
+    /* drag sideways to look around, but still scroll the page up/down */
+    touch-action: pan-y;
+    cursor: grab;
+  }
+
+  .actions {
+    grid-template-columns: 1fr;
+  }
+}
