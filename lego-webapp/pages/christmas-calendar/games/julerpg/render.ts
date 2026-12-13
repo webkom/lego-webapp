@@ -37,6 +37,8 @@ import {
   OFFER_R,
   puddleRadius,
   SHARE_R,
+  SMOKE_TIME,
+  STORHUGG_WINDUP,
   trollRockPos,
 } from './game';
 import type {
@@ -3823,6 +3825,88 @@ const ultTime = (cls: Cls, a: Anim, now: number) => {
     : null;
 };
 
+const HEAVY_END = STORHUGG_WINDUP + 0.45;
+const HEAVY_R = 160;
+const HEAVY_ARC = 1.05;
+
+const heavyTime = (a: Anim, now: number) => {
+  const t = now - a.atkAt;
+  return a.atkSk === 'storhugg' && t >= 0 && t < HEAVY_END ? t : null;
+};
+
+/** Storhugg: a red wedge fills up while you charge, then the ground splits */
+const drawHeavy = (
+  ctx: CanvasRenderingContext2D,
+  p: PlayerView,
+  t: number,
+  front: boolean,
+) => {
+  const from = p.ang - HEAVY_ARC;
+  const to = p.ang + HEAVY_ARC;
+  if (t < STORHUGG_WINDUP) {
+    if (front) return;
+    const charge = t / STORHUGG_WINDUP;
+    ctx.save();
+    ctx.globalAlpha = 0.12 + charge * 0.1;
+    ctx.fillStyle = '#ff5252';
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y);
+    ctx.arc(p.x, p.y, HEAVY_R, from, to);
+    ctx.closePath();
+    ctx.fill();
+    ctx.globalAlpha = 0.25 + charge * 0.3;
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y);
+    ctx.arc(p.x, p.y, HEAVY_R * charge, from, to);
+    ctx.closePath();
+    ctx.fill();
+    ctx.globalAlpha = 0.8;
+    ctx.strokeStyle = '#ff5252';
+    ctx.lineWidth = PX;
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y);
+    ctx.arc(p.x, p.y, HEAVY_R, from, to);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.restore();
+    glow(ctx, p.x, p.y - 20, 18 + charge * 30, '#ff5252', 0.3 + charge * 0.5);
+    burst(ctx, p.x, p.y - 20, 1 - charge, 10, 60, ['#ff5252', '#ffffff'], 5);
+    return;
+  }
+  if (!front) return;
+  const age = (t - STORHUGG_WINDUP) / (HEAVY_END - STORHUGG_WINDUP);
+  ctx.save();
+  ctx.globalAlpha = 0.9 * (1 - age);
+  ctx.fillStyle = age < 0.12 ? '#ffffff' : '#c62828';
+  ctx.beginPath();
+  ctx.arc(p.x, p.y, HEAVY_R, from, to);
+  ctx.arc(p.x, p.y, HEAVY_R * 0.3, to, from, true);
+  ctx.fill();
+  ctx.strokeStyle = '#3e0000';
+  ctx.lineWidth = PX * 2;
+  ctx.globalAlpha = 1 - age;
+  for (let i = 0; i < 5; i++) {
+    const a = from + ((i + 0.5) / 5) * HEAVY_ARC * 2;
+    const length = HEAVY_R * (0.7 + 0.3 * Math.sin(i * 2.3));
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y);
+    for (let k = 1; k <= 4; k++) {
+      const d = (length * k) / 4;
+      const wobble = (k % 2 ? 1 : -1) * 6;
+      ctx.lineTo(
+        p.x + Math.cos(a) * d - Math.sin(a) * wobble,
+        p.y + Math.sin(a) * d + Math.cos(a) * wobble,
+      );
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+  const hx = p.x + Math.cos(p.ang) * HEAVY_R * 0.55;
+  const hy = p.y + Math.sin(p.ang) * HEAVY_R * 0.55;
+  glow(ctx, hx, hy, 70, '#ff5252', 0.6 * (1 - age));
+  burst(ctx, hx, hy, age, 24, 110, ['#ff5252', '#ffffff', '#8b0000'], 2, 20);
+};
+
 const drawUlt = (
   ctx: CanvasRenderingContext2D,
   p: PlayerView,
@@ -3875,6 +3959,18 @@ const drawUlt = (
 };
 
 const weaponPose = (cls: Cls, a: Anim, now: number, block: boolean) => {
+  const heavy = heavyTime(a, now);
+  if (heavy !== null) {
+    if (heavy < STORHUGG_WINDUP) {
+      const lift = (heavy / STORHUGG_WINDUP) ** 0.6;
+      return { turn: 0.9 - lift * 3.5, reach: 4 };
+    }
+    const slam = Math.min(1, (heavy - STORHUGG_WINDUP) / 0.08);
+    return { turn: -2.6 + slam * 2.6, reach: 4 + slam * 12 };
+  }
+  if (a.atkSk === 'kampform' && now - a.atkAt < 0.6) {
+    return { turn: -Math.PI / 2, reach: 6 };
+  }
   const ult = ultTime(cls, a, now);
   if (ult !== null) {
     if (ult < ULT_WINDUP)
@@ -3925,7 +4021,9 @@ const drawWeapon = (
     t >= 0 &&
     t < 1 &&
     a.atkSk !== 'spin' &&
-    a.atkSk !== 'secondary'
+    a.atkSk !== 'secondary' &&
+    a.atkSk !== 'storhugg' &&
+    a.atkSk !== 'kampform'
   ) {
     ctx.fillStyle = `rgba(255, 255, 255, ${0.5 * (1 - t)})`;
     ctx.beginPath();
@@ -4099,11 +4197,15 @@ const drawPlayer = (
     );
   }
   const lunge =
-    a.atkSk === 'ult' && p.cls === 'damage'
+    (a.atkSk === 'ult' && p.cls === 'damage') ||
+    a.atkSk === 'storhugg' ||
+    a.atkSk === 'kampform'
       ? 0
       : 1 - (now - a.atkAt) / SWING_TIME;
   const ult = p.dead ? null : ultTime(p.cls, a, now);
   if (ult !== null) drawUlt(ctx, p, ult, false);
+  const heavy = p.dead ? null : heavyTime(a, now);
+  if (heavy !== null) drawHeavy(ctx, p, heavy, false);
   const behind = !p.dead && Math.sin(p.ang) < -0.3;
   if (behind) drawWeapon(ctx, p, a, p.x, p.y + 4, now);
   const { top } = drawPose(
@@ -4126,6 +4228,7 @@ const drawPlayer = (
   );
   if (!p.dead && !behind) drawWeapon(ctx, p, a, p.x, p.y + 4, now);
   if (ult !== null) drawUlt(ctx, p, ult, true);
+  if (heavy !== null) drawHeavy(ctx, p, heavy, true);
   if (!p.dead && (p.weaponUpgrade ?? 0) >= MAX_UPGRADE) {
     for (let i = 0; i < 3; i++) {
       const ang = now * 3.4 + (i * Math.PI * 2) / 3;
@@ -4326,6 +4429,52 @@ const drawFx = (ctx: CanvasRenderingContext2D, f: Fx, now: number) => {
   const age = now - f.at;
   const fade = Math.max(0, 1 - age / 1.2);
   const seed = (f.at * 1000) % 7;
+  if (f.kind === 'quake') return;
+  if (f.kind === 'smoke') {
+    const life = age / SMOKE_TIME;
+    if (life > 1) return;
+    const r = (f.r ?? 150) * Math.min(1, age / 0.15);
+    const fadeOut = life > 0.8 ? (1 - life) / 0.2 : 1;
+    ctx.save();
+    ctx.globalAlpha = 0.3 * fadeOut;
+    ctx.fillStyle = '#9e9e9e';
+    disc(ctx, f.x, f.y, r);
+    ctx.fill();
+    ctx.globalAlpha = 0.45 * fadeOut;
+    ctx.fillStyle = '#cfcfcf';
+    for (let i = 0; i < 14; i++) {
+      const a = i * 2.4 + seed;
+      const d = r * (0.2 + 0.6 * (((i * 37) % 10) / 10));
+      const wobble = Math.sin(now * 2 + i) * 4;
+      disc(
+        ctx,
+        f.x + Math.cos(a) * d + wobble,
+        f.y + Math.sin(a) * d * 0.8 - age * 10,
+        16 + (i % 3) * 8,
+      );
+      ctx.fill();
+    }
+    ctx.globalAlpha = 0.85 * fadeOut;
+    ctx.strokeStyle = '#eeeeee';
+    ctx.lineWidth = PX;
+    ctx.setLineDash([8, 6]);
+    disc(ctx, f.x, f.y, r);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = PX * 2;
+    ctx.beginPath();
+    ctx.arc(
+      f.x,
+      f.y,
+      r + PX * 3,
+      -Math.PI / 2,
+      -Math.PI / 2 + Math.PI * 2 * (1 - life),
+    );
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
   if (f.kind === 'impact') {
     ctx.save();
     ctx.globalAlpha = fade * 0.6;
@@ -4601,6 +4750,9 @@ export const draw = (canvas: HTMLCanvasElement, game: Game, now: number) => {
   lastHp = game.hp;
   if (game.fx.some((f) => f.kind === 'ultslash' && now - f.at < 0.05)) {
     shake = { power: 6, at: now };
+  }
+  if (game.fx.some((f) => f.kind === 'quake' && now - f.at < 0.05)) {
+    shake = { power: 12, at: now };
   }
   const quake = Math.max(0, 1 - (now - shake.at) / 0.3) * shake.power;
   if (quake === 0) shake.power = 0;

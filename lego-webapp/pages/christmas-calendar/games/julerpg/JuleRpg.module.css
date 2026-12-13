@@ -2115,7 +2115,7 @@
 
 .lanes {
   display: grid;
-  gap: 14px var(--spacing-sm);
+  gap: var(--spacing-sm);
   align-items: stretch;
 }
 
@@ -2151,50 +2151,81 @@
   font-weight: normal;
 }
 
-.sharedRow {
+.treeBody {
+  display: grid;
+  grid-template-columns: 52px 1fr;
+  gap: var(--spacing-sm);
+}
+
+.treeLabels {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  grid-column: 2 / -1;
-  padding: 8px;
-  border: 1px dashed var(--border-gray);
-  border-radius: var(--border-radius-md);
-  background: var(--additive-background);
 }
 
-.sharedLabel {
-  color: var(--secondary-font-color);
-  font-size: 10px;
-  font-weight: bold;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+.treeLabels > span {
+  padding-top: 10px;
+  align-items: flex-start;
 }
 
-.sharedCards {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: var(--spacing-sm);
+.treeRows {
+  position: relative;
+}
 
-  @media (--small-viewport) {
-    grid-template-columns: 1fr;
+.treeEdges {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.edge {
+  stroke: var(--border-gray);
+  stroke-width: 2px;
+  vector-effect: non-scaling-stroke;
+}
+
+.edgeOn {
+  stroke: var(--success-color);
+  stroke-width: 3px;
+}
+
+.edgeOpen {
+  stroke: var(--lego-red-color);
+  stroke-dasharray: 6 4;
+  animation: edgeFlow 0.8s linear infinite;
+}
+
+@keyframes edgeFlow {
+  to {
+    stroke-dashoffset: -10;
   }
 }
 
-.talent {
+.treeRow {
   position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  min-height: 64px;
-  padding: 8px 10px;
-  border: 1px solid var(--border-gray);
+  display: grid;
+  gap: var(--spacing-sm);
+  box-sizing: border-box;
+}
+
+.node {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-rows: auto 1fr auto;
+  align-content: start;
+  gap: 2px 8px;
+  height: 100%;
+  padding: 8px;
+  overflow: hidden;
+  border: 2px solid var(--border-gray);
   border-radius: var(--border-radius-md);
   background: var(--lego-card-color);
   color: var(--lego-font-color);
   font: inherit;
-  font-size: var(--font-size-sm);
-  line-height: 1.25;
   text-align: left;
   cursor: pointer;
   transition:
@@ -2202,44 +2233,56 @@
     box-shadow 0.15s;
 }
 
-.talent strong {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.talent span {
-  color: var(--secondary-font-color);
-  font-size: 12px;
-}
-
-.talent:disabled {
+.node:disabled,
+.hubCard:disabled {
   cursor: default;
 }
 
-.talent.linked::before {
-  content: '';
-  position: absolute;
-  bottom: 100%;
-  left: 50%;
-  width: 2px;
-  height: 14px;
-  background: var(--border-gray);
+.nodeIcon {
+  display: grid;
+  grid-row: span 3;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--additive-background);
+  color: var(--secondary-font-color);
 }
 
-.talent.available {
-  border: 2px solid var(--lego-red-color);
+.nodeName {
+  font-size: 12px;
+  line-height: 1.2;
+}
+
+.nodeText {
+  color: var(--secondary-font-color);
+  font-size: 11px;
+  line-height: 1.25;
+}
+
+.nodeNeeds {
+  color: #b8860b;
+  font-size: 10px;
+  font-weight: bold;
+}
+
+.nodeOpen {
+  border-color: var(--lego-red-color);
   box-shadow: 0 0 0 3px
     color-mix(in srgb, var(--lego-red-color) 15%, transparent);
 }
 
-.talent.available:hover {
+.nodeOpen .nodeIcon {
+  color: var(--lego-red-color);
+}
+
+.nodeOpen:hover {
   box-shadow: 0 0 0 4px
     color-mix(in srgb, var(--lego-red-color) 25%, transparent);
 }
 
-.talent.learned {
-  border: 2px solid var(--success-color);
+.nodeOn {
+  border-color: var(--success-color);
   background: color-mix(
     in srgb,
     var(--success-color) 10%,
@@ -2247,16 +2290,74 @@
   );
 }
 
-.talent.learned strong {
+.nodeOn .nodeIcon {
+  background: color-mix(in srgb, var(--success-color) 22%, transparent);
   color: var(--success-color);
 }
 
-.talent.learned.linked::before {
-  background: var(--success-color);
+.nodeOn .nodeName {
+  color: var(--success-color);
 }
 
-.talent.closed {
-  opacity: 0.4;
+.nodeShut {
+  opacity: 0.35;
+}
+
+.nodeOff {
+  border-style: dashed;
+}
+
+.hub {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border: 1px solid #d4a72c;
+  border-radius: var(--border-radius-md);
+  background: color-mix(in srgb, #f2c94c 14%, var(--lego-card-color));
+  box-sizing: border-box;
+}
+
+.hubCards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: var(--spacing-sm);
+}
+
+.hubCard {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 2px 8px;
+  padding: 6px 10px;
+  border: 2px solid var(--border-gray);
+  border-radius: var(--border-radius-md);
+  background: var(--lego-card-color);
+  color: var(--lego-font-color);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.hubCard > svg {
+  grid-row: span 3;
+}
+
+.hubCard > span,
+.hubCard > em {
+  color: var(--secondary-font-color);
+  font-size: 11px;
+  font-style: normal;
+}
+
+.hubKey {
+  padding: 0 5px;
+  border: 1px solid var(--border-gray);
+  border-radius: 4px;
+  font-size: 10px;
 }
 
 .invModal {

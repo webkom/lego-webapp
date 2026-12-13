@@ -1,4 +1,10 @@
-import { Button, Icon, Modal, Tooltip } from '@webkom/lego-bricks';
+import {
+  Button,
+  ConfirmModal,
+  Icon,
+  Modal,
+  Tooltip,
+} from '@webkom/lego-bricks';
 import cx from 'classnames';
 import {
   Backpack,
@@ -85,7 +91,6 @@ import {
   RAID_DEFS,
   TROLL,
   RARITY_COLORS,
-  SKILLS,
   ULT_LEVEL,
   ULT_MIN_COMBO,
   cleanName,
@@ -97,7 +102,7 @@ import {
 import { Game, partyGroups } from './game';
 import { draw, previewSprite } from './render';
 import type { Character } from './character';
-import type { Cls, Item, Looks, RaidKind, SkillKey } from './data';
+import type { BaseSkill, Cls, Item, Looks, RaidKind, SkillKey } from './data';
 import type { ChatLine, LeaderboardEntry } from './game';
 import type { View } from './render';
 import type {
@@ -140,7 +145,8 @@ const CONTROLS: { keys: string; what: string; icon: ReactNode }[] = [
   { keys: 'Venstreklikk', what: 'Angrep', icon: <Sword /> },
   { keys: 'Høyreklikk', what: 'Spesial / blokk', icon: <Shield /> },
   { keys: 'Q / E', what: 'Evner', icon: <Sparkles /> },
-  { keys: 'R', what: 'Ultimate', icon: <Star /> },
+  { keys: 'R', what: 'Sterkeste evne', icon: <Star /> },
+  { keys: '1 / 2 / 3', what: 'Evner fra talenttreet', icon: <Sparkles /> },
   { keys: 'Mellomrom', what: 'Unnvik', icon: <Wind /> },
   { keys: 'J / K', what: 'Tastatur', icon: <Keyboard /> },
   { keys: 'Enter', what: 'Chat', icon: <MessageSquare /> },
@@ -445,13 +451,13 @@ const SKILL_KEYS: [SkillKey, string, string][] = [
   ['q', 'Q', 'Q'],
   ['e', 'E', 'E'],
   ['ult', 'R', 'R'],
+  ['s1', '1', '1'],
+  ['s2', '2', '2'],
+  ['s3', '3', '3'],
   ['dodge', 'Space', 'mellomrom'],
 ];
 
-const SKILL_ICONS: Record<
-  Cls,
-  Record<Exclude<SkillKey, 'dodge'>, ReactNode>
-> = {
+const SKILL_ICONS: Record<Cls, Record<BaseSkill, ReactNode>> = {
   damage: {
     primary: <Sword />,
     secondary: <Swords />,
@@ -474,6 +480,25 @@ const SKILL_ICONS: Record<
     ult: <Sparkle />,
   },
 };
+
+const IDLE_KICK = 60;
+const IDLE_WARN = 15;
+
+const LeaveRaid = ({ game, flat }: { game: Game; flat?: boolean }) => (
+  <ConfirmModal
+    title="Forlate raidet?"
+    message="Du kommer ikke tilbake til denne raiden."
+    confirmText="Forlat raid"
+    onConfirm={() => game.leaveRaid()}
+  >
+    {({ openConfirmModal }) => (
+      <Button flat={flat} danger onPress={openConfirmModal}>
+        <Icon iconNode={<LogOut />} size={18} />
+        Forlat raid
+      </Button>
+    )}
+  </ConfirmModal>
+);
 
 const Preview = ({ looks }: { looks: Looks }) => {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -642,6 +667,7 @@ const GameView = ({
   chatHistory,
   leaderboard,
   onDelete,
+  onIdle,
 }: {
   uid: number;
   name: string;
@@ -650,6 +676,7 @@ const GameView = ({
   chatHistory: ChatLine[];
   leaderboard: LeaderboardEntry[];
   onDelete: () => void;
+  onIdle: () => void;
 }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const chatRef = useRef<HTMLInputElement>(null);
@@ -662,6 +689,25 @@ const GameView = ({
   const [, setTick] = useState(0);
   const shiftHeld = useRef(false);
   const lastPointer = useRef<{ x: number; y: number } | null>(null);
+  const lastInput = useRef(performance.now() / 1000);
+  const onIdleRef = useRef(onIdle);
+  onIdleRef.current = onIdle;
+
+  useEffect(() => {
+    if (!game) return;
+    const active = () => (lastInput.current = performance.now() / 1000);
+    const events = ['keydown', 'pointerdown', 'pointermove', 'wheel'];
+    events.forEach((event) => window.addEventListener(event, active));
+    const id = window.setInterval(() => {
+      if (performance.now() / 1000 - lastInput.current < IDLE_KICK) return;
+      game.goodbye();
+      onIdleRef.current();
+    }, 1000);
+    return () => {
+      events.forEach((event) => window.removeEventListener(event, active));
+      window.clearInterval(id);
+    };
+  }, [game]);
 
   useEffect(() => {
     const onShift = (e: KeyboardEvent) => (shiftHeld.current = e.shiftKey);
@@ -746,9 +792,11 @@ const GameView = ({
       } else if (key === ' ') {
         e.preventDefault();
         game.useSkill('dodge', now);
-      } else if (key === 'q' || key === 'e' || key === 'r') {
+      } else if (['q', 'e', 'r', '1', '2', '3'].includes(key)) {
         game.keyboardAim = true;
-        const skill: SkillKey = key === 'r' ? 'ult' : key;
+        const skill = (
+          { q: 'q', e: 'e', r: 'ult', '1': 's1', '2': 's2', '3': 's3' } as const
+        )[key as 'q' | 'e' | 'r' | '1' | '2' | '3'];
         game.autoAim(skill);
         game.useSkill(skill, now);
       } else if (key === 'j') {
@@ -903,6 +951,10 @@ const GameView = ({
           <span className={cx(styles.tag, wild && styles.danger)}>
             {raid ? 'Raid' : wild ? 'PvP-sone' : 'Trygg sone'}
           </span>
+          <span className={styles.tag}>
+            {Math.round(game.fps)} FPS
+            {game.ping !== null && ` · ${Math.round(game.ping)} ms`}
+          </span>
           {!game.connected && (
             <span className={cx(styles.tag, styles.danger)}>
               {now - game.disconnectedSince > 4 ? 'Frakoblet' : 'Kobler til…'}
@@ -957,15 +1009,26 @@ const GameView = ({
               </Tooltip>
             ),
           )}
-          {raid && (
-            <Button danger onPress={() => game.leaveRaid()}>
-              <Icon iconNode={<LogOut />} size={18} />
-              Forlat raid
-            </Button>
-          )}
+          {raid && <LeaveRaid game={game} />}
         </div>
       </div>
 
+      {now - lastInput.current > IDLE_KICK - IDLE_WARN && (
+        <div className={styles.banner}>
+          <Icon iconNode={<Hourglass />} size={18} />
+          <span>
+            Er du der? Du sendes til menyen om{' '}
+            {Math.max(0, Math.ceil(IDLE_KICK - (now - lastInput.current)))} s.
+          </span>
+        </div>
+      )}
+      {raid && game.dead && (
+        <div className={styles.banner}>
+          <Icon iconNode={<Skull />} size={18} />
+          <span>Du er slått ut. En helbreder kan reise deg.</span>
+          <LeaveRaid game={game} flat />
+        </div>
+      )}
       {game.myQueue && (
         <div className={styles.banner}>
           <Icon iconNode={<Hourglass />} size={18} />
@@ -1378,8 +1441,11 @@ const GameView = ({
         <ChatBox game={game} inputRef={chatRef} touch={touch} />
 
         {touch && <Joystick game={game} />}
-        {game.c.cls === 'damage' && (
-          <div className={styles.combo} aria-label={`Combo ${game.combo}`}>
+        {game.hasCombo && (
+          <div
+            className={styles.combo}
+            aria-label={`Combo ${Math.floor(game.combo)}`}
+          >
             <span>Combo</span>
             {Array.from({ length: MAX_COMBO }, (_, i) => (
               <i key={i} className={cx(i < game.combo && styles.comboOn)} />
@@ -1413,14 +1479,17 @@ const GameView = ({
               <kbd className={styles.key}>Auto</kbd>
             </Button>
           )}
-          {SKILL_KEYS.map(([skill, key, keyName]) => {
+          {SKILL_KEYS.filter(
+            ([skill]) =>
+              !['s1', 's2', 's3'].includes(skill) || game.activeTalent(skill),
+          ).map(([skill, key, keyName]) => {
+            const talent = game.activeTalent(skill);
             const charges = skill === 'dodge' ? game.dodgeCharges(now) : 0;
             const left =
               skill === 'dodge' && charges > 0
                 ? 0
                 : Math.max(0, (game.cds[skill] ?? 0) - now);
-            const label =
-              skill === 'dodge' ? 'Unnvik' : SKILLS[game.c.cls][skill][0];
+            const label = game.skillName(skill);
             const total =
               skill === 'dodge'
                 ? game.dodgeCooldown
@@ -1428,9 +1497,7 @@ const GameView = ({
             const frac = total > 0 ? Math.min(1, left / total) : 0;
             const locked = skill === 'ult' && !game.ultUnlocked;
             const starved =
-              skill === 'ult' &&
-              game.c.cls === 'damage' &&
-              game.combo < ULT_MIN_COMBO;
+              skill === 'ult' && game.hasCombo && game.combo < ULT_MIN_COMBO;
             const chain =
               skill === 'primary' &&
               game.c.cls === 'damage' &&
@@ -1475,8 +1542,10 @@ const GameView = ({
                     <Lock />
                   ) : skill === 'dodge' ? (
                     <Wind />
+                  ) : talent ? (
+                    <talent.icon />
                   ) : (
-                    SKILL_ICONS[game.c.cls][skill]
+                    SKILL_ICONS[game.c.cls][skill as BaseSkill]
                   )}
                   {!touch && <kbd className={styles.key}>{key}</kbd>}
                   {skill === 'dodge' && (
@@ -1615,6 +1684,7 @@ const JuleRpg = ({ onComplete }: Props) => {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [slow, setSlow] = useState(false);
   const [started, setStarted] = useState(false);
+  const [idled, setIdled] = useState(false);
   const completed = useRef(false);
 
   useEffect(() => {
@@ -1688,17 +1758,22 @@ const JuleRpg = ({ onComplete }: Props) => {
     return (
       <Splash
         disabled={!currentUser || !token}
-        onPlay={() => setStarted(true)}
+        onPlay={() => {
+          setIdled(false);
+          setStarted(true);
+        }}
         status={
           !currentUser || !token
             ? 'Logg inn for å spille'
-            : character
-              ? `Fortsett som ${CLASS_NAMES[character.cls]} · nivå ${character.level}`
-              : loaded
-                ? 'Lag din abaku for å godkjenne luken'
-                : slow
-                  ? 'Får ikke kontakt med spillserveren'
-                  : 'Kobler til…'
+            : idled
+              ? 'Du ble sendt til menyen fordi du var inaktiv i ett minutt'
+              : character
+                ? `Fortsett som ${CLASS_NAMES[character.cls]} · nivå ${character.level}`
+                : loaded
+                  ? 'Lag din abaku for å godkjenne luken'
+                  : slow
+                    ? 'Får ikke kontakt med spillserveren'
+                    : 'Kobler til…'
         }
       />
     );
@@ -1731,6 +1806,10 @@ const JuleRpg = ({ onComplete }: Props) => {
       character={loaded.character}
       chatHistory={loaded.chat}
       onDelete={() => setLoaded({ ...loaded, character: null })}
+      onIdle={() => {
+        setIdled(true);
+        setStarted(false);
+      }}
       leaderboard={loaded.leaderboard}
     />
   );

@@ -1601,13 +1601,13 @@ export const PartyPanel = ({ game }: { game: Game }) => {
 };
 
 const LB_MODES: { id: LeaderboardMode; label: string }[] = [
-  { id: 'elo', label: 'Duell' },
   { id: 'time', label: 'Raskeste raid' },
   { id: 'dps', label: 'Mest DPS' },
+  { id: 'elo', label: 'Duell' },
 ];
 
 export const LeaderboardPanel = ({ game }: { game: Game }) => {
-  const [mode, setMode] = useState<LeaderboardMode>('elo');
+  const [mode, setMode] = useState<LeaderboardMode>('time');
   const [kind, setKind] = useState<RaidKind>('abakua');
   const rows =
     mode === 'elo'
@@ -1811,7 +1811,7 @@ export const RaidsPanel = ({
               </Tooltip>
             )}
             <Button disabled={!canStart} onPress={() => onStart(kind)}>
-              Start nå
+              {game.party ? 'Start med gruppe' : 'Start alene'}
             </Button>
           </div>
         </div>
@@ -1926,7 +1926,8 @@ type HelpKey = {
 const HELP_COMMON: HelpKey[] = [
   { keys: 'WASD', what: 'Gå' },
   { keys: 'Q / E', what: 'Evner' },
-  { keys: 'R', what: 'Ultimate (nivå 10)' },
+  { keys: 'R', what: 'Sterkeste evne (nivå 10)' },
+  { keys: '1 / 2 / 3', what: 'Evner fra talenttreet (nivå 20, 30, 50)' },
   { keys: 'Mellomrom', what: 'Unnvik (to ganger på rad)' },
 ];
 

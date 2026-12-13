@@ -2,7 +2,17 @@ import { clamp, mulberry, nearest, pick, rand } from '../engine/math';
 import type { Vec } from '../engine/math';
 
 export type Cls = 'tank' | 'healer' | 'damage';
-export type SkillKey = 'primary' | 'secondary' | 'q' | 'e' | 'ult' | 'dodge';
+export type SkillKey =
+  | 'primary'
+  | 'secondary'
+  | 'q'
+  | 'e'
+  | 'ult'
+  | 'dodge'
+  | 's1'
+  | 's2'
+  | 's3';
+export type BaseSkill = Exclude<SkillKey, 'dodge' | 's1' | 's2' | 's3'>;
 export type Rarity =
   | 'common'
   | 'rare'
@@ -225,10 +235,7 @@ export const CLASS_WEAPON: Record<Cls, WeaponClass> = {
   damage: 'sword',
 };
 
-export const SKILLS: Record<
-  Cls,
-  Record<Exclude<SkillKey, 'dodge'>, [string, number]>
-> = {
+export const SKILLS: Record<Cls, Record<BaseSkill, [string, number]>> = {
   damage: {
     primary: ['Hugg', 0.45],
     secondary: ['Motangrep', 10],
@@ -2048,8 +2055,8 @@ export const MECHA = {
 
 export const TROLL = {
   name: 'Trollkongen',
-  level: 56,
-  hp: 3_450_000,
+  level: 58,
+  hp: 3_800_000,
   dmgScale: 9,
   speed: 90,
   maxPlayers: 5,
@@ -2183,7 +2190,7 @@ export const RAID_DEFS: Record<
   bakeri: {
     name: 'Pepperkakebakeriet',
     level: BAKERI.level,
-    recommended: [40, 47],
+    recommended: [40, 50],
     maxPlayers: 3,
     timeLimit: Infinity,
     hp: BAKERI.hp,

@@ -13,7 +13,7 @@ import {
   makeWeapon,
   normalizeItemUpgrade,
 } from './data';
-import { talentMods } from './talents';
+import { talentMods, validPicks } from './talents';
 import type {
   Accessory,
   Cls,
@@ -69,6 +69,9 @@ export const normalizeCharacter = (character: Character): Character => {
   character.raidHintSeen ??= character.level >= 10;
   character.gates ??= [];
   character.talents ??= [];
+  if (!validPicks(character.cls, character.level, character.talents)) {
+    character.talents = [];
+  }
   character.seenRegions ??= ['town'];
   if (!character.seenRegions.includes('town')) {
     character.seenRegions.push('town');
@@ -184,8 +187,8 @@ export const critRating = (c: Character) =>
   bonus(c).crit +
   (mods(c).crit ?? 0);
 
-export const critChance = (c: Character) =>
-  Math.min(100, 5 + 12 * Math.log(1 + critRating(c) / 4));
+export const critChance = (c: Character, extra = 0) =>
+  Math.min(100, 5 + 12 * Math.log(1 + (critRating(c) + extra) / 4));
 
 export const haste = (c: Character) =>
   gear(c).reduce((sum, item) => sum + (item.haste ?? 0), 0) +
