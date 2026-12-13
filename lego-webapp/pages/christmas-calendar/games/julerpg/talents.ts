@@ -291,7 +291,7 @@ export const ULTS: Record<Cls, Talent[]> = {
       'ult',
       'vern',
       'Guddommelig vern',
-      'Gruppen rundt deg tar mye mindre skade en stund.',
+      'Gruppen rundt deg tar 75% mindre skade og kan ikke falle under 1 liv mens det varer.',
       ShieldPlus,
       45,
     ),
@@ -976,7 +976,7 @@ export const TALENT_TREES: Record<Cls, Talent[][]> = {
         t(
           'ukuelig',
           'Ukuelig',
-          'Guddommelig vern lades 15 s raskere og stopper 70%',
+          'Guddommelig vern lades 15 s raskere og stopper 10% mer',
           ShieldPlus,
           { 'cd:ult': 0.33, dpPower: 0.1 },
         ),

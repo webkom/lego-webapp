@@ -2275,6 +2275,7 @@
 }
 
 .treeScroll {
+  padding: 3px 4px;
   overflow-x: auto;
 }
 
@@ -3209,6 +3210,42 @@
 
 .touch .partyFrames {
   display: none;
+}
+
+.touch .partyFrames.auroraFrames {
+  display: flex;
+  width: 120px;
+}
+
+.frameAura {
+  display: flex;
+  gap: 2px;
+  height: 4px;
+  margin-top: 2px;
+}
+
+.frameAura i {
+  flex: 1;
+}
+
+.combo.aurora {
+  bottom: 112px;
+  gap: 8px;
+  color: #efe8ff;
+}
+
+.combo.aurora i {
+  width: 12px;
+  height: 12px;
+  outline: 1px solid rgba(255, 255, 255, 0.5);
+}
+
+.auroraBleed {
+  color: #ff6b6b;
+}
+
+.touch .combo.aurora {
+  bottom: 36px;
 }
 
 .touch .minimap .worldMap,

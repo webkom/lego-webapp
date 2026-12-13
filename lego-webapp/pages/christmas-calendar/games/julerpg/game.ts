@@ -52,6 +52,8 @@ import {
   MECHA_OBSTACLES,
   MECHA_BELTS,
   BAKERI,
+  HJORT,
+  makeAuroraCharm,
   MOB_TYPES,
   OVERWORLD,
   PERFECT_BLOCK_WINDOW,
@@ -109,7 +111,6 @@ import {
   mobSpawns,
   neighbours,
   regionAt,
-  respawnPoint,
   raidXp,
   rollBossLoot,
   rollMobLoot,
@@ -184,6 +185,7 @@ const QUEUE_BEAT = 3;
 const QUEUE_STALE = 8;
 const QUEUE_PATIENCE = 45;
 const DUEL_COUNTDOWN = 3;
+const ONLINE_BEAT = 10;
 const PVP_REWARD_GOLD = 15;
 const PVP_REWARD_XP = 8;
 const DUEL_TIME_LIMIT = 180;
@@ -201,7 +203,11 @@ export const SMOKE_TIME = 2.2;
 export const AVALANCHE_REACH = 450;
 export const AVALANCHE_TIME = 0.95;
 const SMOKE_R = 150;
-const DP_REDUCTION = 0.6;
+const DP_REDUCTION = 0.75;
+/** Seconds a world boss waits with nobody nearby before it resets */
+const BAM_RESET_AFTER = 5;
+/** Extra damage a blocking tank takes per ally sheltering behind them */
+const BLOCK_COVER_COST = 0.15;
 const BLESS_DURATION = 10;
 const BLESS_RADIUS = 300;
 const BLESS_BONUS = 1.15;
@@ -302,6 +308,8 @@ export type Enemy = {
   displayName?: string;
   scale?: number;
   engagedUntil?: number;
+  /** When a world boss last lost everyone around it */
+  aloneSince?: number;
   origin?: Vec;
   rush?: { x: number; y: number; at: number };
   nextLunge?: number;
@@ -329,7 +337,7 @@ type Boss = Enemy & {
 
 export type Telegraph = {
   id: string;
-  shape: 'circle' | 'cone' | 'ring' | 'line' | 'square';
+  shape: 'circle' | 'cone' | 'ring' | 'line' | 'square' | 'arc' | 'wave';
   x: number;
   y: number;
   r: number;
@@ -346,10 +354,12 @@ export type Telegraph = {
   toxic?: boolean;
   slow?: number;
   slowFactor?: number;
+  bleed?: boolean;
 };
 
 type Projectile = {
   onHit?: (e: Enemy) => void;
+  look?: 'knife' | 'icicle';
   split?: boolean;
   pierce?: boolean;
   hits?: string[];
@@ -372,7 +382,43 @@ export type Fx = {
   r?: number;
   arc?: number;
   color?: string;
+  /** A second point, like where a leap started or a beam came from */
+  tx?: number;
+  ty?: number;
+  /** A path as flat x, y pairs */
+  pts?: number[];
+  /** Seconds the effect lasts, when not the usual 1.2 */
+  dur?: number;
 };
+
+/** Skill effects other players in the room also get to see */
+const SHARED_FX = new Set([
+  'kampform',
+  'warcry',
+  'leap',
+  'adrenaline',
+  'stance',
+  'flurry',
+  'execute',
+  'shadowstep',
+  'shieldthrow',
+  'banner',
+  'stoneskin',
+  'lance',
+  'hook',
+  'dome',
+  'quakewave',
+  'rage',
+  'rally',
+  'healbeam',
+  'curse',
+  'icedome',
+  'snowzone',
+  'frostmark',
+  'lightrain',
+  'icefall',
+  'deepfreeze',
+]);
 
 export type QueueKind = RaidKind | ArenaKind;
 
@@ -542,6 +588,16 @@ export type Raid = {
   };
   share: { target: number; until: number; dmg: number } | null;
   bakeri?: BakeriState;
+  hjort?: HjortState;
+};
+
+export type HjortState = {
+  /** The last two colours each player took; taking one of them again is deadly */
+  colors: Record<number, number[]>;
+  lockout: Record<number, number>;
+  stacks: number;
+  nextCycle: number;
+  channelUntil: number;
 };
 
 export type Bag = {
@@ -635,8 +691,33 @@ const segmentDist = (
   return dist(px, py, ax + t * dx, ay + t * dy);
 };
 
+/** The middle of a wave telegraph, from its start out to `grow` of its length */
+export const wavePoints = (t: Telegraph, grow = 1) => {
+  const c = Math.cos(t.ang);
+  const s = Math.sin(t.ang);
+  return Array.from({ length: 25 }, (_, i) => {
+    const k = (i / 24) * grow;
+    const along = k * t.r;
+    const across = t.r2 * Math.sin(k * Math.PI * 3);
+    return { x: t.x + c * along - s * across, y: t.y + s * along + c * across };
+  });
+};
+
 export const insideTelegraph = (t: Telegraph, x: number, y: number) => {
   if (t.shape === 'circle') return dist(x, y, t.x, t.y) <= t.r;
+  if (t.shape === 'arc')
+    return (
+      dist(x, y, t.x, t.y) >= t.r2 && inCone(x, y, t.x, t.y, t.ang, t.r, t.arc)
+    );
+  if (t.shape === 'wave') {
+    const points = wavePoints(t);
+    return points
+      .slice(1)
+      .some(
+        (p, i) =>
+          segmentDist(x, y, points[i].x, points[i].y, p.x, p.y) <= t.w / 2,
+      );
+  }
   if (t.shape === 'square')
     return Math.abs(x - t.x) <= t.r && Math.abs(y - t.y) <= t.r;
   if (t.shape === 'ring') {
@@ -715,7 +796,9 @@ export class Game {
   dodgeWindow = 0;
   dodgeAt = 0;
   private clock = 0;
-  fps = 60;
+  /** Everyone heard from on the world room lately, by uid */
+  private online = new Map<number, number>();
+  private nextHere = 0;
   ping: number | null = null;
   private nextPing = 0;
   procs = new Map<string, { mods: Mods; until: number }>();
@@ -736,6 +819,10 @@ export class Game {
   frostUntil = 0;
   stunUntil = 0;
   heat = 0;
+  bleedStacks = 0;
+  bleedUntil = 0;
+  private nextBleed = 0;
+  private lastPerfectAt = -1;
   private nextFrostTick = 0;
   private laserHitAt = new Map<number, number>();
   slowUntil = 0;
@@ -1039,6 +1126,20 @@ export class Game {
   }
 
   private canWalk(x: number, y: number) {
+    if (
+      this.c.level < HJORT.unlockLevel &&
+      !this.raid &&
+      !this.duel &&
+      regionAt(x, y).id === 'skumring'
+    ) {
+      const now = performance.now() / 1000;
+      if (!this.areaPopup || this.areaPopup.until < now)
+        this.areaPopup = {
+          text: `Du må være nivå ${HJORT.unlockLevel} for å gå inn her`,
+          until: now + 2.5,
+        };
+      return false;
+    }
     return isWalkable(x, y);
   }
 
@@ -1547,8 +1648,17 @@ export class Game {
     return isArenaKind(kind) ? this.queueCap(kind) * 2 : this.queueCap(kind);
   }
 
+  /** The hidden raid shows once you are strong enough and have found its forest */
+  raidUnlocked(kind: QueueKind) {
+    return (
+      kind !== 'hjort' ||
+      (this.c.level >= HJORT.unlockLevel && this.hasSeen('skumring'))
+    );
+  }
+
   canStartRaid(kind: QueueKind) {
     return (
+      this.raidUnlocked(kind) &&
       !this.raid &&
       !this.duel &&
       !this.tutorial &&
@@ -2264,6 +2374,16 @@ export class Game {
               slices: null,
             }
           : undefined,
+      hjort:
+        kind === 'hjort'
+          ? {
+              colors: {},
+              lockout: {},
+              stacks: 0,
+              nextCycle: now + 8 + 15,
+              channelUntil: 0,
+            }
+          : undefined,
     };
     if (kind === 'bakeri') this.raid.boss.displayName = BAKERI.bosses[0];
     if (isDragonRaid(kind)) {
@@ -2287,23 +2407,33 @@ export class Game {
             ? 'Trollkongen våkner i hulen…'
             : kind === 'bakeri'
               ? 'Det lukter pepperkaker…'
-              : 'Gruppen er klar! Ond Abakua venter…',
+              : kind === 'hjort'
+                ? 'Nordlyset danser over hallen…'
+                : 'Gruppen er klar! Ond Abakua venter…',
       now,
     );
   }
 
-  leaveRaid() {
+  /** After a wipe the group lands together outside, by the Raidmester */
+  leaveRaid(outside = false) {
     if (!this.raid) return;
+    const group = this.raidPlayers.map((p) => p.id).sort((a, b) => a - b);
     this.scheduled = [];
     this.ticks = [];
     this.procs.clear();
     this.shield = { hp: 0, until: 0 };
     this.cleanse();
+    this.bleedStacks = 0;
+    this.bleedUntil = 0;
     this.relay.leave(this.raid.id);
     this.raid = null;
     this.zone = WORLD;
-    this.x = SPAWN.x;
-    this.y = SPAWN.y;
+    const master = VILLAGERS.find((v) => v.role === 'raids');
+    const slot = group.indexOf(this.uid) - (group.length - 1) / 2;
+    this.x = outside && master ? master.x + slot * 40 : SPAWN.x;
+    this.y = outside && master ? master.y + 80 : SPAWN.y;
+    if (outside)
+      this.say('Gruppen ble slått ut. Dere er tilbake hos Raidmesteren.');
     this.lastRegion = this.region.id;
     this.areaPopup = null;
     this.hp = this.maxHp;
@@ -2382,6 +2512,14 @@ export class Game {
     this.relay.set(null);
   }
 
+  get onlineCount() {
+    const now = performance.now() / 1000;
+    this.online.forEach((at, uid) => {
+      if (now - at > ONLINE_BEAT * 2.5) this.online.delete(uid);
+    });
+    return this.online.size + (this.online.has(this.uid) ? 0 : 1);
+  }
+
   private get pingRoom() {
     return `ping-${this.uid}`;
   }
@@ -2446,6 +2584,37 @@ export class Game {
           });
         }
         break;
+      case 'fx': {
+        const fx = data.fx as Partial<Fx> | undefined;
+        if (
+          room !== this.zone ||
+          from === this.uid ||
+          !fx ||
+          typeof fx.kind !== 'string' ||
+          !SHARED_FX.has(fx.kind)
+        )
+          break;
+        const opt = (value: unknown) =>
+          typeof value === 'number' && Number.isFinite(value)
+            ? value
+            : undefined;
+        this.fx.push({
+          kind: fx.kind,
+          x: num(fx.x),
+          y: num(fx.y),
+          at: now,
+          a: opt(fx.a),
+          r: opt(fx.r),
+          arc: opt(fx.arc),
+          tx: opt(fx.tx),
+          ty: opt(fx.ty),
+          dur: Math.min(10, opt(fx.dur) ?? 1.2),
+          pts: Array.isArray(fx.pts)
+            ? fx.pts.filter((n) => typeof n === 'number').slice(0, 16)
+            : undefined,
+        });
+        break;
+      }
       case 'smoke':
         if (room === this.zone && from !== this.uid) {
           this.fx.push({
@@ -2552,8 +2721,12 @@ export class Game {
           this.fx.push({ kind: 'bless', x: this.x, y: this.y, at: now, r: 40 });
         }
         break;
+      case 'here':
+        if (room === WORLD) this.online.set(from, now);
+        break;
       case 'away':
       case 'bye':
+        if (data.t === 'bye') this.online.delete(from);
         this.queuers.delete(from);
         if (room === WORLD) {
           if (data.t === 'bye') {
@@ -2933,7 +3106,9 @@ export class Game {
         this.receiveHelp(data, now);
         break;
       case 'hurt':
-        if (data.to === this.uid) {
+        if (data.to === this.uid && data.lethal) {
+          this.auroraDeath(now);
+        } else if (data.to === this.uid) {
           const from =
             data.from && typeof data.from === 'object'
               ? (data.from as Vec)
@@ -3089,6 +3264,23 @@ export class Game {
         : [];
       raid.fimbul.finalStorm = Boolean(state.finalStorm);
     }
+    if (data.hjort && typeof data.hjort === 'object' && raid.hjort) {
+      const state = data.hjort as Record<string, unknown>;
+      const record = <T>(value: unknown) =>
+        value && typeof value === 'object' ? (value as Record<number, T>) : {};
+      raid.hjort.colors = record<number[]>(state.colors);
+      raid.hjort.lockout = Object.fromEntries(
+        Object.entries(record<number>(state.lockout)).map(([id, left]) => [
+          id,
+          now + num(left),
+        ]),
+      );
+      raid.hjort.stacks = num(state.stacks);
+      raid.hjort.nextCycle = now + num(state.cycleIn);
+      raid.hjort.channelUntil = num(state.channelIn)
+        ? now + num(state.channelIn)
+        : 0;
+    }
     if (data.troll && typeof data.troll === 'object' && raid.troll) {
       const state = data.troll as Record<string, unknown>;
       raid.troll.burrow =
@@ -3186,7 +3378,13 @@ export class Game {
     raid.adds = adds.map((a) => {
       const old = raid.adds.find((o) => o.id === a.id);
       return {
-        ...makeEnemy('soldat', old?.x ?? a.x, old?.y ?? a.y, a.maxHp, a.lvl),
+        ...makeEnemy(
+          a.kind && a.kind !== 'boss' ? a.kind : 'soldat',
+          old?.x ?? a.x,
+          old?.y ?? a.y,
+          a.maxHp,
+          a.lvl,
+        ),
         id: a.id,
         hp: a.hp,
         tx: a.x,
@@ -3224,6 +3422,22 @@ export class Game {
       toxicZones: raid.toxicZones,
       share: raid.share
         ? { ...raid.share, until: Math.max(0, raid.share.until - now) }
+        : null,
+      hjort: raid.hjort
+        ? {
+            colors: raid.hjort.colors,
+            lockout: Object.fromEntries(
+              Object.entries(raid.hjort.lockout).map(([id, until]) => [
+                id,
+                Math.max(0, until - now),
+              ]),
+            ),
+            stacks: raid.hjort.stacks,
+            cycleIn: Math.max(0, raid.hjort.nextCycle - now),
+            channelIn: raid.hjort.channelUntil
+              ? Math.max(0.01, raid.hjort.channelUntil - now)
+              : 0,
+          }
         : null,
       bakeri: raid.bakeri
         ? {
@@ -3341,6 +3555,7 @@ export class Game {
         .filter((a) => !a.dead)
         .map((a) => ({
           id: a.id,
+          kind: a.kind === 'boss' ? undefined : a.kind,
           x: Math.round(a.x),
           y: Math.round(a.y),
           ang: a.ang,
@@ -3537,6 +3752,7 @@ export class Game {
     killer?: { id: number; name: string },
     attackerLevel = this.raid?.boss.lvl ?? this.c.level,
     ignoreMitigation = false,
+    lethal = false,
   ) {
     if (this.dead) return;
     if (!unavoidable && now < this.iframesUntil) {
@@ -3583,6 +3799,8 @@ export class Game {
       ) {
         const perfect = now - this.blockStartedAt <= PERFECT_BLOCK_WINDOW;
         taken = blockedDamage(taken, this.myBlockStats(attackerLevel), perfect);
+        const covering = this.coveredAllies;
+        taken *= 1 + BLOCK_COVER_COST * covering;
         if (now < this.stoneUntil) {
           this.blockEnergy = Math.min(
             BLOCK_ENERGY,
@@ -3592,6 +3810,7 @@ export class Game {
           this.blockEnergy = Math.max(0, this.blockEnergy - BLOCK_HIT_COST);
         }
         if (perfect) {
+          this.lastPerfectAt = now;
           this.fire('perfectBlock', now);
           if (this.mod('perfectResetE')) this.cds.e = 0;
           if (this.mod('perfectStun')) {
@@ -3615,7 +3834,7 @@ export class Game {
           : undefined;
         if (attacker) this.strike(attacker, thorns, now);
         this.popup = {
-          text: perfect ? 'PERFEKT BLOKK!' : 'BLOKK',
+          text: `${perfect ? 'PERFEKT BLOKK!' : 'BLOKK'}${covering ? ` ×${covering + 1}` : ''}`,
           kind: perfect ? 'perfect' : 'block',
           until: now + 1.3,
         };
@@ -3639,13 +3858,15 @@ export class Game {
     }
     if (!ignoreMitigation) taken *= 1 - Math.min(0.8, this.mod('dr'));
     if (killer) taken *= 1 - pvpBonus(this.c);
-    if (now < this.shield.until && this.shield.hp > 0) {
+    if (!lethal && now < this.shield.until && this.shield.hp > 0) {
       const absorbed = Math.min(this.shield.hp, taken);
       this.shield.hp -= absorbed;
       taken -= absorbed;
       this.fx.push({ kind: 'shielded', x: this.x, y: this.y - 46, at: now });
     }
-    this.hp -= taken;
+    if (!lethal && this.protectedByDp(now) > 0)
+      taken = Math.min(taken, this.hp - 1);
+    this.hp -= Math.max(0, taken);
     this.lastHurt = now;
     const wind = this.mod('secondWind');
     if (
@@ -3700,9 +3921,20 @@ export class Game {
       else if (killer) this.pvpDeath(killer, now);
       else if (this.raid)
         this.say('Du ble slått ut! En helbreder kan gjenopplive deg.', now);
-      else
-        this.say('Du ble slått ut! Du våkner ved inngangen til området.', now);
+      else this.say('Du ble slått ut! Du våkner i Julebyen.', now);
     }
+  }
+
+  /** Raid allies standing in the cover behind your raised shield */
+  private get coveredAllies() {
+    if (!this.raid) return 0;
+    const reach = 220 * (1 + this.mod('blockReach'));
+    return [...this.remotes.values()].filter(
+      (r) =>
+        r.zone === this.zone &&
+        !r.dead &&
+        inCone(r.x, r.y, this.x, this.y, this.ang + Math.PI, reach, rad(100)),
+    ).length;
   }
 
   private shieldedBy(sx: number, sy: number, attackerLevel: number) {
@@ -4170,7 +4402,7 @@ export class Game {
     const raid = this.raid;
     if (!raid || raid.state === 'won' || raid.state === 'wiped') return;
     raid.state = result;
-    raid.endAt = now + 12;
+    raid.endAt = now + (result === 'wiped' ? 4 : 12);
     this.tele = [];
     this.scheduled = [];
     if (result === 'wiped') {
@@ -4208,6 +4440,8 @@ export class Game {
     this.c.bossClears[raid.kind] = (this.c.bossClears[raid.kind] ?? 0) + 1;
     const loot = rollBossLoot(raid.kind, first);
     if (Math.random() < CHARM_DROP_BOSS) loot.push(makeCharm(def.level));
+    if (raid.kind === 'hjort' && (first || Math.random() < 0.25))
+      loot.push(makeAuroraCharm(this.c.cls));
     this.gain(makeLootBag(raid.kind, loot), now, true);
     const gold =
       raid.kind === 'dragon20'
@@ -4220,7 +4454,9 @@ export class Game {
               ? 25000
               : raid.kind === 'bakeri'
                 ? 22000
-                : 5000;
+                : raid.kind === 'hjort'
+                  ? 40000
+                  : 5000;
     const xp = raidXp(raid.kind, raid.members.length);
     this.c.gold += gold;
     this.toastGold(gold, now);
@@ -4333,7 +4569,7 @@ export class Game {
         );
       case 'tank:secondary':
         return info(
-          'Hold for å stoppe angrep forfra. Slag svakere enn terskelen stoppes helt, sterkere slag blir dempet. Blokker rett før treffet for en perfekt blokk. Bruker blokk-energi.',
+          'Hold for å stoppe angrep forfra. Slag svakere enn terskelen stoppes helt, sterkere slag blir dempet. Blokker rett før treffet for en perfekt blokk. Bruker blokk-energi. I raids beskytter skjoldet også venner som står bak deg, men du tar mer skade for hver du dekker.',
           (() => {
             const even = this.myBlockStats(this.c.level);
             return [
@@ -4345,6 +4581,11 @@ export class Game {
                 `${secs(PERFECT_BLOCK_WINDOW)} · dobbel terskel`,
               ],
               ['Energi', `${Math.round(this.blockEnergy)}/${BLOCK_ENERGY}`],
+              [
+                'Dekker bak deg',
+                `${Math.round(220 * (1 + this.mod('blockReach')))} unna`,
+              ],
+              ['Ekstra skade per venn', pct(BLOCK_COVER_COST)],
             ] as [string, string][];
           })(),
         );
@@ -4365,7 +4606,7 @@ export class Game {
         );
       case 'vern':
         return info(
-          'Gruppen din rundt deg tar mye mindre skade en kort stund.',
+          'Gruppen din rundt deg tar mye mindre skade og kan ikke falle under 1 liv mens det varer.',
           [
             ['Mindre skade', pct(this.dpReduction)],
             ['Varighet', secs(DP_DURATION + this.mod('dpTime'))],
@@ -5001,7 +5242,7 @@ export class Game {
   private utfall(ang: number, now: number) {
     const power = this.power('dash');
     if (this.c.cls === 'damage') {
-      if (this.dashHit(ang, 160, 2 * power, now))
+      if (this.coneHit(ang, 120, rad(45), 2 * power, now))
         this.addCombo(1 + this.mod('dashCombo'), now);
     } else if (this.c.cls === 'tank') {
       this.coneHit(ang, 90, rad(110), 1.6 * power, now);
@@ -5105,6 +5346,12 @@ export class Game {
     }
   }
 
+  /** Shows a skill effect here and for everyone else in the room */
+  private showFx(fx: Fx) {
+    this.fx.push(fx);
+    this.send(this.zone, { t: 'fx', fx });
+  }
+
   private castActive(key: string, ang: number, now: number): boolean | void {
     const atk = attack(this.c);
     const ahead = (range: number, arc: number) =>
@@ -5138,7 +5385,7 @@ export class Game {
           10,
           now,
         );
-        this.fx.push({ kind: 'buff', x: this.x, y: this.y, at: now, r: 70 });
+        this.showFx({ kind: 'kampform', x: this.x, y: this.y, at: now });
         this.say('Kampform!', now);
         return;
       case 'snoskred': {
@@ -5174,6 +5421,7 @@ export class Game {
           vy: Math.sin(ang) * BOLT_SPEED * 1.2,
           until: now + BOLT_TIME,
           mult: 1.2,
+          look: 'knife',
           onHit: (e) =>
             this.dots.push({
               id: e.id,
@@ -5185,11 +5433,12 @@ export class Game {
         return;
       case 'kamprop':
         this.applyBuff('kamprop', { dmg: 0.2, haste: 20 }, 6, now);
-        this.fx.push({ kind: 'taunt', x: this.x, y: this.y, at: now, r: 120 });
+        this.showFx({ kind: 'warcry', x: this.x, y: this.y, at: now });
         return;
       case 'sprang': {
         const to = this.aimPoint(250);
         const reach = dist(to.x, to.y, this.x, this.y);
+        const from = { x: this.x, y: this.y };
         this.dash = {
           vx: (Math.cos(ang) * reach) / 0.25,
           vy: (Math.sin(ang) * reach) / 0.25,
@@ -5199,7 +5448,15 @@ export class Game {
         this.later(0.25, now, (at) => {
           this.lastSkill = 'spin';
           this.attacks += 1;
-          if (this.coneHit(this.ang, 95, Math.PI * 2, 1.8, at))
+          this.showFx({
+            kind: 'leap',
+            x: this.x,
+            y: this.y,
+            at,
+            tx: from.x,
+            ty: from.y,
+          });
+          if (this.coneHit(this.ang, 95, Math.PI * 2, 1.8, at, false, false))
             this.addCombo(1, at);
         });
         return;
@@ -5236,6 +5493,7 @@ export class Game {
         }
         this.hp -= this.maxHp * 0.15;
         this.addCombo(5, now);
+        this.showFx({ kind: 'adrenaline', x: this.x, y: this.y, at: now });
         return;
       case 'forsvarsstilling':
         this.applyBuff(
@@ -5244,40 +5502,58 @@ export class Game {
           8,
           now,
         );
-        this.fx.push({ kind: 'shielded', x: this.x, y: this.y - 46, at: now });
+        this.showFx({ kind: 'stance', x: this.x, y: this.y, at: now });
         return;
       case 'kutteserie':
         this.applyBuff('kutteserie', { dr: 0.25 }, 1.5, now);
         this.repeat(6, 0.25, now, (at) => {
           this.attacks += 1;
-          this.coneHit(this.ang, 85, rad(110), 0.6, at);
+          this.showFx({
+            kind: 'flurry',
+            x: this.x,
+            y: this.y,
+            at,
+            a: this.ang,
+          });
+          this.coneHit(this.ang, 85, rad(110), 0.6, at, false, false);
         });
         return;
       case 'nadestot':
-        this.fx.push({
-          kind: 'swing',
-          x: this.x,
-          y: this.y,
-          at: now,
-          a: ang,
-          r: 110,
-          arc: rad(50),
-        });
+        this.showFx({ kind: 'execute', x: this.x, y: this.y, at: now, a: ang });
         ahead(110, rad(50)).forEach((e) =>
           this.strike(e, e.hp / e.maxHp < 0.3 ? 8 : 4, now),
         );
         return;
       case 'skyggedans': {
+        const start = { x: this.x, y: this.y };
         const first = this.backstab(ang, now, 1.6);
         if (!first) return false;
+        this.showFx({
+          kind: 'shadowstep',
+          x: this.x,
+          y: this.y,
+          at: now,
+          tx: start.x,
+          ty: start.y,
+        });
         const hit = [first.id];
         this.repeat(
           2,
           0.3,
           now,
           (at) => {
+            const before = { x: this.x, y: this.y };
             const next = this.backstab(this.ang, at, 1.6, hit);
-            if (next) hit.push(next.id);
+            if (!next) return;
+            hit.push(next.id);
+            this.showFx({
+              kind: 'shadowstep',
+              x: this.x,
+              y: this.y,
+              at,
+              tx: before.x,
+              ty: before.y,
+            });
           },
           0.3,
         );
@@ -5301,19 +5577,26 @@ export class Game {
           this.say('Ingen fiende i nærheten.', now);
           return false;
         }
+        this.showFx({
+          kind: 'shieldthrow',
+          x: this.x,
+          y: this.y,
+          at: now,
+          pts: hit.flatMap((e) => [e.x, e.y]),
+          dur: 0.15 * hit.length + 0.5,
+        });
         hit.forEach((e, i) =>
-          this.later(0.1 * i, now, (at) => {
+          this.later(0.15 * (i + 1), now, (at) => {
             this.strike(e, 1.2, at);
             e.taunt = { uid: this.uid, until: at + 4 };
             e.threat.set(this.uid, Math.max(0, ...e.threat.values()) + 100);
-            this.fx.push({ kind: 'impact', x: e.x, y: e.y, at, r: 40 });
           }),
         );
         return;
       }
       case 'kampfane': {
         const { x, y } = this;
-        this.fx.push({ kind: 'dp', x, y, at: now, r: 200 });
+        this.showFx({ kind: 'banner', x, y, at: now, r: 200, dur: 8 });
         this.repeat(8, 1, now, (at) =>
           this.teamBuff('kampfane', { dr: 0.15 }, 1.5, at, {
             x,
@@ -5326,20 +5609,12 @@ export class Game {
       case 'steinhud':
         this.applyBuff('steinhud', { dr: 0.4 }, 5, now);
         this.stoneUntil = now + 5;
-        this.fx.push({ kind: 'shielded', x: this.x, y: this.y - 46, at: now });
+        this.showFx({ kind: 'stoneskin', x: this.x, y: this.y, at: now });
         return;
       case 'lansestot': {
         const ex = this.x + Math.cos(ang) * 260;
         const ey = this.y + Math.sin(ang) * 260;
-        this.fx.push({
-          kind: 'swing',
-          x: this.x,
-          y: this.y,
-          at: now,
-          a: ang,
-          r: 260,
-          arc: rad(16),
-        });
+        this.showFx({ kind: 'lance', x: this.x, y: this.y, at: now, a: ang });
         const hit = this.enemies.filter(
           (e) => segmentDist(e.x, e.y, this.x, this.y, ex, ey) < 50,
         );
@@ -5349,15 +5624,7 @@ export class Game {
       }
       case 'krok': {
         const hit = ahead(300, rad(70));
-        this.fx.push({
-          kind: 'swing',
-          x: this.x,
-          y: this.y,
-          at: now,
-          a: ang,
-          r: 300,
-          arc: rad(70),
-        });
+        this.showFx({ kind: 'hook', x: this.x, y: this.y, at: now, a: ang });
         hit.forEach((e) => {
           this.strike(e, 0.8, now);
           if (e.kind === 'boss') return;
@@ -5371,13 +5638,19 @@ export class Game {
         this.teamBuff('fellesskjold', {}, 6, now, {
           shieldHp: this.maxHp * 0.15,
         });
-        this.fx.push({ kind: 'dp', x: this.x, y: this.y, at: now, r: 300 });
+        this.showFx({ kind: 'dome', x: this.x, y: this.y, at: now, r: 300 });
         return;
       case 'bakkeslag':
         this.repeat(3, 0.3, now, (at) => {
           const wave = Math.round((at - now) / 0.3);
           const outer = 140 + wave * 90;
-          this.fx.push({ kind: 'impact', x: this.x, y: this.y, at, r: outer });
+          this.showFx({
+            kind: 'quakewave',
+            x: this.x,
+            y: this.y,
+            at,
+            r: outer,
+          });
           const hit = this.near(this.x, this.y, outer).filter(
             (e) => dist(e.x, e.y, this.x, this.y) >= outer - 120,
           );
@@ -5389,30 +5662,31 @@ export class Game {
         this.applyBuff('raseri', { dmg: 0.3, haste: 20 }, 10, now);
         this.noBlockUntil = now + 10;
         this.block = false;
-        this.fx.push({ kind: 'taunt', x: this.x, y: this.y, at: now, r: 120 });
+        this.showFx({ kind: 'rage', x: this.x, y: this.y, at: now });
         return;
       case 'samlingsrop':
         this.teamBuff('samlingsrop', { dmg: 0.2, dr: 0.2 }, 8, now);
         this.taunt(450, 8, now);
-        this.fx.push({ kind: 'taunt', x: this.x, y: this.y, at: now, r: 300 });
+        this.showFx({ kind: 'rally', x: this.x, y: this.y, at: now, r: 300 });
         return;
       case 'helende-bolge': {
         const target = this.weakestAlly();
         if (!target) return false;
         this.healAlly(target.id, 4 * atk, now);
-        this.fx.push({
-          kind: 'healzone',
+        this.showFx({
+          kind: 'healbeam',
           x: target.x,
           y: target.y,
           at: now,
-          r: 50,
+          tx: this.x,
+          ty: this.y,
         });
         return;
       }
       case 'forbannelse': {
         const hit = ahead(220, rad(80));
-        this.fx.push({
-          kind: 'swing',
+        this.showFx({
+          kind: 'curse',
           x: this.x,
           y: this.y,
           at: now,
@@ -5433,22 +5707,17 @@ export class Game {
           until: now + BOLT_TIME,
           mult: 3,
           pierce: true,
+          look: 'icicle',
         });
         return;
       case 'isskjold-gruppe':
         this.teamBuff('isskjold', {}, 6, now, { shield: 0.2, radius: 250 });
-        this.fx.push({
-          kind: 'healzone',
-          x: this.x,
-          y: this.y,
-          at: now,
-          r: 250,
-        });
+        this.showFx({ kind: 'icedome', x: this.x, y: this.y, at: now, r: 250 });
         return;
       case 'snofall': {
         const { x, y } = this.aimPoint(350);
+        this.showFx({ kind: 'snowzone', x, y, at: now, r: 110, dur: 4 });
         this.repeat(8, 0.5, now, (at) => {
-          this.fx.push({ kind: 'impact', x, y, at, r: 110, color: '#ffffff' });
           const hit = this.near(x, y, 110);
           hit.forEach((e) => this.strike(e, 0.5, at));
           this.debuff(hit, 'slow', 1, at);
@@ -5468,20 +5737,26 @@ export class Game {
           return false;
         }
         this.debuff([target], 'expose', 8, now, 0.2);
-        this.fx.push({
-          kind: 'impact',
+        this.showFx({
+          kind: 'frostmark',
           x: target.x,
           y: target.y,
           at: now,
-          r: 60,
-          color: '#9fd8f3',
+          dur: 1.6,
         });
         return;
       }
       case 'lysregn':
         this.cleanse();
+        this.showFx({
+          kind: 'lightrain',
+          x: this.x,
+          y: this.y,
+          at: now,
+          r: 350,
+          dur: 5,
+        });
         this.repeat(5, 1, now, (at) => {
-          this.fx.push({ kind: 'healzone', x: this.x, y: this.y, at, r: 350 });
           this.allies
             .filter((p) => !p.dead && dist(p.x, p.y, this.x, this.y) < 350)
             .forEach((p) => this.healAlly(p.id, atk, at));
@@ -5489,9 +5764,8 @@ export class Game {
         return;
       case 'isfall': {
         const { x, y } = this.aimPoint(350);
-        this.fx.push({ kind: 'blink', x, y, at: now, color: '#9fd8f3' });
+        this.showFx({ kind: 'icefall', x, y, at: now, r: 120, dur: 1.6 });
         this.later(1, now, (at) => {
-          this.fx.push({ kind: 'impact', x, y, at, r: 120, color: '#d8f6ff' });
           const hit = this.near(x, y, 120);
           hit.forEach((e) => this.strike(e, 6, at));
           this.debuff(hit, 'stun', 1, at);
@@ -5501,13 +5775,12 @@ export class Game {
       case 'dypfrys':
         this.debuff(this.near(this.x, this.y, 400), 'stun', 2, now);
         this.teamBuff('dypfrys', { haste: 20 }, 6, now);
-        this.fx.push({
-          kind: 'impact',
+        this.showFx({
+          kind: 'deepfreeze',
           x: this.x,
           y: this.y,
           at: now,
           r: 400,
-          color: '#d8f6ff',
         });
         return;
     }
@@ -6112,9 +6385,11 @@ export class Game {
     if (this.talk && Date.now() / 1000 >= this.talk.until) {
       this.endTalk(Date.now() / 1000);
     }
-    if (now > this.clock && this.clock > 0)
-      this.fps += (1 / (now - this.clock) - this.fps) * 0.05;
     this.clock = now;
+    if (now >= this.nextHere && this.relay.connected) {
+      this.nextHere = now + ONLINE_BEAT;
+      this.send(WORLD, { t: 'here' });
+    }
     if (now >= this.nextPing && this.relay.connected) {
       this.nextPing = now + 2;
       this.relay.send(this.pingRoom, { t: 'ping', at: now });
@@ -6140,6 +6415,7 @@ export class Game {
     this.stepTutorial(dt, now);
     this.stepUlt(now);
     this.stepDots(now);
+    this.stepBleed(now);
     this.stepThrall(dt, now);
     if (this.combo > 0 && now - this.comboAt > COMBO_DECAY_AFTER) {
       this.combo -= 1;
@@ -6165,7 +6441,7 @@ export class Game {
     this.stepRemotes(dt, now);
     if (this.raid) {
       this.stepRaid(dt, now);
-      if (this.raid.kind === 'mecha' && this.raid.state === 'fight')
+      if (this.raid?.kind === 'mecha' && this.raid.state === 'fight')
         this.stepMechaHazards(now);
     } else if (this.duel) {
       // Duel players only fight each other; no world simulation.
@@ -6182,7 +6458,7 @@ export class Game {
     }
     if (!this.raid && !this.duel) this.stepBags(now);
     this.fx = this.fx.filter(
-      (f) => now - f.at < (f.kind === 'smoke' ? SMOKE_TIME : 1.2),
+      (f) => now - f.at < (f.dur ?? (f.kind === 'smoke' ? SMOKE_TIME : 1.2)),
     );
     this.toasts = this.toasts.filter((t) => now < t.until);
     if (this.popup && now > this.popup.until) this.popup = null;
@@ -6201,9 +6477,8 @@ export class Game {
         this.dead = false;
         this.hp = this.maxHp;
         this.slowUntil = 0;
-        const spot = respawnPoint(this.x, this.y);
-        this.x = spot.x;
-        this.y = spot.y;
+        this.x = SPAWN.x;
+        this.y = SPAWN.y;
       }
       return;
     }
@@ -6502,6 +6777,11 @@ export class Game {
           this.raid.bakeri?.stage === 2
         )
           this.heat += 1;
+        if (t.bleed && this.hp < before && this.lastPerfectAt !== now) {
+          this.bleedStacks = Math.min(HJORT.bleedMax, this.bleedStacks + 1);
+          this.bleedUntil = now + HJORT.bleedTime;
+          this.nextBleed = Math.max(this.nextBleed, now + 1);
+        }
         this.fx.push({
           kind: 'impact',
           x: this.x,
@@ -6564,6 +6844,7 @@ export class Game {
       toxic?: boolean;
       slow?: number;
       slowFactor?: number;
+      bleed?: boolean;
     } = {},
   ) {
     const dragonRaid = this.raid && isDragonRaid(this.raid.kind);
@@ -6579,9 +6860,11 @@ export class Game {
           ? TROLL.dmgScale
           : this.raid?.kind === 'bakeri'
             ? BAKERI.dmgScale
-            : dragonRaid
-              ? dragonScale
-              : BOSS.dmgScale;
+            : this.raid?.kind === 'hjort'
+              ? HJORT.dmgScale * this.hjortMult(this.raid)
+              : dragonRaid
+                ? dragonScale
+                : BOSS.dmgScale;
     const stolenBuff =
       this.raid?.kind === 'troll' &&
       this.raid.troll &&
@@ -6606,6 +6889,7 @@ export class Game {
       toxic: options.toxic,
       slow: options.slow,
       slowFactor: options.slowFactor,
+      bleed: options.bleed,
       r2: 0,
       ang: 0,
       arc: 0,
@@ -6756,12 +7040,27 @@ export class Game {
       const target = this.pickTarget(bam, now, 900, players);
       if (!target) {
         bam.engagedUntil = 0;
+        bam.aloneSince ??= now;
+        if (
+          now - bam.aloneSince > BAM_RESET_AFTER &&
+          (bam.hp < bam.maxHp || bam.x !== bam.home.x || bam.y !== bam.home.y)
+        ) {
+          Object.assign(bam, {
+            x: bam.home.x,
+            y: bam.home.y,
+            hp: bam.maxHp,
+            nextAttack: now + 2,
+          });
+          bam.threat.clear();
+          continue;
+        }
         if (dist(bam.x, bam.y, bam.home.x, bam.home.y) > 10)
           this.stepToward(bam, bam.home.x, bam.home.y, def.speed, dt);
         else if (bam.hp < bam.maxHp)
           bam.hp = Math.min(bam.maxHp, bam.hp + bam.maxHp * 0.05 * dt);
         continue;
       }
+      bam.aloneSince = undefined;
       const d = dist(bam.x, bam.y, target.x, target.y);
       if (d < 900) bam.engagedUntil = Math.max(bam.engagedUntil ?? 0, now + 3);
       const enraged = bam.hp < bam.maxHp * 0.3;
@@ -6907,7 +7206,68 @@ export class Game {
     });
   }
 
+  private vetteAttack(e: Enemy, target: Member, now: number) {
+    const damage = mobStats('lysvette', e.lvl).dmg;
+    const ang = Math.atan2(target.y - e.y, target.x - e.x);
+    e.ang = ang;
+    const at = { x: e.x, y: e.y };
+    const far = dist(e.x, e.y, target.x, target.y) > 230;
+    const pattern = far
+      ? Math.random() < 0.5
+        ? 1
+        : 3
+      : Math.floor(Math.random() * 4);
+    if (pattern === 0) {
+      this.addTelegraph('arc', now, 0.9, damage, e.id, {
+        ...at,
+        r: 240,
+        r2: 70,
+        ang,
+        arc: rad(130),
+      });
+    } else if (pattern === 1) {
+      this.addTelegraph('wave', now, 1, damage * 0.9, e.id, {
+        ...at,
+        r: 460,
+        r2: 45,
+        w: 56,
+        ang,
+      });
+    } else if (pattern === 2) {
+      this.addTelegraph('ring', now, 1.1, damage, e.id, {
+        ...at,
+        r: 230,
+        r2: 110,
+      });
+    } else {
+      const turn = Math.random() < 0.5 ? 1 : -1;
+      [0, 1, 2].forEach((i) =>
+        this.addTelegraph(
+          'arc',
+          now,
+          0.8,
+          damage * 0.8,
+          e.id,
+          {
+            ...at,
+            r: 180 + i * 80,
+            r2: 120 + i * 80,
+            ang: ang + turn * (i - 1) * 0.45,
+            arc: rad(80),
+          },
+          i * 0.25,
+        ),
+      );
+    }
+    e.busyUntil = now + 0.7;
+    e.nextAttack = now + rand(2.2, 3);
+  }
+
   private mobRangedAttack(e: Enemy, target: Member, now: number) {
+    if (e.kind === 'lysvette') {
+      this.vetteAttack(e, target, now);
+      return;
+    }
     const damage = mobStats(e.kind as MobKind, e.lvl).dmg;
     const aim = this.lead(target, 0.6);
     const ang = Math.atan2(aim.y - e.y, aim.x - e.x);
@@ -7019,7 +7379,26 @@ export class Game {
       }
       const d = dist(e.x, e.y, target.x, target.y);
       const damage = mobStats(e.kind as MobKind, e.lvl).dmg;
-      if (d > 140 && d < 340 && now >= (e.nextLunge ?? 0)) {
+      if (e.kind === 'lysvette' && d > 150 && now >= (e.nextLunge ?? 0)) {
+        e.nextLunge = now + 6;
+        const ang = Math.atan2(e.y - target.y, e.x - target.x);
+        const spot = {
+          x: target.x + Math.cos(ang) * 60,
+          y: target.y + Math.sin(ang) * 60,
+        };
+        if (inRaid || isWalkable(spot.x, spot.y)) {
+          this.fx.push({
+            kind: 'blink',
+            x: e.x,
+            y: e.y,
+            at: now,
+            color: '#b77bff',
+          });
+          Object.assign(e, spot);
+          this.fx.push({ kind: 'blink', ...spot, at: now, color: '#5fe0a0' });
+          e.nextAttack = Math.max(e.nextAttack, now + 0.5);
+        }
+      } else if (d > 140 && d < 340 && now >= (e.nextLunge ?? 0)) {
         this.lunge(e, target, now, damage * 0.8, 60, 0.45);
         e.nextLunge = now + rand(5, 8);
         e.nextAttack = Math.max(e.nextAttack, now + 1.2);
@@ -7032,6 +7411,8 @@ export class Game {
           e.busyUntil = now + 0.4;
           e.nextAttack = now + (d > 260 ? 2.2 : 2.6);
         }
+      } else if (now >= e.nextAttack && e.kind === 'lysvette') {
+        this.vetteAttack(e, target, now);
       } else if (now >= e.nextAttack) {
         e.ang = Math.atan2(target.y - e.y, target.x - e.x);
         this.addTelegraph(
@@ -7078,7 +7459,7 @@ export class Game {
       }
     }
     if (raid.state === 'won' || raid.state === 'wiped') {
-      if (now >= raid.endAt) this.leaveRaid();
+      if (now >= raid.endAt) this.leaveRaid(raid.state === 'wiped');
       return;
     }
     if (raid.host !== this.uid) {
@@ -7115,6 +7496,7 @@ export class Game {
       else if (isDragonRaid(raid.kind)) this.stepDragonRaid(raid, dt, now);
       else if (raid.kind === 'troll') this.stepTroll(raid, dt, now);
       else if (raid.kind === 'bakeri') this.stepBakeri(raid, dt, now);
+      else if (raid.kind === 'hjort') this.stepHjort(raid, dt, now);
       else this.stepBoss(raid, dt, now);
       this.stepShare(raid, now);
       this.stepMobs(
@@ -8075,6 +8457,211 @@ export class Game {
 
   private greedHaste(raid: Raid) {
     return 1 / (1 + (raid.troll?.greed ?? 0) * TROLL.greedSpeed);
+  }
+
+  private hjortMult(raid: Raid) {
+    return 1 + (raid.hjort?.stacks ?? 0) * HJORT.stackDmg;
+  }
+
+  private hjortHaste(raid: Raid) {
+    return 1 / (1 + (raid.hjort?.stacks ?? 0) * HJORT.stackSpeed);
+  }
+
+  private stepHjort(raid: Raid, dt: number, now: number) {
+    const hjort = raid.hjort;
+    const boss = raid.boss;
+    if (!hjort || boss.dead) return;
+    const haste = this.hjortHaste(raid);
+    if (hjort.channelUntil) {
+      if (now < hjort.channelUntil) return;
+      hjort.channelUntil = 0;
+      this.resolveAurora(raid, now);
+      hjort.nextCycle =
+        now + HJORT.cycle * rand(0.75, 1.25) * this.hjortHaste(raid);
+      boss.busyUntil = now + 0.8;
+      boss.nextAttack = Math.max(boss.nextAttack, now + 3 * haste);
+      return;
+    }
+    if (now >= hjort.nextCycle) {
+      if (dist(boss.x, boss.y, ARENA.x, ARENA.y) > 20) {
+        this.stepToward(boss, ARENA.x, ARENA.y, HJORT.speed * 3, dt);
+        return;
+      }
+      hjort.channelUntil = now + HJORT.channel * haste;
+      boss.busyUntil = hjort.channelUntil;
+      this.raidShout('Nordlys!', now);
+      return;
+    }
+    if (now < boss.staggeredUntil || now < boss.busyUntil) return;
+    const target = this.pickTarget(boss, now, 9999, this.raidPlayers);
+    if (!target) return;
+    const d = dist(boss.x, boss.y, target.x, target.y);
+    if (now >= boss.nextAttack && hjort.nextCycle - now > 5 * haste) {
+      boss.ang = Math.atan2(target.y - boss.y, target.x - boss.x);
+      const patterns = ['sweep', 'waves', 'spiral', 'summon'].filter(
+        (pattern) => pattern !== boss.lastPattern,
+      );
+      const pattern = patterns[Math.floor(Math.random() * patterns.length)];
+      boss.lastPattern = pattern;
+      if (pattern === 'sweep') {
+        [0, 1].forEach((i) =>
+          this.addTelegraph('arc', now, (2 + i * 0.6) * haste, 240, boss.id, {
+            x: boss.x,
+            y: boss.y,
+            r: 380,
+            r2: 60,
+            ang: boss.ang + i * Math.PI,
+            arc: rad(200),
+          }),
+        );
+        this.raidShout('Gevirsveip!', now);
+        boss.busyUntil = now + 2.8 * haste;
+      } else if (pattern === 'waves') {
+        const base = Math.random() * Math.PI * 2;
+        [0, 1].forEach((set) =>
+          [0, 1, 2, 3].forEach((i) =>
+            this.addTelegraph(
+              'wave',
+              now,
+              (set ? 1.4 : 1.8) * haste,
+              200,
+              boss.id,
+              {
+                x: boss.x,
+                y: boss.y,
+                r: 600,
+                r2: 70,
+                w: 80,
+                ang: base + (i * Math.PI) / 2 + (set * Math.PI) / 4,
+              },
+              set * 1.8 * haste,
+            ),
+          ),
+        );
+        this.raidShout('Lysbølger!', now);
+        boss.busyUntil = now + 3.4 * haste;
+      } else if (pattern === 'summon') {
+        this.schedule(now + 1.2 * haste, () => {
+          Array.from({ length: HJORT.vetter }, (_, i) => {
+            const a = (i / HJORT.vetter) * Math.PI * 2;
+            const add = makeEnemy(
+              'lysvette',
+              ARENA.x + Math.cos(a) * 420,
+              ARENA.y + Math.sin(a) * 420,
+              mobStats('lysvette', HJORT.vetteLevel).hp,
+              HJORT.vetteLevel,
+            );
+            add.displayName = 'Lysvette';
+            add.nextLunge = now + 3 + Math.random() * 3;
+            raid.adds.push(add);
+          });
+        });
+        this.raidShout('Lysvetter!', now);
+        boss.busyUntil = now + 2 * haste;
+      } else {
+        const base = boss.ang;
+        const turn = Math.random() < 0.5 ? 1 : -1;
+        Array.from({ length: 6 }, (_, i) =>
+          this.addTelegraph(
+            'arc',
+            now,
+            1.5 * haste,
+            200,
+            boss.id,
+            {
+              x: boss.x,
+              y: boss.y,
+              r: 120 + i * 85,
+              r2: 40 + i * 85,
+              ang: base + turn * i * 0.9,
+              arc: rad(150),
+            },
+            i * 0.35 * haste,
+          ),
+        );
+        this.raidShout('Virvel!', now);
+        boss.busyUntil = now + 2.2 * haste;
+      }
+      boss.nextAttack = now + 8 * haste;
+    } else if (now >= boss.nextSwing && d < 200) {
+      boss.ang = Math.atan2(target.y - boss.y, target.x - boss.x);
+      this.addTelegraph(
+        'arc',
+        now,
+        1 * haste,
+        200,
+        boss.id,
+        { x: boss.x, y: boss.y, r: 210, r2: 30, ang: boss.ang, arc: rad(150) },
+        0,
+        { bleed: true },
+      );
+      boss.busyUntil = now + 1.1 * haste;
+      boss.nextSwing = now + HJORT.swing * haste;
+    } else if (d > 150) {
+      this.stepToward(boss, target.x, target.y, HJORT.speed, dt);
+    }
+  }
+
+  /** Everyone takes the colour of the ring they stand in; a colour twice is deadly */
+  private resolveAurora(raid: Raid, now: number) {
+    const hjort = raid.hjort!;
+    const covered = new Set<number>();
+    const lockout =
+      (HJORT.cycle * 1.25 + HJORT.channel) * this.hjortHaste(raid) + 0.5;
+    this.raidPlayers.forEach((p) => {
+      if (p.dead) {
+        delete hjort.colors[p.id];
+        return;
+      }
+      if ((hjort.lockout[p.id] ?? 0) > now) return;
+      const d = dist(p.x, p.y, raid.boss.x, raid.boss.y);
+      const color = HJORT.rings.findIndex((r) => d <= r);
+      if (color < 0) return;
+      covered.add(color);
+      const held = hjort.colors[p.id] ?? [];
+      if (held.includes(color)) {
+        delete hjort.colors[p.id];
+        hjort.lockout[p.id] = now + lockout;
+        if (p.id === this.uid) this.auroraDeath(now);
+        else this.send(raid.id, { t: 'hurt', to: p.id, v: 0, lethal: true });
+      } else {
+        hjort.colors[p.id] = [...held, color].slice(-2);
+      }
+    });
+    hjort.stacks += HJORT.rings.length - covered.size;
+  }
+
+  private auroraDeath(now: number) {
+    this.hurtMe(
+      this.maxHp * 10,
+      this.raid?.boss.x ?? this.x,
+      this.raid?.boss.y ?? this.y,
+      now,
+      true,
+      undefined,
+      undefined,
+      true,
+      true,
+    );
+  }
+
+  private stepBleed(now: number) {
+    if (now >= this.bleedUntil || this.dead) {
+      this.bleedStacks = 0;
+      return;
+    }
+    if (now < this.nextBleed) return;
+    this.nextBleed = now + 1;
+    this.hurtMe(
+      this.maxHp * HJORT.bleedTick * this.bleedStacks,
+      this.x,
+      this.y,
+      now,
+      true,
+      undefined,
+      undefined,
+      true,
+    );
   }
 
   private stepTrollRocks(raid: Raid, dt: number, now: number) {

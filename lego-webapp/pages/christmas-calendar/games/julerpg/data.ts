@@ -1,4 +1,4 @@
-import { clamp, mulberry, nearest, pick, rand } from '../engine/math';
+import { clamp, mulberry, pick, rand } from '../engine/math';
 import type { Vec } from '../engine/math';
 
 export type Cls = 'tank' | 'healer' | 'damage';
@@ -33,7 +33,8 @@ export type MobKind =
   | 'mekadrone'
   | 'troll'
   | 'trollunge'
-  | 'nordlys';
+  | 'nordlys'
+  | 'lysvette';
 export type SetId =
   | 'snofnugg'
   | 'vintervakt'
@@ -54,6 +55,7 @@ export type RegionId =
   | 'dalen'
   | 'troll'
   | 'nordlys'
+  | 'skumring'
   | 'grotter'
   | 'tinde';
 export type RaidKind =
@@ -62,7 +64,8 @@ export type RaidKind =
   | 'bakeri'
   | 'troll'
   | 'dragon6'
-  | 'dragon20';
+  | 'dragon20'
+  | 'hjort';
 export type DragonKind = 'frost' | 'ember' | 'storm' | 'aurora';
 
 export type ItemStats = {
@@ -165,6 +168,14 @@ export const VILLAGERS: {
     x: TOWN.x + TOWN.w / 2 + 395,
     y: TOWN.y + TOWN.h / 2 + 455,
     color: '#d1201b',
+  },
+  {
+    id: 'hjort',
+    name: 'Nordlyshjorten',
+    role: 'raids',
+    x: 4730,
+    y: 4000,
+    color: '#5fe0a0',
   },
 ];
 /** The small arena in the south-east of town, next to the Arenamester */
@@ -671,7 +682,9 @@ export const isGear = (item: Item) =>
 export const MAX_UPGRADE = 9;
 const FIRST_RISKY_UPGRADE = 6;
 export const canUpgrade = (item: Item) =>
-  (item.type === 'weapon' || item.type === 'armor') &&
+  (item.type === 'weapon' ||
+    item.type === 'armor' ||
+    (item.type === 'charm' && item.source === 'hjort')) &&
   (item.upgrade ?? 0) < MAX_UPGRADE;
 const UPGRADE_BASE_COST: Record<Rarity, number> = {
   common: 10,
@@ -783,6 +796,7 @@ export const MATERIAL_NAMES: Record<RaidKind, string> = {
   troll: 'Trollstein',
   dragon6: 'Dragekrystall',
   dragon20: 'Stjernedragekrystall',
+  hjort: 'Nordlyskrystall',
 };
 
 /** Randomized amount in each boss loot bag */
@@ -793,6 +807,7 @@ export const MATERIAL_AMOUNTS: Record<RaidKind, [number, number]> = {
   troll: [2, 5],
   dragon6: [3, 6],
   dragon20: [4, 8],
+  hjort: [4, 8],
 };
 
 const RARITY_MATERIAL_COST: Partial<Record<Rarity, number>> = {
@@ -808,7 +823,12 @@ const FALLBACK_SOURCE: Partial<Record<Rarity, RaidKind>> = {
 };
 
 export const upgradeMaterials = (item: Item) => {
-  if (item.type !== 'weapon' && item.type !== 'armor') return null;
+  if (
+    item.type === 'charm'
+      ? item.source !== 'hjort'
+      : item.type !== 'weapon' && item.type !== 'armor'
+  )
+    return null;
   const amount = RARITY_MATERIAL_COST[item.rarity];
   if (!amount) return null;
   const kind = item.source ?? FALLBACK_SOURCE[item.rarity];
@@ -1445,6 +1465,29 @@ export const CHARM_DROP_MOB = 0.015;
 export const CHARM_DROP_BOSS = 0.2;
 export const CHARM_BREAK = 0.5;
 
+export const makeAuroraCharm = (cls: Cls): Item => {
+  const charm = CHARMS.find((c) => c.cls === cls) ?? CHARMS[0];
+  const level = HJORT.level;
+  const scale = (value: number) => Math.round(value * (0.5 + level / 20) * 1.3);
+  return addBonuses({
+    id: newId(),
+    type: 'charm',
+    slot: 'charm',
+    wclass: null,
+    cls: charm.cls,
+    rarity: 'mythic',
+    level,
+    upgrade: 0,
+    name: 'Nordlysstjerne',
+    source: 'hjort',
+    atk: scale(charm.atk),
+    def: scale(charm.def),
+    hp: scale(charm.hp),
+    crit: scale(charm.crit),
+    haste: scale(charm.haste),
+  });
+};
+
 export const makeCharm = (rolledLevel: number): Item => {
   const level = gearLevel(rolledLevel);
   const charm = pick(CHARMS);
@@ -1478,7 +1521,9 @@ export const rollBossLoot = (kind: RaidKind, first: boolean) => {
         ? 50
         : kind === 'troll'
           ? 55
-          : BOSS.level;
+          : kind === 'hjort'
+            ? HJORT.level
+            : BOSS.level;
   const setId = kind === 'bakeri' ? 'pepperkake' : setForLevel(level);
   const rarity =
     kind === 'dragon20'
@@ -1511,6 +1556,7 @@ export const MOB_TYPES: Record<
   troll: { name: 'Troll', hp: 520, dmg: 28, speed: 80 },
   trollunge: { name: 'Trollunge', hp: 260, dmg: 20, speed: 135 },
   nordlys: { name: 'Nordlysvesen', hp: 260, dmg: 22, speed: 160 },
+  lysvette: { name: 'Lysvette', hp: 420, dmg: 31, speed: 150 },
 };
 
 export const mobXp = (mobLevel: number, playerLevel: number) => {
@@ -1543,7 +1589,7 @@ export type Region = {
   safe: boolean;
   levels: [number, number] | null;
   /** The side you walk in from; mobs get stronger the further in you go */
-  entry: 'w' | 'n' | 's';
+  entry: 'w' | 'n' | 's' | 'e';
   ground: string;
   accent: string;
   decor:
@@ -1730,6 +1776,17 @@ export const REGIONS: Region[] = [
     ],
   ),
   region(
+    'skumring',
+    'Nordlysskogen',
+    [4160, 3150, 1140, 1700],
+    [70, 80],
+    'e',
+    'shadow',
+    '#7d89ad',
+    '#68739a',
+    [{ kind: 'lysvette', from: 0, to: 1 }],
+  ),
+  region(
     'start',
     'Treningsleiren',
     [300, 1900, 1000, 750],
@@ -1750,9 +1807,11 @@ export const regionDepth = (r: Region, x: number, y: number) => {
   const t =
     r.entry === 'w'
       ? (x - r.x) / r.w
-      : r.entry === 'n'
-        ? (y - r.y) / r.h
-        : 1 - (y - r.y) / r.h;
+      : r.entry === 'e'
+        ? 1 - (x - r.x) / r.w
+        : r.entry === 'n'
+          ? (y - r.y) / r.h
+          : 1 - (y - r.y) / r.h;
   return Math.max(0, Math.min(1, t));
 };
 
@@ -1839,6 +1898,7 @@ const BARRIERS: Partial<Record<string, BarrierKind>> = {
   'troll|grotter': 'ridge',
   'fjell|nordlys': 'ridge',
   'dalen|grotter': 'river',
+  'troll|skumring': 'woods',
 };
 
 const barrierFor = (a: RegionId, b: RegionId) =>
@@ -2008,6 +2068,7 @@ export const obstaclesIn = (id: RegionId): Obstacle[] => {
     const random = mulberry(index * 7919 + 17);
     const keepClear: Vec[] = [
       ...GATES.filter((g) => g.region === r.id).map((g) => g.spawn),
+      ...VILLAGERS.filter((v) => insideShape(r, v.x, v.y)),
       ...BAM_TYPES.filter((b) => b.region === r.id).flatMap((b) => b.lairs),
     ];
     const list: Obstacle[] = [];
@@ -2056,17 +2117,6 @@ export const isWalkable = (x: number, y: number) =>
 
 export const isTown = (x: number, y: number) => regionAt(x, y).safe;
 
-export const respawnPoint = (x: number, y: number) => {
-  const r = regionAt(x, y);
-  const floor = r.levels?.[0] ?? 0;
-  const entrances = PORTALS.filter((p) => {
-    if (p.a !== r.id && p.b !== r.id) return false;
-    const other = regionById(p.a === r.id ? p.b : p.a);
-    return (other.levels?.[0] ?? 0) < floor;
-  });
-  return nearest(entrances, { x, y }) ?? SPAWN;
-};
-
 export const randomSpotInRegion = (r: Region) => {
   for (let i = 0; i < 40; i++) {
     const spot = {
@@ -2110,6 +2160,8 @@ export const mobSpawns = (id: RegionId): MobSpawn[] => {
         )
           continue;
         if (lairs.some((l) => Math.hypot(l.x - spot.x, l.y - spot.y) < 350))
+          continue;
+        if (VILLAGERS.some((v) => Math.hypot(v.x - spot.x, v.y - spot.y) < 450))
           continue;
         if (PORTALS.some((p) => Math.hypot(p.x - spot.x, p.y - spot.y) < 280))
           continue;
@@ -2326,6 +2378,30 @@ export const TROLL = {
   greedSpeed: 0.08,
 };
 
+export const HJORT = {
+  name: 'Nordlyshjorten',
+  level: 80,
+  hp: 6_000_000,
+  dmgScale: 20,
+  speed: 110,
+  maxPlayers: 5,
+  unlockLevel: 65,
+  cycle: 25,
+  channel: 4,
+  rings: [160, 330, 540],
+  swing: 2.2,
+  stackDmg: 0.12,
+  stackSpeed: 0.12,
+  bleedTick: 0.015,
+  bleedTime: 8,
+  bleedMax: 5,
+  vetter: 6,
+  vetteLevel: 75,
+};
+
+export const HJORT_COLORS = ['#5fe0a0', '#4fa3ff', '#b77bff'];
+export const HJORT_COLOR_NAMES = ['Grønn', 'Blå', 'Lilla'];
+
 export const BAKERI = {
   level: 48,
   hp: 680_000,
@@ -2477,6 +2553,16 @@ export const RAID_DEFS: Record<
     timeLimit: VINTERDRAGEN.timeLimit20,
     hp: VINTERDRAGEN.hp20,
     xp: 24000,
+    gear: 85,
+  },
+  hjort: {
+    name: HJORT.name,
+    level: HJORT.level,
+    recommended: [HJORT.unlockLevel, 70],
+    maxPlayers: HJORT.maxPlayers,
+    timeLimit: Infinity,
+    hp: HJORT.hp,
+    xp: 22000,
     gear: 85,
   },
 };

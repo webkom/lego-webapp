@@ -185,6 +185,7 @@ const SET_PALETTE: Record<SetId, [string, string, string]> = {
 };
 
 const charmAccent = (item: Item) => {
+  if (item.name.includes('Nordlys')) return '#5fe0a0';
   if (item.name.includes('stjerne')) return '#f2c94c';
   if (item.name.includes('klokke')) return '#8fd4ff';
   if (item.name.includes('nese')) return '#e5533d';
@@ -493,11 +494,21 @@ const drawCharm = (grid: Grid, variant: number) => {
     rect(grid, 4, 9, 8, 1, 'a');
     rect(grid, 7, 10, 2, 1, 'a');
     put(grid, 8, 11, 'g');
-  } else {
+  } else if (variant === 3) {
     disc(grid, 8, 8, 3, 'a');
     put(grid, 7, 7, 'w');
     put(grid, 6, 8, 'c');
     put(grid, 8, 8, 'b');
+  } else {
+    line(grid, 8, 4, 8, 12, 'a');
+    line(grid, 4, 8, 12, 8, 'a');
+    line(grid, 6, 6, 10, 10, 'l');
+    line(grid, 10, 6, 6, 10, 'l');
+    put(grid, 8, 4, 'c');
+    put(grid, 8, 12, 'c');
+    put(grid, 4, 8, 'c');
+    put(grid, 12, 8, 'c');
+    put(grid, 8, 8, 'w');
   }
 };
 
@@ -563,13 +574,15 @@ export const itemSprite = (item: Item) => {
   } else if (item.slot === 'feet') {
     drawFeet(grid, variant);
   } else if (item.slot === 'charm') {
-    const charm = item.name.includes('stjerne')
-      ? 0
-      : item.name.includes('klokke')
-        ? 2
-        : item.name.includes('nese')
-          ? 3
-          : variant % 2;
+    const charm = item.name.includes('Nordlys')
+      ? 4
+      : item.name.includes('stjerne')
+        ? 0
+        : item.name.includes('klokke')
+          ? 2
+          : item.name.includes('nese')
+            ? 3
+            : variant % 2;
     drawCharm(grid, charm);
   }
   addOutline(grid);

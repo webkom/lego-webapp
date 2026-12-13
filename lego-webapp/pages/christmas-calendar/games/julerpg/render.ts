@@ -35,6 +35,8 @@ import {
   ULT_WINDUP,
   VILLAGERS,
   isDragonRaid,
+  HJORT,
+  HJORT_COLORS,
   isWalkable,
   nearRoad,
   obstaclesIn,
@@ -50,6 +52,7 @@ import {
   AVALANCHE_TIME,
   STORHUGG_WINDUP,
   trollRockPos,
+  wavePoints,
 } from './game';
 import type {
   Accessory,
@@ -597,10 +600,69 @@ const MOB_ART: Record<MobKind, Art> = {
       w: '#ffffff',
     },
   },
+  lysvette: {
+    rows: [
+      '.....pppppp.....',
+      '....pllllllp....',
+      '...plllllllllp..',
+      '...pllkllkllp...',
+      '...pllkllkllp...',
+      '...pllllllllp...',
+      '..pllllkkllllp..',
+      '..pllllllllllp..',
+      '.gpllllllllllpg.',
+      '.g.pllllllllp.g.',
+      '...pllllllllp...',
+      '...plllllllllp..',
+      '..pllpllpllpllp.',
+      '..pl.pl..pl..pl.',
+      '...p..p...p...p.',
+      '................',
+    ],
+    palette: {
+      p: '#8e7bff',
+      l: '#e6f3ff',
+      k: '#2a2350',
+      g: '#5fe0a0',
+    },
+  },
 };
 
 const SIDE_VIEW = new Set<string>(['frostvarg', 'frostbjorn']);
-const HOVERING = new Set<string>(['mekadrone', 'nordlys']);
+const HOVERING = new Set<string>(['mekadrone', 'nordlys', 'lysvette']);
+
+const STAG: Art = {
+  rows: [
+    'g.g..........v.v',
+    '.gg.g......v.vv.',
+    '..ggg......vvv..',
+    '...gbb....bbv...',
+    '.....bhhhhb.....',
+    '....hhHHHHhh....',
+    '...EhkHHHHkhE...',
+    '....hHHHHHHh....',
+    '.....hHHHHh.....',
+    '.....hhnnhh.....',
+    '....hwwwwwwh....',
+    '...hhwwwwwwhh...',
+    '...hhhhhhhhhh...',
+    '...hh.hhhh.hh...',
+    '...dd..dd..dd...',
+    '...dd......dd...',
+  ],
+  palette: {
+    g: '#5fe0a0',
+    b: '#4fa3ff',
+    v: '#b77bff',
+    h: '#b9a8e0',
+    H: '#efe8ff',
+    k: '#1d1838',
+    E: '#9784cf',
+    n: '#2a2350',
+    w: '#ffffff',
+    d: '#5f4f94',
+  },
+};
 
 const TROLL_KING: Art = {
   rows: [
@@ -933,6 +995,7 @@ export const raidBossSprite = (kind: RaidKind): HTMLCanvasElement => {
   if (isDragonRaid(kind)) return vinterdragenSprite();
   if (kind === 'troll')
     return paint('trollking', TROLL_KING.rows, TROLL_KING.palette);
+  if (kind === 'hjort') return paint('stag', STAG.rows, STAG.palette);
   if (kind === 'bakeri')
     return paint(
       'bakeri:0',
@@ -2133,6 +2196,82 @@ const drawBakeriMechanics = (
 
 const SLICE_COLORS = ['#ff4d4d', '#4fa3ff', '#ffd54f'];
 
+const drawHjortArena = (
+  ctx: CanvasRenderingContext2D,
+  now: number,
+  view: View,
+) => {
+  ctx.fillStyle = '#05070f';
+  ctx.fillRect(0, 0, ARENA.w, ARENA.h);
+  drawFloor(ctx, view, ARENA.r + 28, {
+    tile: 80,
+    a: '#1d2340',
+    b: '#191e38',
+    grout: '#0d1022',
+    style: 'flag',
+  });
+  HJORT_COLORS.forEach((color, i) => {
+    ctx.save();
+    ctx.globalAlpha = 0.08 + 0.05 * Math.sin(now * 0.9 + i * 2);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 60;
+    ctx.beginPath();
+    ctx.arc(ARENA.x, ARENA.y, ARENA.r - 30 - i * 26, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  });
+  drawRim(ctx, ARENA.r + 28, '#2a2f5a', 30);
+  drawPillars(ctx, ARENA.r + 40, 12, 'crystal', now);
+};
+
+const drawHjortMechanics = (
+  ctx: CanvasRenderingContext2D,
+  game: Game,
+  now: number,
+) => {
+  const state = game.raid?.hjort;
+  const boss = game.raid?.boss;
+  if (!state || !boss || boss.dead) return;
+  if (state.channelUntil > now) {
+    const left = state.channelUntil - now;
+    ctx.save();
+    HJORT.rings.forEach((outer, i) => {
+      const inner = i ? HJORT.rings[i - 1] : 0;
+      ctx.globalAlpha =
+        0.32 + (left < 1 ? 0.15 * Math.abs(Math.sin(now * 20)) : 0);
+      ctx.fillStyle = HJORT_COLORS[i];
+      ctx.beginPath();
+      ctx.arc(boss.x, boss.y, outer, 0, Math.PI * 2);
+      ctx.arc(boss.x, boss.y, inner, 0, Math.PI * 2, true);
+      ctx.fill('evenodd');
+      ctx.globalAlpha = 0.9;
+      ctx.strokeStyle = HJORT_COLORS[i];
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.arc(boss.x, boss.y, outer, 0, Math.PI * 2);
+      ctx.stroke();
+    });
+    ctx.restore();
+    text(ctx, left.toFixed(1), boss.x, boss.y - 130, '#efe8ff', 24);
+  }
+  game.raidPlayers.forEach((p) => {
+    if (p.dead) return;
+    const locked = (state.lockout[p.id] ?? 0) > now;
+    const colors = locked
+      ? ['#7a7f8c']
+      : (state.colors[p.id] ?? []).map((c) => HJORT_COLORS[c]);
+    colors.forEach((color, k) => {
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y + 20, 26 + k * 9, 12 + k * 5, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    });
+  });
+};
+
 const drawTrollArena = (
   ctx: CanvasRenderingContext2D,
   game: Game,
@@ -3131,6 +3270,10 @@ const drawGround = (
       drawBakeriArena(ctx, game, now, view);
       return;
     }
+    if (game.raid.kind === 'hjort') {
+      drawHjortArena(ctx, now, view);
+      return;
+    }
     drawIceCastle(ctx, game, now, view);
     return;
   }
@@ -3402,6 +3545,32 @@ const drawGround = (
   label('AUKSJON', tx, ty + 196, '#ffffff', 12);
 
   VILLAGERS.forEach((villager) => {
+    if (villager.id === 'hjort') {
+      if (!game.hasSeen('skumring')) return;
+      glow(
+        ctx,
+        villager.x,
+        villager.y,
+        70 + Math.sin(now * 2) * 6,
+        '#5fe0a0',
+        0.35,
+      );
+      const { top } = drawPose(
+        ctx,
+        {
+          id: 'villager:hjort',
+          x: villager.x,
+          y: villager.y,
+          hp: 1,
+          ang: 0,
+          sprite: paint('stag', STAG.rows, STAG.palette),
+          size: 16 * 5,
+        },
+        now,
+      );
+      label(villager.name, villager.x, top - 6, '#5fe0a0', 11);
+      return;
+    }
     const ang = Math.atan2(game.y - villager.y, game.x - villager.x);
     const { top } = drawPose(
       ctx,
@@ -3873,6 +4042,16 @@ const enemyLook = (e: Enemy, game: Game): Look => {
         important: true,
       };
     }
+    if (raid.kind === 'hjort') {
+      return {
+        sprite: paint('stag', STAG.rows, STAG.palette),
+        size: 16 * 8,
+        name: `${name} (${e.lvl})`,
+        barColor: '#5fe0a0',
+        barWidth: 150,
+        important: true,
+      };
+    }
     if (raid.kind === 'mecha') {
       return {
         sprite: mechaSprite(enraged ? '#ff2a2a' : '#ff4d4d'),
@@ -3927,6 +4106,11 @@ const drawEnemy = (
   }
   if (boss && raid?.kind === 'mecha') {
     glow(ctx, e.x, e.y, s * 0.75 + Math.sin(now * 5) * 6, '#ff7043', 0.35);
+  }
+  if (boss && raid?.hjort) {
+    const color = HJORT_COLORS[Math.floor(now * 0.8) % HJORT_COLORS.length];
+    const power = Math.min(0.7, 0.3 + raid.hjort.stacks * 0.05);
+    glow(ctx, e.x, e.y, s * 0.7 + Math.sin(now * 3) * 8, color, power);
   }
   if (e.bam && (e.engagedUntil ?? 0) > now) {
     glow(ctx, e.x, e.y, s * 0.9, e.bam.color, 0.4);
@@ -4554,6 +4738,28 @@ const teleShape = (ctx: CanvasRenderingContext2D, t: Telegraph, grow = 1) => {
   } else if (t.shape === 'ring') {
     ctx.arc(t.x, t.y, t.r, 0, Math.PI * 2);
     ctx.arc(t.x, t.y, t.r - (t.r - t.r2) * grow, 0, Math.PI * 2, true);
+  } else if (t.shape === 'arc') {
+    const from = t.ang - t.arc / 2;
+    const to = t.ang + t.arc / 2;
+    ctx.arc(t.x, t.y, t.r2 + (t.r - t.r2) * grow, from, to);
+    ctx.arc(t.x, t.y, t.r2, to, from, true);
+    ctx.closePath();
+  } else if (t.shape === 'wave') {
+    const points = wavePoints(t, grow);
+    const side = (sign: number) =>
+      points.map((p, i) => {
+        const next = points[Math.min(i + 1, points.length - 1)];
+        const prev = points[Math.max(i - 1, 0)];
+        const a = Math.atan2(next.y - prev.y, next.x - prev.x);
+        return {
+          x: p.x - Math.sin(a) * (t.w / 2) * sign,
+          y: p.y + Math.cos(a) * (t.w / 2) * sign,
+        };
+      });
+    [...side(1), ...side(-1).reverse()].forEach((p, i) =>
+      i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y),
+    );
+    ctx.closePath();
   } else if (t.shape === 'line') {
     const c = Math.cos(t.ang);
     const s = Math.sin(t.ang);
@@ -4639,11 +4845,631 @@ const FX_COLORS: Record<string, string> = {
   slow: '#8fd4ff',
 };
 
+const ring = (
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  r: number,
+  color: string,
+  alpha: number,
+  width = PX * 2,
+) => {
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  disc(ctx, x, y, Math.max(0, r), Math.max(0, r) * 0.62);
+  ctx.stroke();
+  ctx.restore();
+};
+
+const stroke = (
+  ctx: CanvasRenderingContext2D,
+  pts: [number, number][],
+  color: string,
+  width: number,
+  alpha: number,
+) => {
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+  ctx.stroke();
+  ctx.restore();
+};
+
+const spike = (
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  color: string,
+  alpha: number,
+) => {
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(x - width, y);
+  ctx.lineTo(x, y - height);
+  ctx.lineTo(x + width, y);
+  ctx.fill();
+  ctx.restore();
+};
+
+type SkillFx = (
+  ctx: CanvasRenderingContext2D,
+  f: Fx,
+  age: number,
+  t: number,
+  now: number,
+  seed: number,
+) => void;
+
+/** One look per 1/2/3 skill and R ability, so each is easy to tell apart */
+const SKILL_FX: Record<string, SkillFx> = {
+  kampform: (ctx, f, age, t, now, seed) => {
+    glow(ctx, f.x, f.y - 16, 70, '#b71c1c', 0.6 * (1 - t));
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2 + now;
+      const r = 26 + t * 50;
+      stroke(
+        ctx,
+        [
+          [f.x + Math.cos(a) * r, f.y + Math.sin(a) * r * 0.62],
+          [
+            f.x + Math.cos(a) * (r + 16),
+            f.y + Math.sin(a) * (r + 16) * 0.62 - 6,
+          ],
+        ],
+        i % 2 ? '#1a0505' : '#e53935',
+        PX * 2,
+        1 - t,
+      );
+    }
+    square(ctx, f.x - 6, f.y - 44, PX * 2, '#ff1744');
+    square(ctx, f.x + 6, f.y - 44, PX * 2, '#ff1744');
+    burst(ctx, f.x, f.y - 10, t, 14, 60, ['#e53935', '#1a0505'], seed, -40);
+  },
+  warcry: (ctx, f, age, t) => {
+    for (let k = 0; k < 3; k++) {
+      const tk = t * 1.4 - k * 0.2;
+      if (tk > 0 && tk < 1)
+        ring(ctx, f.x, f.y, 24 + tk * 120, '#ff9f1a', 1 - tk, PX * 3);
+    }
+    ctx.save();
+    ctx.globalAlpha = 1 - t;
+    text(ctx, '!', f.x, f.y - 52 - t * 16, '#ff9f1a', 24);
+    ctx.restore();
+  },
+  leap: (ctx, f, age, t, now, seed) => {
+    if (f.tx !== undefined && f.ty !== undefined && t < 0.5) {
+      const arc: [number, number][] = [];
+      for (let i = 0; i <= 12; i++) {
+        const k = i / 12;
+        arc.push([
+          f.tx + (f.x - f.tx) * k,
+          f.ty + (f.y - f.ty) * k - Math.sin(k * Math.PI) * 70,
+        ]);
+      }
+      stroke(ctx, arc, '#ffe0b2', PX * 2, 0.7 * (1 - t * 2));
+    }
+    ring(ctx, f.x, f.y + 10, 30 + t * 80, '#8d6e63', 1 - t, PX * 3);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + seed;
+      stroke(
+        ctx,
+        [
+          [f.x, f.y + 10],
+          [f.x + Math.cos(a) * 26, f.y + 10 + Math.sin(a) * 16],
+          [f.x + Math.cos(a + 0.3) * 48, f.y + 10 + Math.sin(a + 0.3) * 30],
+        ],
+        '#4e342e',
+        PX * 2,
+        1 - t,
+      );
+    }
+    burst(ctx, f.x, f.y + 10, t, 16, 60, ['#bcaaa4', '#ffffff'], seed, 30);
+  },
+  adrenaline: (ctx, f, age, t, now, seed) => {
+    [0, 0.22].forEach((delay) => {
+      const tk = (t - delay) / 0.5;
+      if (tk > 0 && tk < 1)
+        ring(ctx, f.x, f.y, 18 + tk * 46, '#e53935', 1 - tk, PX * 3);
+    });
+    glow(ctx, f.x, f.y - 16, 40, '#ff1744', 0.5 * (1 - t));
+    burst(ctx, f.x, f.y - 20, t, 10, 40, ['#b71c1c', '#ff5252'], seed, -50);
+  },
+  stance: (ctx, f, age, t) => {
+    const r = t < 0.35 ? 80 - (t / 0.35) * 44 : 36;
+    const alpha = 1 - Math.max(0, t - 0.35) / 0.65;
+    ring(ctx, f.x, f.y, r, '#b0bec5', alpha, PX * 3);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      square(
+        ctx,
+        f.x + Math.cos(a) * r,
+        f.y + Math.sin(a) * r * 0.62,
+        PX * 3,
+        '#eceff1',
+      );
+      ctx.restore();
+    }
+  },
+  flurry: (ctx, f, age, t, now, seed) => {
+    const a = f.a ?? 0;
+    const mid = { x: f.x + Math.cos(a) * 50, y: f.y + Math.sin(a) * 50 };
+    [-0.5, 0.45].forEach((tilt, i) => {
+      const d = a + Math.PI / 2 + tilt + seed * 0.1;
+      stroke(
+        ctx,
+        [
+          [mid.x - Math.cos(d) * 38, mid.y - Math.sin(d) * 38],
+          [mid.x + Math.cos(d) * 38, mid.y + Math.sin(d) * 38],
+        ],
+        i ? '#ff5252' : '#ffffff',
+        PX * (i ? 3 : 2),
+        1 - t * 4,
+      );
+    });
+  },
+  execute: (ctx, f, age, t) => {
+    const a = f.a ?? 0;
+    const len = 150 * Math.min(1, t * 4);
+    const end = { x: f.x + Math.cos(a) * len, y: f.y + Math.sin(a) * len };
+    stroke(
+      ctx,
+      [
+        [f.x, f.y],
+        [end.x, end.y],
+      ],
+      '#7f0000',
+      PX * 5,
+      1 - t,
+    );
+    stroke(
+      ctx,
+      [
+        [f.x, f.y],
+        [end.x, end.y],
+      ],
+      '#ffffff',
+      PX,
+      1 - t,
+    );
+    const s = 14;
+    stroke(
+      ctx,
+      [
+        [end.x - s, end.y - s],
+        [end.x + s, end.y + s],
+      ],
+      '#ff1744',
+      PX * 3,
+      1 - t,
+    );
+    stroke(
+      ctx,
+      [
+        [end.x + s, end.y - s],
+        [end.x - s, end.y + s],
+      ],
+      '#ff1744',
+      PX * 3,
+      1 - t,
+    );
+  },
+  shadowstep: (ctx, f, age, t) => {
+    if (f.tx === undefined || f.ty === undefined) return;
+    stroke(
+      ctx,
+      [
+        [f.tx, f.ty],
+        [f.x, f.y],
+      ],
+      '#7e57c2',
+      PX * 2,
+      0.8 * (1 - t),
+    );
+    for (let i = 1; i <= 3; i++) {
+      const k = i / 4;
+      ctx.save();
+      ctx.globalAlpha = 0.5 * (1 - t);
+      ctx.fillStyle = '#4527a0';
+      disc(ctx, f.tx + (f.x - f.tx) * k, f.ty + (f.y - f.ty) * k - 14, 12, 16);
+      ctx.fill();
+      ctx.restore();
+    }
+  },
+  shieldthrow: (ctx, f, age) => {
+    const pts = f.pts ?? [];
+    const path: [number, number][] = [[f.x, f.y]];
+    for (let i = 0; i + 1 < pts.length; i += 2) path.push([pts[i], pts[i + 1]]);
+    const legs = path.length - 1;
+    if (legs < 1) return;
+    const along = Math.min(legs, age / 0.15);
+    const leg = Math.min(legs - 1, Math.floor(along));
+    const k = along - leg;
+    const [ax, ay] = path[leg];
+    const [bx, by] = path[leg + 1];
+    const x = ax + (bx - ax) * k;
+    const y = ay + (by - ay) * k;
+    stroke(ctx, [...path.slice(0, leg + 1), [x, y]], '#90caf9', PX, 0.5);
+    ctx.save();
+    ctx.translate(x, y - 10);
+    ctx.rotate(age * 20);
+    ctx.fillStyle = '#5f8fd6';
+    ctx.fillRect(-9, -9, 18, 18);
+    ctx.strokeStyle = '#f2c94c';
+    ctx.lineWidth = PX * 2;
+    ctx.strokeRect(-9, -9, 18, 18);
+    ctx.restore();
+  },
+  banner: (ctx, f, age, t, now) => {
+    const r = f.r ?? 200;
+    const fade = t > 0.92 ? (1 - t) / 0.08 : 1;
+    ctx.save();
+    ctx.globalAlpha = fade * 0.18;
+    ctx.fillStyle = '#f2c94c';
+    disc(ctx, f.x, f.y, r, r * 0.62);
+    ctx.fill();
+    ctx.restore();
+    ctx.save();
+    ctx.setLineDash([PX * 4, PX * 3]);
+    ring(ctx, f.x, f.y, r, '#f2c94c', 0.8 * fade);
+    ctx.restore();
+    ctx.save();
+    ctx.globalAlpha = fade;
+    ctx.fillStyle = '#4a3020';
+    ctx.fillRect(f.x - PX, f.y - 80, PX * 2, 84);
+    ctx.fillStyle = '#d1201b';
+    ctx.beginPath();
+    ctx.moveTo(f.x + PX, f.y - 78);
+    ctx.lineTo(f.x + 34, f.y - 70 + Math.sin(now * 4) * 3);
+    ctx.lineTo(f.x + PX, f.y - 56);
+    ctx.fill();
+    ctx.fillStyle = '#f2c94c';
+    ctx.fillRect(f.x + 8, f.y - 72, PX * 2, PX * 2);
+    ctx.restore();
+  },
+  stoneskin: (ctx, f, age, t) => {
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + age * 4;
+      const r = 60 * (1 - t) + 20;
+      ctx.save();
+      ctx.globalAlpha = 1 - t * 0.5;
+      square(
+        ctx,
+        f.x + Math.cos(a) * r,
+        f.y - 12 + Math.sin(a) * r * 0.62,
+        PX * 4,
+        i % 2 ? '#8d96a6' : '#5d4037',
+      );
+      ctx.restore();
+    }
+    ring(ctx, f.x, f.y, 30, '#8d96a6', t, PX * 3);
+  },
+  lance: (ctx, f, age, t) => {
+    const a = f.a ?? 0;
+    const len = 260 * Math.min(1, t * 5);
+    const side = 10 * (1 - t);
+    const tip = { x: f.x + Math.cos(a) * len, y: f.y + Math.sin(a) * len };
+    ctx.save();
+    ctx.globalAlpha = 1 - t;
+    ctx.fillStyle = '#cfd8dc';
+    ctx.beginPath();
+    ctx.moveTo(f.x - Math.sin(a) * side, f.y + Math.cos(a) * side);
+    ctx.lineTo(tip.x, tip.y);
+    ctx.lineTo(f.x + Math.sin(a) * side, f.y - Math.cos(a) * side);
+    ctx.fill();
+    square(ctx, tip.x, tip.y, PX * 3, '#f2c94c');
+    ctx.restore();
+  },
+  hook: (ctx, f, age) => {
+    const a = f.a ?? 0;
+    const out = age < 0.15 ? age / 0.15 : Math.max(0, 1 - (age - 0.15) / 0.3);
+    if (out <= 0) return;
+    const len = 300 * out;
+    for (let d = 0; d < len; d += 12) {
+      square(
+        ctx,
+        f.x + Math.cos(a) * d,
+        f.y + Math.sin(a) * d,
+        PX * 2,
+        d % 24 ? '#9e9e9e' : '#616161',
+      );
+    }
+    const end = { x: f.x + Math.cos(a) * len, y: f.y + Math.sin(a) * len };
+    stroke(
+      ctx,
+      [
+        [end.x - Math.sin(a) * 10, end.y + Math.cos(a) * 10],
+        [end.x + Math.cos(a) * 8, end.y + Math.sin(a) * 8],
+        [end.x + Math.sin(a) * 10, end.y - Math.cos(a) * 10],
+      ],
+      '#cfd8dc',
+      PX * 2,
+      1,
+    );
+  },
+  dome: (ctx, f, age, t) => {
+    const r = (f.r ?? 300) * Math.min(1, 0.6 + t * 2);
+    ctx.save();
+    ctx.globalAlpha = 0.18 * (1 - t);
+    ctx.fillStyle = '#4fa3ff';
+    disc(ctx, f.x, f.y, r, r * 0.62);
+    ctx.fill();
+    ctx.restore();
+    ring(ctx, f.x, f.y, r, '#90caf9', 1 - t, PX * 3);
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2;
+      ctx.save();
+      ctx.globalAlpha = 1 - t;
+      square(
+        ctx,
+        f.x + Math.cos(a) * r * 0.7,
+        f.y + Math.sin(a) * r * 0.43,
+        PX * 3,
+        '#e3f2fd',
+      );
+      ctx.restore();
+    }
+  },
+  quakewave: (ctx, f, age, t, now, seed) => {
+    const r = f.r ?? 140;
+    const pts: [number, number][] = [];
+    for (let i = 0; i <= 32; i++) {
+      const a = (i / 32) * Math.PI * 2;
+      const jag = r + (i % 2 ? 6 : -6);
+      pts.push([f.x + Math.cos(a) * jag, f.y + Math.sin(a) * jag * 0.62]);
+    }
+    stroke(ctx, pts, '#6d4c41', PX * 4, 1 - t);
+    burst(ctx, f.x, f.y, t, 18, r, ['#8d6e63', '#bcaaa4'], seed, 40);
+  },
+  rage: (ctx, f, age, t, now) => {
+    glow(ctx, f.x, f.y - 20, 50, '#ff3d00', 0.5 * (1 - t));
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2;
+      const rise = ((age * 1.6 + i * 0.13) % 1) * 40;
+      spike(
+        ctx,
+        f.x + Math.cos(a) * 24,
+        f.y + Math.sin(a) * 12 - rise,
+        5,
+        12 + Math.sin(now * 10 + i) * 3,
+        i % 2 ? '#ff7043' : '#d50000',
+        1 - t,
+      );
+    }
+  },
+  rally: (ctx, f, age, t) => {
+    const r = f.r ?? 300;
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      stroke(
+        ctx,
+        [
+          [f.x + Math.cos(a) * 30, f.y + Math.sin(a) * 18],
+          [f.x + Math.cos(a) * r * t, f.y + Math.sin(a) * r * t * 0.62],
+        ],
+        '#f2c94c',
+        PX * 2,
+        1 - t,
+      );
+    }
+    ring(ctx, f.x, f.y, r * t, '#ffe066', 1 - t, PX * 3);
+    glow(ctx, f.x, f.y - 20, 60, '#ffe066', 0.6 * (1 - t));
+  },
+  healbeam: (ctx, f, age, t, now) => {
+    if (f.tx === undefined || f.ty === undefined) return;
+    const pts: [number, number][] = [];
+    for (let i = 0; i <= 16; i++) {
+      const k = i / 16;
+      const wave = Math.sin(k * 12 + now * 20) * 6 * (1 - k);
+      pts.push([f.tx + (f.x - f.tx) * k, f.ty + (f.y - f.ty) * k - 20 + wave]);
+    }
+    stroke(ctx, pts, '#69f0ae', PX * 3, 1 - t);
+    stroke(ctx, pts, '#ffffff', PX, 1 - t);
+    for (let i = 0; i < 4; i++) {
+      const x = f.x - 18 + i * 12;
+      const y = f.y - 30 - ((age * 50 + i * 9) % 40);
+      ctx.save();
+      ctx.globalAlpha = 1 - t;
+      [
+        [0, 0],
+        [-PX * 2, 0],
+        [PX * 2, 0],
+        [0, -PX * 2],
+        [0, PX * 2],
+      ].forEach(([dx, dy]) => square(ctx, x + dx, y + dy, PX * 2, '#69f0ae'));
+      ctx.restore();
+    }
+  },
+  curse: (ctx, f, age, t) => {
+    const a = f.a ?? 0;
+    const arc = f.arc ?? 1.4;
+    const r = (f.r ?? 220) * Math.min(1, t * 3);
+    ctx.save();
+    ctx.globalAlpha = 0.35 * (1 - t);
+    ctx.fillStyle = '#7b1fa2';
+    ctx.beginPath();
+    ctx.moveTo(f.x, f.y);
+    ctx.arc(f.x, f.y, r, a - arc / 2, a + arc / 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+    const sx = f.x + Math.cos(a) * r * 0.6;
+    const sy = f.y + Math.sin(a) * r * 0.6 - 10;
+    ctx.save();
+    ctx.globalAlpha = 1 - t;
+    ctx.fillStyle = '#e1bee7';
+    ctx.fillRect(sx - 10, sy - 10, 20, 16);
+    ctx.fillRect(sx - 6, sy + 6, 12, 6);
+    ctx.fillStyle = '#311b92';
+    ctx.fillRect(sx - 6, sy - 4, 4, 4);
+    ctx.fillRect(sx + 2, sy - 4, 4, 4);
+    ctx.restore();
+  },
+  icedome: (ctx, f, age, t, now, seed) => {
+    const r = (f.r ?? 250) * Math.min(1, 0.6 + t * 2);
+    ctx.save();
+    ctx.globalAlpha = 0.2 * (1 - t);
+    ctx.fillStyle = '#b3e5fc';
+    disc(ctx, f.x, f.y, r, r * 0.62);
+    ctx.fill();
+    ctx.restore();
+    ring(ctx, f.x, f.y, r, '#e1f5fe', 1 - t, PX * 3);
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      spike(
+        ctx,
+        f.x + Math.cos(a) * r,
+        f.y + Math.sin(a) * r * 0.62,
+        4,
+        14,
+        '#9fd8f3',
+        1 - t,
+      );
+    }
+    burst(
+      ctx,
+      f.x,
+      f.y - 20,
+      t,
+      10,
+      r * 0.5,
+      ['#ffffff', '#9fd8f3'],
+      seed,
+      -10,
+    );
+  },
+  snowzone: (ctx, f, age, t) => {
+    const r = f.r ?? 110;
+    const fade = t > 0.9 ? (1 - t) / 0.1 : Math.min(1, age * 4);
+    ctx.save();
+    ctx.globalAlpha = 0.25 * fade;
+    ctx.fillStyle = '#e3f2fd';
+    disc(ctx, f.x, f.y, r, r * 0.62);
+    ctx.fill();
+    ctx.restore();
+    for (let i = 0; i < 22; i++) {
+      const px = f.x + Math.sin(i * 7.3) * r * 0.85 + Math.sin(age * 2 + i) * 6;
+      const fall = (age * 90 + i * 37) % 120;
+      const py = f.y + Math.cos(i * 3.1) * r * 0.45 - 120 + fall;
+      ctx.save();
+      ctx.globalAlpha = fade;
+      square(ctx, px, py, PX * 2, '#ffffff');
+      ctx.restore();
+    }
+  },
+  frostmark: (ctx, f, age, t) => {
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + age;
+      const x = f.x + Math.cos(a) * 22;
+      const y = f.y - 16 + Math.sin(a) * 14;
+      ctx.save();
+      ctx.globalAlpha = 1 - t;
+      ctx.fillStyle = '#9fd8f3';
+      ctx.beginPath();
+      ctx.moveTo(x, y - 7);
+      ctx.lineTo(x + 4, y);
+      ctx.lineTo(x, y + 7);
+      ctx.lineTo(x - 4, y);
+      ctx.fill();
+      ctx.restore();
+    }
+    glow(ctx, f.x, f.y - 16, 36, '#4fa3d8', 0.4 * (1 - t));
+  },
+  lightrain: (ctx, f, age, t) => {
+    const r = f.r ?? 350;
+    const fade = t > 0.9 ? (1 - t) / 0.1 : Math.min(1, age * 3);
+    glow(ctx, f.x, f.y, r * 0.8, '#b9f6ca', 0.25 * fade);
+    for (let i = 0; i < 40; i++) {
+      const px = f.x + Math.sin(i * 5.7) * r * 0.9;
+      const fall = (age * 160 + i * 29) % 140;
+      const py = f.y + Math.cos(i * 2.3) * r * 0.5 - 140 + fall;
+      stroke(
+        ctx,
+        [
+          [px, py],
+          [px, py + 10],
+        ],
+        i % 3 ? '#b9f6ca' : '#fff59d',
+        PX,
+        fade,
+      );
+    }
+  },
+  icefall: (ctx, f, age, t, now, seed) => {
+    const r = f.r ?? 120;
+    if (age < 1) {
+      ctx.save();
+      ctx.globalAlpha = 0.15 + age * 0.35;
+      ctx.fillStyle = '#0d2a40';
+      disc(ctx, f.x, f.y, r * age, r * age * 0.62);
+      ctx.fill();
+      ctx.restore();
+      ring(ctx, f.x, f.y, r, '#9fd8f3', 0.6, PX);
+      if (age > 0.6) {
+        const y = f.y - 260 * (1 - (age - 0.6) / 0.4) - 30;
+        ctx.save();
+        ctx.fillStyle = '#b3e5fc';
+        ctx.fillRect(f.x - 26, y - 26, 52, 52);
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = PX * 2;
+        ctx.strokeRect(f.x - 26, y - 26, 52, 52);
+        ctx.restore();
+      }
+      return;
+    }
+    const k = (age - 1) / 0.6;
+    ring(ctx, f.x, f.y, r * (0.5 + k * 0.6), '#e1f5fe', 1 - k, PX * 4);
+    burst(
+      ctx,
+      f.x,
+      f.y - 10,
+      k,
+      20,
+      r,
+      ['#ffffff', '#9fd8f3', '#4fa3d8'],
+      seed,
+      40,
+    );
+  },
+  deepfreeze: (ctx, f, age, t) => {
+    const r = (f.r ?? 400) * Math.min(1, t * 2);
+    ring(ctx, f.x, f.y, r, '#9fd8f3', 1 - t, PX * 3);
+    for (let i = 0; i < 18; i++) {
+      const a = (i / 18) * Math.PI * 2;
+      spike(
+        ctx,
+        f.x + Math.cos(a) * r,
+        f.y + Math.sin(a) * r * 0.62,
+        5,
+        20,
+        i % 2 ? '#e1f5fe' : '#4fa3d8',
+        1 - t,
+      );
+    }
+  },
+};
+
 const drawFx = (ctx: CanvasRenderingContext2D, f: Fx, now: number) => {
   const age = now - f.at;
   const fade = Math.max(0, 1 - age / 1.2);
   const seed = (f.at * 1000) % 7;
   if (f.kind === 'quake') return;
+  if (SKILL_FX[f.kind]) {
+    const t = age / (f.dur ?? 1.2);
+    if (t <= 1) SKILL_FX[f.kind](ctx, f, age, t, now, seed);
+    return;
+  }
   if (f.kind === 'avalanche') {
     const t = age / AVALANCHE_TIME;
     if (t > 1) return;
@@ -5228,6 +6054,7 @@ export const draw = (canvas: HTMLCanvasElement, game: Game, now: number) => {
 
   if (game.raid?.fimbul) drawFimbulMechanics(b, game, now);
   if (game.raid?.troll) drawTrollMechanics(b, game, now);
+  if (game.raid?.hjort) drawHjortMechanics(b, game, now);
   drawMechaLaser(b, game, now);
   drawBakeriMechanics(b, game, now);
   drawShare(b, game, now);
@@ -5242,6 +6069,30 @@ export const draw = (canvas: HTMLCanvasElement, game: Game, now: number) => {
 
   game.proj.forEach((p) => {
     const speed = Math.hypot(p.vx, p.vy) || 1;
+    if (p.look) {
+      const a = Math.atan2(p.vy, p.vx);
+      b.save();
+      b.translate(snap(p.x), snap(p.y));
+      if (p.look === 'knife') {
+        b.rotate(now * 25);
+        b.fillStyle = '#cfd8dc';
+        b.fillRect(-PX, -PX * 5, PX * 2, PX * 7);
+        b.fillStyle = '#5d4037';
+        b.fillRect(-PX, PX * 2, PX * 2, PX * 3);
+      } else {
+        b.rotate(a);
+        b.fillStyle = '#b3e5fc';
+        b.beginPath();
+        b.moveTo(PX * 10, 0);
+        b.lineTo(-PX * 6, -PX * 3);
+        b.lineTo(-PX * 6, PX * 3);
+        b.fill();
+        b.fillStyle = '#ffffff';
+        b.fillRect(-PX * 2, -PX / 2, PX * 8, PX);
+      }
+      b.restore();
+      return;
+    }
     for (let i = 3; i >= 1; i--) {
       b.globalAlpha = 0.5 - i * 0.12;
       square(

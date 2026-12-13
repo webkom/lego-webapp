@@ -110,7 +110,9 @@ export const TalentTree = ({ game }: { game: Game }) => {
         <div>
           <div
             className={styles.lanes}
-            style={{ gridTemplateColumns: `52px repeat(${lanes}, 1fr)` }}
+            style={{
+              gridTemplateColumns: `52px repeat(${lanes}, minmax(0, 1fr))`,
+            }}
           >
             <span />
             {specs.map((spec, i) => (
@@ -196,7 +198,7 @@ export const TalentTree = ({ game }: { game: Game }) => {
                     style={{
                       height: ROW_H,
                       paddingBottom: GAP,
-                      gridTemplateColumns: `repeat(${lanes}, 1fr)`,
+                      gridTemplateColumns: `repeat(${lanes}, minmax(0, 1fr))`,
                     }}
                   >
                     {row.map((talent) => (

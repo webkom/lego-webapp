@@ -78,6 +78,9 @@ import {
   DRAGONS,
   MAX_COMBO,
   MAX_LEVEL,
+  HJORT,
+  HJORT_COLORS,
+  HJORT_COLOR_NAMES,
   RAID_DEFS,
   TROLL,
   RARITY_COLORS,
@@ -350,9 +353,27 @@ const DpsMeter = ({ game, now }: { game: Game; now: number }) => {
   );
 };
 
-const PartyFrames = ({ game }: { game: Game }) => {
-  const party = game.party;
+const raidParty = (game: Game) => {
+  const raid = game.raid;
+  if (!raid?.hjort) return game.party;
+  return {
+    leader: game.party?.leader ?? raid.host,
+    members: raid.members.map((id) => ({
+      id,
+      name:
+        id === game.uid ? game.name : (game.remotes.get(id)?.name ?? 'Spiller'),
+      cls:
+        id === game.uid
+          ? game.c.cls
+          : (game.remotes.get(id)?.cls ?? ('damage' as const)),
+    })),
+  };
+};
+
+const PartyFrames = ({ game, now }: { game: Game; now: number }) => {
+  const party = raidParty(game);
   if (!party) return null;
+  const aurora = game.raid?.hjort;
   const raidSize = party.members.length > 6;
   const groups = raidSize
     ? partyGroups(party.members)
@@ -360,7 +381,13 @@ const PartyFrames = ({ game }: { game: Game }) => {
   if (!groups[0].length) return null;
   const mine = game.groupIds;
   return (
-    <div className={cx(styles.partyFrames, raidSize && styles.raidFrames)}>
+    <div
+      className={cx(
+        styles.partyFrames,
+        raidSize && styles.raidFrames,
+        aurora && styles.auroraFrames,
+      )}
+    >
       {groups.map((group, i) => (
         <div
           key={i}
@@ -420,11 +447,52 @@ const PartyFrames = ({ game }: { game: Game }) => {
                     }}
                   />
                 </div>
+                {aurora && (
+                  <div className={styles.frameAura}>
+                    {(aurora.lockout[member.id] ?? 0) > now ? (
+                      <i style={{ background: '#7a7f8c' }} />
+                    ) : (
+                      (aurora.colors[member.id] ?? []).map((color, k) => (
+                        <i
+                          key={k}
+                          style={{ background: HJORT_COLORS[color] }}
+                        />
+                      ))
+                    )}
+                  </div>
+                )}
               </div>
             );
           })}
         </div>
       ))}
+    </div>
+  );
+};
+
+const AuroraStatus = ({ game, now }: { game: Game; now: number }) => {
+  const state = game.raid?.hjort;
+  if (!state) return null;
+  const locked = (state.lockout[game.uid] ?? 0) > now;
+  const held = locked ? [] : (state.colors[game.uid] ?? []);
+  const channel = state.channelUntil > now;
+  return (
+    <div className={cx(styles.combo, styles.aurora)}>
+      {locked && <i style={{ background: '#7a7f8c' }} />}
+      {held.map((color, k) => (
+        <i key={k} style={{ background: HJORT_COLORS[color] }} />
+      ))}
+      <span>
+        {locked
+          ? 'Låst'
+          : held.length
+            ? held.map((color) => HJORT_COLOR_NAMES[color]).join(' + ')
+            : 'Ingen farge'}
+      </span>
+      {game.bleedStacks > 0 && (
+        <span className={styles.auroraBleed}>Blødning ×{game.bleedStacks}</span>
+      )}
+      {channel && <span>Nordlys!</span>}
     </div>
   );
 };
@@ -739,7 +807,8 @@ const GameView = ({
     const events = ['keydown', 'pointerdown', 'pointermove', 'wheel'];
     events.forEach((event) => window.addEventListener(event, active));
     const id = window.setInterval(() => {
-      if (game.myQueue) lastInput.current = performance.now() / 1000;
+      if (game.myQueue || (game.dead && (game.raid || game.duel)))
+        lastInput.current = performance.now() / 1000;
       if (performance.now() / 1000 - lastInput.current < IDLE_KICK) return;
       game.goodbye();
       onIdleRef.current();
@@ -1001,10 +1070,16 @@ const GameView = ({
           <span className={cx(styles.tag, wild && styles.danger)}>
             {raid ? 'Raid' : wild ? 'PvP-sone' : 'Trygg sone'}
           </span>
-          <span className={styles.tag}>
-            {Math.round(game.fps)} FPS
-            {game.ping !== null && ` · ${Math.round(game.ping)} ms`}
+          <span
+            className={styles.tag}
+            title="Pålogget"
+            aria-label={`${game.onlineCount} pålogget`}
+          >
+            <Users size={12} /> {game.onlineCount}
           </span>
+          {game.ping !== null && (
+            <span className={styles.tag}>{Math.round(game.ping)} ms</span>
+          )}
           {!game.connected && (
             <span className={cx(styles.tag, styles.danger)}>
               {now - game.disconnectedSince > 4 ? 'Frakoblet' : 'Kobler til…'}
@@ -1207,7 +1282,7 @@ const GameView = ({
               />
             </div>
           </div>
-          <PartyFrames game={game} />
+          <PartyFrames game={game} now={now} />
         </div>
 
         <div className={styles.hudRight}>
@@ -1249,6 +1324,14 @@ const GameView = ({
                       title={`Grådighet: +${Math.round(troll.greed * TROLL.greedDmg * 100)} % skade og +${Math.round(troll.greed * TROLL.greedSpeed * 100)} % angrepsfart`}
                     >
                       {troll.greed}x
+                    </span>
+                  )}
+                  {raid.hjort && raid.hjort.stacks > 0 && (
+                    <span
+                      className={styles.greed}
+                      title={`Nordlysmakt: +${Math.round(raid.hjort.stacks * HJORT.stackDmg * 100)} % skade og +${Math.round(raid.hjort.stacks * HJORT.stackSpeed * 100)} % fart`}
+                    >
+                      {raid.hjort.stacks}x
                     </span>
                   )}
                 </div>
@@ -1553,6 +1636,7 @@ const GameView = ({
             </b>
           </div>
         )}
+        <AuroraStatus game={game} now={now} />
         <div className={cx(styles.skills, touch && styles.pad)}>
           {SKILL_KEYS.filter(
             ([skill]) =>

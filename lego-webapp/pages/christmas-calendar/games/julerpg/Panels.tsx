@@ -262,7 +262,8 @@ const UpgradeButton = ({
   item: Item;
   onOpen: () => void;
 }) => {
-  if (!isGear(item) || item.type === 'charm') return null;
+  if (!isGear(item) || (item.type === 'charm' && item.source !== 'hjort'))
+    return null;
   const plus = item.upgrade ?? 0;
   const label = canUpgrade(item)
     ? `Oppgrader til +${plus + 1} · ${upgradeChance(item)}%`
@@ -1744,11 +1745,13 @@ export const LeaderboardPanel = ({ game }: { game: Game }) => {
         </div>
       ) : (
         <div className={styles.lbTabs}>
-          {(Object.keys(RAID_DEFS) as RaidKind[]).map((id) => (
-            <Button key={id} flat={kind !== id} onPress={() => setKind(id)}>
-              {RAID_DEFS[id].name}
-            </Button>
-          ))}
+          {(Object.keys(RAID_DEFS) as RaidKind[])
+            .filter((id) => game.raidUnlocked(id))
+            .map((id) => (
+              <Button key={id} flat={kind !== id} onPress={() => setKind(id)}>
+                {RAID_DEFS[id].name}
+              </Button>
+            ))}
         </div>
       )}
       {rows.length === 0 ? (
@@ -1823,6 +1826,11 @@ const RAID_THEME: Record<
     title: 'Vinterdragen (20 spillere)',
     boss: 'Vinterdragen',
     color: '#ff5252',
+  },
+  hjort: {
+    title: 'Nordlyshallen',
+    boss: 'Nordlyshjorten',
+    color: '#5fe0a0',
   },
 };
 
@@ -2016,68 +2024,70 @@ export const RaidsPanel = ({
   onStart: (kind: RaidKind) => void;
 }) => (
   <div className={cx(styles.panelBody, styles.raidList)}>
-    {(Object.keys(RAID_DEFS) as RaidKind[]).map((kind) => {
-      const def = RAID_DEFS[kind];
-      const theme = RAID_THEME[kind];
-      const canStart = game.canStartRaid(kind);
-      const [lo, hi] = def.recommended;
-      const queued = game.queueCount(kind);
-      const inQueue = game.myQueue?.kind === kind;
-      return (
-        <div
-          key={kind}
-          className={styles.raid}
-          style={{ '--raid': theme.color } as CSSProperties}
-        >
-          <span className={styles.raidIcon}>
-            <RaidBossIcon kind={kind} />
-          </span>
-          <div className={styles.raidInfo}>
-            <strong className={styles.raidTitle}>{theme.title}</strong>
-            <span className={styles.raidBoss}>{theme.boss}</span>
-            <div className={styles.raidTags}>
-              <span className={styles.tag}>
-                Anbefalt {lo}–{hi}
-              </span>
-              <span className={styles.tag}>Utstyr {def.gear}</span>
-              <span className={styles.tag}>
-                <Users size={12} /> Maks {def.maxPlayers}
-              </span>
-              <span className={cx(styles.tag, queued > 0 && styles.tagGood)}>
-                <Hourglass size={12} /> {queued} i kø
-              </span>
+    {(Object.keys(RAID_DEFS) as RaidKind[])
+      .filter((kind) => game.raidUnlocked(kind))
+      .map((kind) => {
+        const def = RAID_DEFS[kind];
+        const theme = RAID_THEME[kind];
+        const canStart = game.canStartRaid(kind);
+        const [lo, hi] = def.recommended;
+        const queued = game.queueCount(kind);
+        const inQueue = game.myQueue?.kind === kind;
+        return (
+          <div
+            key={kind}
+            className={styles.raid}
+            style={{ '--raid': theme.color } as CSSProperties}
+          >
+            <span className={styles.raidIcon}>
+              <RaidBossIcon kind={kind} />
+            </span>
+            <div className={styles.raidInfo}>
+              <strong className={styles.raidTitle}>{theme.title}</strong>
+              <span className={styles.raidBoss}>{theme.boss}</span>
+              <div className={styles.raidTags}>
+                <span className={styles.tag}>
+                  Anbefalt {lo}–{hi}
+                </span>
+                <span className={styles.tag}>Utstyr {def.gear}</span>
+                <span className={styles.tag}>
+                  <Users size={12} /> Maks {def.maxPlayers}
+                </span>
+                <span className={cx(styles.tag, queued > 0 && styles.tagGood)}>
+                  <Hourglass size={12} /> {queued} i kø
+                </span>
+              </div>
+            </div>
+            <div className={styles.raidActions}>
+              {inQueue ? (
+                <Button danger onPress={() => game.leaveQueue()}>
+                  Forlat kø
+                </Button>
+              ) : (
+                <Tooltip
+                  containerClassName={styles.tipLayer}
+                  content={
+                    game.canQueue(kind)
+                      ? 'Finn andre spillere til raiden'
+                      : `Kø krever nivå ${lo}. Du kan fortsatt starte selv.`
+                  }
+                >
+                  <Button
+                    success
+                    disabled={!canStart || !game.canQueue(kind)}
+                    onPress={() => game.joinQueue(kind)}
+                  >
+                    {game.canQueue(kind) ? 'Still i kø' : `Kø fra nivå ${lo}`}
+                  </Button>
+                </Tooltip>
+              )}
+              <Button disabled={!canStart} onPress={() => onStart(kind)}>
+                {game.party ? 'Start med gruppe' : 'Start alene'}
+              </Button>
             </div>
           </div>
-          <div className={styles.raidActions}>
-            {inQueue ? (
-              <Button danger onPress={() => game.leaveQueue()}>
-                Forlat kø
-              </Button>
-            ) : (
-              <Tooltip
-                containerClassName={styles.tipLayer}
-                content={
-                  game.canQueue(kind)
-                    ? 'Finn andre spillere til raiden'
-                    : `Kø krever nivå ${lo}. Du kan fortsatt starte selv.`
-                }
-              >
-                <Button
-                  success
-                  disabled={!canStart || !game.canQueue(kind)}
-                  onPress={() => game.joinQueue(kind)}
-                >
-                  {game.canQueue(kind) ? 'Still i kø' : `Kø fra nivå ${lo}`}
-                </Button>
-              </Tooltip>
-            )}
-            <Button disabled={!canStart} onPress={() => onStart(kind)}>
-              {game.party ? 'Start med gruppe' : 'Start alene'}
-            </Button>
-          </div>
-        </div>
-      );
-    })}
+        );
+      })}
     {!game.raid && game.party && game.party.leader !== game.uid && (
       <p className={cx(styles.itemMeta, styles.note)}>
         Bare gruppelederen kan starte raids.
@@ -2085,7 +2095,11 @@ export const RaidsPanel = ({
     )}
     {!game.raid &&
       (Object.keys(RAID_DEFS) as RaidKind[])
-        .filter((kind) => game.raidGroup.length > RAID_DEFS[kind].maxPlayers)
+        .filter(
+          (kind) =>
+            game.raidUnlocked(kind) &&
+            game.raidGroup.length > RAID_DEFS[kind].maxPlayers,
+        )
         .map((kind) => (
           <p key={kind} className={cx(styles.itemMeta, styles.note)}>
             {`${RAID_DEFS[kind].name}: gruppen er for stor. Maks ${RAID_DEFS[kind].maxPlayers} spillere.`}
@@ -2323,7 +2337,10 @@ export const WorldMap = ({
 }) => {
   const seen = REGIONS.filter((region) => game.hasSeen(region.id));
   const unknownExits = PORTALS.filter(
-    (p) => game.hasSeen(p.a) !== game.hasSeen(p.b),
+    (p) =>
+      game.hasSeen(p.a) !== game.hasSeen(p.b) &&
+      p.a !== 'skumring' &&
+      p.b !== 'skumring',
   );
   const pct = (v: number, of: number) => `${(v / of) * 100}%`;
   return (
