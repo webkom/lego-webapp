@@ -2151,6 +2151,14 @@
   font-weight: normal;
 }
 
+.treeScroll {
+  overflow-x: auto;
+}
+
+.treeScroll > div {
+  min-width: 660px;
+}
+
 .treeBody {
   display: grid;
   grid-template-columns: 52px 1fr;
@@ -3038,7 +3046,7 @@
   bottom: 8px;
   left: auto;
   display: grid;
-  grid-template-columns: repeat(4, 46px);
+  grid-template-columns: repeat(5, 46px);
   gap: 5px;
   padding: 5px;
   transform: none;

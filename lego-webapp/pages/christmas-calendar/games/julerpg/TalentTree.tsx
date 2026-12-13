@@ -104,113 +104,122 @@ export const TalentTree = ({ game }: { game: Game }) => {
         </Button>
       </div>
 
-      <div
-        className={styles.lanes}
-        style={{ gridTemplateColumns: `52px repeat(${lanes}, 1fr)` }}
-      >
-        <span />
-        {specs.map((spec, i) => (
+      <div className={styles.treeScroll}>
+        <div>
           <div
-            key={spec.name}
-            className={cx(styles.laneHead, i === lastLane && styles.laneMine)}
+            className={styles.lanes}
+            style={{ gridTemplateColumns: `52px repeat(${lanes}, 1fr)` }}
           >
-            <strong>{spec.name}</strong>
-            <span>{spec.text}</span>
+            <span />
+            {specs.map((spec, i) => (
+              <div
+                key={spec.name}
+                className={cx(
+                  styles.laneHead,
+                  i === lastLane && styles.laneMine,
+                )}
+              >
+                <strong>{spec.name}</strong>
+                <span>{spec.text}</span>
+              </div>
+            ))}
           </div>
-        ))}
-      </div>
 
-      <div className={styles.treeBody}>
-        <div className={styles.treeLabels}>
-          {tree.map((_, r) => (
-            <span
-              key={r}
-              style={{ height: ROW_H }}
-              className={cx(
-                styles.laneLevel,
-                level < levels[r] && styles.laneLocked,
-              )}
-            >
-              {level < levels[r] && <Lock size={11} />}
-              Nv {levels[r]}
-            </span>
-          ))}
-        </div>
-        <div className={styles.treeRows}>
-          <svg
-            className={styles.treeEdges}
-            viewBox={`0 0 ${lanes * 100} ${tree.length * ROW_H}`}
-            preserveAspectRatio="none"
-            aria-hidden
-          >
-            {edges}
-          </svg>
-          {tree.map((row, r) =>
-            isSkillRow(row) ? (
-              <div
-                key={r}
-                className={styles.hub}
-                style={{ height: ROW_H - GAP, marginBottom: GAP }}
+          <div className={styles.treeBody}>
+            <div className={styles.treeLabels}>
+              {tree.map((_, r) => (
+                <span
+                  key={r}
+                  style={{ height: ROW_H }}
+                  className={cx(
+                    styles.laneLevel,
+                    level < levels[r] && styles.laneLocked,
+                  )}
+                >
+                  {level < levels[r] && <Lock size={11} />}
+                  Nv {levels[r]}
+                </span>
+              ))}
+            </div>
+            <div className={styles.treeRows}>
+              <svg
+                className={styles.treeEdges}
+                viewBox={`0 0 ${lanes * 100} ${tree.length * ROW_H}`}
+                preserveAspectRatio="none"
+                aria-hidden
               >
-                <div className={styles.hubCards}>
-                  {row.map((talent) => (
-                    <button
-                      key={talent.id}
-                      type="button"
-                      className={cx(styles.hubCard, state(r, talent))}
-                      disabled={!canPick(cls, level, picks, talent)}
-                      onClick={() => game.learnTalent(talent.id)}
-                    >
-                      <talent.icon size={20} />
-                      <strong>
-                        {talent.name}{' '}
-                        <kbd className={styles.hubKey}>
-                          {KEYS[talent.skill!.slot]}
-                        </kbd>
-                      </strong>
-                      <span>{talent.text}</span>
-                      <em>
-                        Ventetid {talent.skill!.cd} s
-                        {needsNote(talent, game) &&
-                          ` · ${needsNote(talent, game)}`}
-                      </em>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ) : (
-              <div
-                key={r}
-                className={styles.treeRow}
-                style={{
-                  height: ROW_H,
-                  paddingBottom: GAP,
-                  gridTemplateColumns: `repeat(${lanes}, 1fr)`,
-                }}
-              >
-                {row.map((talent) => (
-                  <button
-                    key={talent.id}
-                    type="button"
-                    className={cx(styles.node, state(r, talent))}
-                    disabled={!canPick(cls, level, picks, talent)}
-                    onClick={() => game.learnTalent(talent.id)}
+                {edges}
+              </svg>
+              {tree.map((row, r) =>
+                isSkillRow(row) ? (
+                  <div
+                    key={r}
+                    className={styles.hub}
+                    style={{ height: ROW_H - GAP, marginBottom: GAP }}
                   >
-                    <span className={styles.nodeIcon}>
-                      <talent.icon size={20} />
-                    </span>
-                    <strong className={styles.nodeName}>{talent.name}</strong>
-                    <span className={styles.nodeText}>{talent.text}</span>
-                    {needsNote(talent, game) && (
-                      <span className={styles.nodeNeeds}>
-                        {needsNote(talent, game)}
-                      </span>
-                    )}
-                  </button>
-                ))}
-              </div>
-            ),
-          )}
+                    <div className={styles.hubCards}>
+                      {row.map((talent) => (
+                        <button
+                          key={talent.id}
+                          type="button"
+                          className={cx(styles.hubCard, state(r, talent))}
+                          disabled={!canPick(cls, level, picks, talent)}
+                          onClick={() => game.learnTalent(talent.id)}
+                        >
+                          <talent.icon size={20} />
+                          <strong>
+                            {talent.name}{' '}
+                            <kbd className={styles.hubKey}>
+                              {KEYS[talent.skill!.slot]}
+                            </kbd>
+                          </strong>
+                          <span>{talent.text}</span>
+                          <em>
+                            Ventetid {talent.skill!.cd} s
+                            {needsNote(talent, game) &&
+                              ` · ${needsNote(talent, game)}`}
+                          </em>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : (
+                  <div
+                    key={r}
+                    className={styles.treeRow}
+                    style={{
+                      height: ROW_H,
+                      paddingBottom: GAP,
+                      gridTemplateColumns: `repeat(${lanes}, 1fr)`,
+                    }}
+                  >
+                    {row.map((talent) => (
+                      <button
+                        key={talent.id}
+                        type="button"
+                        className={cx(styles.node, state(r, talent))}
+                        disabled={!canPick(cls, level, picks, talent)}
+                        onClick={() => game.learnTalent(talent.id)}
+                      >
+                        <span className={styles.nodeIcon}>
+                          <talent.icon size={20} />
+                        </span>
+                        <strong className={styles.nodeName}>
+                          {talent.name}
+                        </strong>
+                        <span className={styles.nodeText}>{talent.text}</span>
+                        {needsNote(talent, game) && (
+                          <span className={styles.nodeNeeds}>
+                            {needsNote(talent, game)}
+                          </span>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                ),
+              )}
+            </div>
+          </div>
         </div>
       </div>
     </div>

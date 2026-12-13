@@ -8781,7 +8781,7 @@ export class Game {
   // Aim helpers for touch ------------------------------------------------------
 
   autoAim(skill: SkillKey) {
-    if (this.c.cls === 'healer' && skill === 'ult') {
+    if (skill === 'ult' && this.activeTalent('ult')?.id === 'lysand') {
       const hurt = this.raidPlayers
         .filter((p) => !p.dead && dist(p.x, p.y, this.x, this.y) < 300)
         .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
