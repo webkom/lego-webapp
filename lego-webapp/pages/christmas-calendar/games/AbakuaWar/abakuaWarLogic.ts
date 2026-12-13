@@ -235,6 +235,7 @@ export const FIELD = {
 };
 
 const GAP = 2; // space between cows on the same side
+const MISS_DISTANCE = 6; // a shot this far past its target has missed
 const MAX_QUEUE = 5;
 const MAX_UNITS = 12;
 const BASE_DAMAGE_MULTIPLIER = 2;
@@ -785,7 +786,8 @@ export const step = (
   fireTurrets(world, 'player', dt);
   fireTurrets(world, 'enemy', dt);
 
-  // Projectiles hit the first enemy cow they reach, or the base
+  // Projectiles hit the first enemy cow they reach, or the base. If the
+  // target died on the way, the shot lands in the snow where it aimed.
   world.projectiles = world.projectiles.filter((p) => {
     const dir = dirOf(p.side);
     p.x += dir * (p.kind === 'laser' ? 200 : 110) * dt;
@@ -806,6 +808,7 @@ export const step = (
       damageBase(world, other(p.side), p.damage);
       return false;
     }
+    if (dir * (p.x - p.targetX) > MISS_DISTANCE) return false;
     return p.x > 0 && p.x < FIELD.width;
   });
 

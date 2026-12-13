@@ -11,6 +11,9 @@
 
 .sceneWrap {
   position: relative;
+  /* On mobile the camera only shows part of the field. Safari counts the
+     rest of the SVG as page width unless we clip it here. */
+  overflow: hidden;
 }
 
 .scene {
@@ -20,6 +23,7 @@
   border: 4px solid #2b3a4a;
   border-radius: 4px;
   background: #1d2b4a;
+  overflow: hidden;
   user-select: none;
 }
 
@@ -57,15 +61,17 @@
 .banner {
   position: absolute;
   top: 18%;
-  left: 50%;
+  right: 12px;
+  left: 12px;
+  width: fit-content;
+  margin: 0 auto;
   padding: 6px 14px;
   border: 3px solid #2b3a4a;
   border-radius: 4px;
   background: #f2c94c;
   color: #2b3a4a;
   font-weight: bold;
-  white-space: nowrap;
-  transform: translateX(-50%);
+  text-align: center;
   pointer-events: none;
   animation: bannerIn 0.35s ease-out;
 }
@@ -77,11 +83,11 @@
 
 @keyframes bannerIn {
   from {
-    transform: translate(-50%, -12px) scale(0.9);
+    transform: translateY(-12px) scale(0.9);
   }
 
   to {
-    transform: translate(-50%, 0) scale(1);
+    transform: translateY(0) scale(1);
   }
 }
 
@@ -352,6 +358,32 @@ kbd {
 }
 
 @media (width <= 520px) {
+  /* The scene is shorter on mobile, so the overlay text must fit */
+  .overlay {
+    justify-content: safe center;
+    gap: 6px;
+    padding: var(--spacing-sm);
+    overflow-y: auto;
+    font-size: 0.8rem;
+  }
+
+  .overlay strong {
+    font-size: 1.1rem;
+  }
+
+  .stats {
+    gap: 2px 12px;
+  }
+
+  .stats dd {
+    font-size: 0.95rem;
+  }
+
+  .bigButton {
+    padding: 4px 18px;
+    font-size: 1rem;
+  }
+
   .scene {
     /* drag sideways to look around, but still scroll the page up/down */
     touch-action: pan-y;
