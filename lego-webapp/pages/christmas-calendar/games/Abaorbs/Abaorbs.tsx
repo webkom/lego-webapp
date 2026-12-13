@@ -32,6 +32,7 @@ import styles from './Abaorbs.module.css';
 import Puzzle, {
   CategoryOrbs,
   Hearts,
+  MAX_MISTAKES,
   orbFills,
   orbThresholds,
 } from './AbaorbsPuzzles';
@@ -346,6 +347,25 @@ export default function Abaorbs({ onComplete }: Props) {
 
   const openCategory = categories.find((c) => c.id === openId);
 
+  // Stuck once you can no longer reach 6 orbs: locked categories keep their
+  // orbs, unlocked ones can still reach 3 each.
+  const stuck =
+    categories.reduce(
+      (sum, c) =>
+        sum +
+        (progress[c.id].mistakes >= MAX_MISTAKES ? progress[c.id].orbs : 3),
+      0,
+    ) < ORBS_TO_WIN;
+
+  const restart = () => {
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // ignore
+    }
+    window.location.reload();
+  };
+
   const handleUpdate = (id: string, next: Progress) => {
     const gained = next.orbs - progress[id].orbs;
     const nextCount = Math.min(orbCount + gained, ORB_ICONS.length);
@@ -369,17 +389,29 @@ export default function Abaorbs({ onComplete }: Props) {
   return (
     <div className={styles.app}>
       <header className={styles.header}>
-        <span className={styles.headerSide} />
+        <span />
         <h1 className={styles.title} onClick={() => setOpenId(null)}>
           {TITLE}
         </h1>
-        <button
-          className={`${styles.iconButton} ${styles.headerSide}`}
-          onClick={() => setShowHelp(true)}
-          aria-label="Slik spiller du"
-        >
-          ?
-        </button>
+        <div className={styles.headerActions}>
+          <button
+            className={`${styles.iconButton} ${styles.headerSide}`}
+            onClick={() => setShowHelp(true)}
+            aria-label="Slik spiller du"
+          >
+            ?
+          </button>
+          {stuck && (
+            <button
+              className={`${styles.iconButton} ${styles.headerSide}`}
+              onClick={restart}
+              aria-label="Start på nytt"
+              title="Start på nytt"
+            >
+              ↻
+            </button>
+          )}
+        </div>
       </header>
 
       <div className={styles.orbRow}>
