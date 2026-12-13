@@ -1,6 +1,5 @@
 import cx from 'classnames';
 import { memo, useEffect, useRef, useState } from 'react';
-import type { PointerEvent as ReactPointerEvent } from 'react';
 import styles from './AbakuaWar.module.css';
 import {
   AGES,
@@ -37,6 +36,7 @@ import {
   UNIT_SPRITES,
 } from './abakuaWarSprites';
 import type { Projectile, Side, World } from './abakuaWarLogic';
+import type { PointerEvent as ReactPointerEvent } from 'react';
 
 type Props = {
   onComplete?: () => void;
