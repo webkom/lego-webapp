@@ -182,7 +182,10 @@ const FimbulHud = ({ game, now }: { game: Game; now: number }) => {
               <div key={dragon.id} className={styles.dragonBar}>
                 <span className={styles.dragonName}>
                   <span>{dragon.displayName}</span>
-                  <span>{Math.ceil(pct)}%</span>
+                  <span>
+                    {Math.ceil(dragon.hp).toLocaleString('nb-NO')} /{' '}
+                    {dragon.maxHp.toLocaleString('nb-NO')}
+                  </span>
                 </span>
                 <div
                   className={styles.dragonHp}
@@ -229,7 +232,7 @@ const FimbulHud = ({ game, now }: { game: Game; now: number }) => {
           <span className={styles.warning}>
             {f.meter >= 90
               ? 'Vinterkraften koker! 100% sluker hele gruppen!'
-              : 'Vinterkraften er høy – fullfør mekanikkene!'}
+              : 'Vinterkraften er høy – fullfør mekanikken!'}
           </span>
         )}
         {raid.state === 'fight' && f.phase === 'dragons' && (

@@ -2019,7 +2019,7 @@ export const BACK_CRIT_MULT = 1.8;
 export const BOSS = {
   name: 'Ond Abakua',
   level: 30,
-  hp: 140000,
+  hp: 440000,
   dmgScale: 5,
   speed: 115,
   timeLimit: 360,
@@ -2035,7 +2035,7 @@ export const BOSS = {
 export const MECHA = {
   name: 'Mecha-Abakua',
   level: 50,
-  hp: 180000,
+  hp: 1_950_000,
   dmgScale: 11,
   speed: 120,
   timeLimit: 540,
@@ -2049,7 +2049,7 @@ export const MECHA = {
 export const TROLL = {
   name: 'Trollkongen',
   level: 56,
-  hp: 480000,
+  hp: 3_450_000,
   dmgScale: 9,
   speed: 90,
   maxPlayers: 5,
@@ -2069,22 +2069,22 @@ export const TROLL = {
 
 export const BAKERI = {
   level: 48,
-  hp: 60000,
+  hp: 680_000,
   dmgScale: 7,
   speed: 100,
   bosses: ['Deigmesteren', 'Glasurheksa', 'Ovnen'],
-  shieldHp: 9000,
+  shieldHp: 25000,
 };
 
 export const VINTERDRAGEN = {
   name: 'Vinterdragen',
   level: 80,
-  hp6: 3_200_000,
-  hp20: 12_000_000,
-  dragonHp6: 260_000,
-  dragonHp20: 1_100_000,
-  sealHp6: 90_000,
-  sealHp20: 380_000,
+  hp6: 8_800_000,
+  hp20: 36_750_000,
+  dragonHp6: 920_000,
+  dragonHp20: 1_530_000,
+  sealHp6: 370_000,
+  sealHp20: 610_000,
   dmgScale6: 26,
   dmgScale20: 30,
   timeLimit6: 720,

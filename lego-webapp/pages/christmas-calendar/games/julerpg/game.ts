@@ -151,6 +151,7 @@ const PVP_GOLD_LOSS = 0.2;
 const HEAL_CRIT_MULT = 1.6;
 const DRAGON_LEASH = 190;
 const SOLO_BONUS = 1.25;
+const HEALER_DAMAGE = 0.66;
 const PARRY_WINDOW = 0.35;
 const BOLT_SPEED = 520;
 const BOLT_TIME = 0.95;
@@ -1872,7 +1873,7 @@ export class Game {
     this.areaPopup = null;
     this.say(
       isDragonRaid(kind)
-        ? 'Fire drager våkner! Del dere og følg mekanikkene!'
+        ? 'Fire drager våkner! Del dere og håndter mekanikken!'
         : kind === 'mecha'
           ? 'Mecha-Abakua aktiveres… Del dere og følg instruksene!'
           : kind === 'troll'
@@ -3284,6 +3285,7 @@ export class Game {
       return 0;
     }
     let dmg = mult * attack(this.c) * rand(0.9, 1.1);
+    if (this.c.cls === 'healer') dmg *= HEALER_DAMAGE;
     if (!this.raid && this.c.cls !== 'damage') dmg *= SOLO_BONUS;
     if (now < this.blessUntil) dmg *= 1 + this.blessPower;
     if (now < this.ultBuffUntil) dmg *= 1 + this.mod('ultBuff');
@@ -5572,7 +5574,7 @@ export class Game {
         raid.boss.nextAttack = now + 2;
         if (isDragonRaid(raid.kind)) {
           this.raidShout(
-            'Fire drager! Håndter mekanikkene og hold Vinterkraft lav!',
+            'Fire drager! Håndter mekanikken og hold Vinterkraften lav!',
             now,
           );
         }
@@ -5707,6 +5709,9 @@ export class Game {
       const targetAway =
         dist(target.x, target.y, home.x, home.y) > DRAGON_LEASH + 80;
       if (strayed || targetAway) {
+        // De-aggroed dragons reset: heal back to full so they can't be
+        // whittled down to low HP one at a time.
+        dragon.hp = Math.min(dragon.maxHp, dragon.hp + dragon.maxHp * 2 * dt);
         this.stepToward(dragon, home.x, home.y, 120, dt);
         return;
       }
@@ -5973,7 +5978,7 @@ export class Game {
     f.nextBreath = now + 14;
     f.heartUntil = 0;
     f.finalStorm = false;
-    this.raidShout('Dragonene smelter sammen! Vinterdragen våkner!', now);
+    this.raidShout('Dragene smelter sammen! Vinterdragen våkner!', now);
     this.schedule(now + 2.5, () => this.startSeals(raid, now + 2.5));
   }
 
