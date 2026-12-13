@@ -658,6 +658,7 @@ const GameView = ({
   const [touch, setTouch] = useState(false);
   const [, setTick] = useState(0);
   const shiftHeld = useRef(false);
+  const lastPointer = useRef<{ x: number; y: number } | null>(null);
 
   useEffect(() => {
     const onShift = (e: KeyboardEvent) => (shiftHeld.current = e.shiftKey);
@@ -1020,7 +1021,15 @@ const GameView = ({
           ref={canvasRef}
           className={styles.canvas}
           onPointerMove={(e) => {
-            if (e.pointerType === 'mouse') aimAt(e);
+            if (e.pointerType !== 'mouse') return;
+            const last = lastPointer.current;
+            if (
+              last &&
+              Math.hypot(e.clientX - last.x, e.clientY - last.y) < 6
+            )
+              return;
+            lastPointer.current = { x: e.clientX, y: e.clientY };
+            aimAt(e);
           }}
           onMouseDown={(e) => {
             if (touch || (e.button !== 0 && e.button !== 2)) return;

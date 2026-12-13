@@ -63,6 +63,7 @@ import {
   SETS,
   VILLAGERS,
   canUpgrade,
+  canReroll,
   RARITY_COLORS,
   RARITY_NAMES,
   SLOT_NAMES,
@@ -252,12 +253,18 @@ const UpgradeButton = ({
   const plus = item.upgrade ?? 0;
   const label = canUpgrade(item)
     ? `Oppgrader til +${plus + 1} · ${upgradeChance(item)}%`
-    : 'Fullt oppgradert';
+    : canReroll(item)
+      ? 'Rull bonus på nytt'
+      : 'Fullt oppgradert';
   return (
     <Tooltip content={label}>
       <Button aria-label={label} onPress={onOpen}>
         <CircleArrowUp size={16} />
-        {canUpgrade(item) ? `Oppgrader til +${plus + 1}` : 'Fullt oppgradert'}
+        {canUpgrade(item)
+          ? `Oppgrader til +${plus + 1}`
+          : canReroll(item)
+            ? 'Rull bonus på nytt'
+            : 'Fullt oppgradert'}
       </Button>
     </Tooltip>
   );
@@ -1503,20 +1510,44 @@ export const PartyPanel = ({ game }: { game: Game }) => {
               <span className={styles.itemMeta}>Gruppe {i + 1}</span>
             )}
             <ul className={styles.memberGrid}>
-              {group.map((member) => (
-                <li key={member.id} className={styles.member}>
-                  <ClassIcon cls={member.cls} size={14} />
-                  <strong>
-                    {member.id === game.uid ? 'Deg' : member.name}
-                  </strong>
-                  {party.leader === member.id && (
-                    <Crown size={14} color="#e0a800" />
-                  )}
-                  <span className={styles.itemMeta}>
-                    {CLASS_NAMES[member.cls]}
-                  </span>
-                </li>
-              ))}
+              {group.map((member) => {
+                const self = member.id === game.uid;
+                const remote = game.remotes.get(member.id);
+                const online = self || remote?.zone === game.zone;
+                const level = self ? game.c.level : remote?.lvl;
+                const gear = self ? gearScore(game.c) : remote?.gl;
+                return (
+                  <li
+                    key={member.id}
+                    className={cx(styles.member, self && styles.memberSelf)}
+                    style={
+                      { '--cls': CLASS_COLORS[member.cls] } as CSSProperties
+                    }
+                  >
+                    <span className={styles.memberAvatar}>
+                      <ClassIcon cls={member.cls} size={18} />
+                    </span>
+                    <span className={styles.memberInfo}>
+                      <span className={styles.memberName}>
+                        <span className={styles.memberNameText}>
+                          {self ? 'Deg' : member.name}
+                        </span>
+                        {party.leader === member.id && (
+                          <Crown size={12} className={styles.memberCrown} />
+                        )}
+                      </span>
+                      <span className={styles.itemMeta}>
+                        {CLASS_NAMES[member.cls]}
+                        {level !== undefined && ` · Nv ${level}`}
+                        {!online && ' · frakoblet'}
+                      </span>
+                    </span>
+                    {gear !== undefined && (
+                      <span className={styles.memberGear}>{gear}</span>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           </div>
         ))

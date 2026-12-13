@@ -1047,8 +1047,8 @@
 
 .memberGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: 6px;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: var(--spacing-xs);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -1057,14 +1057,66 @@
 .member {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 4px 6px;
-  border-radius: 6px;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-xs) var(--spacing-sm);
+  border: 1px solid var(--border-gray);
+  border-radius: var(--border-radius-md);
   background: var(--additive-background);
+}
+
+.memberSelf {
+  border-color: color-mix(in srgb, var(--lego-red-color) 45%, transparent);
+}
+
+.memberAvatar {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--border-radius-sm);
+  background: color-mix(in srgb, var(--cls) 18%, transparent);
+}
+
+.memberInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.memberName {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  font-weight: 600;
+}
+
+.memberNameText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.memberCrown {
+  flex-shrink: 0;
+  color: #e0a800;
+}
+
+.memberGear {
+  margin-left: auto;
+  flex-shrink: 0;
+  color: var(--secondary-font-color);
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
 .itemLine .member {
   padding: 0;
+  border: none;
   background: none;
 }
 

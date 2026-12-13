@@ -1089,7 +1089,7 @@ export class Game {
     }
     const material = upgradeMaterials(item);
     let inventory = this.c.inventory;
-    if (material) {
+    if (!guaranteed && material) {
       const next = consumeMaterial(inventory, material.kind, material.amount);
       if (!next) {
         this.say(
@@ -7743,7 +7743,11 @@ export class Game {
       return;
     }
     const bolt = this.c.cls === 'healer' && skill === 'primary';
-    const range = bolt ? BOLT_SPEED * BOLT_TIME - 30 : 500;
+    const range = bolt
+      ? BOLT_SPEED * BOLT_TIME - 30
+      : this.raid
+        ? ARENA.r * 2
+        : 500;
     const target = [...this.enemies, ...this.pvpTargets]
       .filter((e) => dist(e.x, e.y, this.x, this.y) < range)
       .sort(

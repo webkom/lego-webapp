@@ -305,7 +305,7 @@ export const Enchant = ({
           {scrolls > 0 && (
             <Button
               className={styles.enchantButton}
-              disabled={busy || game.c.gold < cost || short}
+              disabled={busy || game.c.gold < cost}
               onPress={() => start(true)}
             >
               <Scroll size={16} />

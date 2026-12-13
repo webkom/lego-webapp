@@ -1056,12 +1056,21 @@ export const setForLevel = (level: number): SetId =>
     Math.max(0, Math.min(LEVEL_SETS.length - 1, Math.floor((level - 1) / 10)))
   ];
 
+const RARITY_PRICE_MULT: Record<Rarity, number> = {
+  common: 1,
+  rare: 1.8,
+  epic: 3,
+  legendary: 5,
+  mythic: 8,
+  celestial: 12,
+};
+
 export const vendorBuyPrice = (item: Item) =>
   Math.max(
     1,
     Math.round(
       (10 + item.level * 3 + item.level * item.level * 0.08) *
-        (item.rarity === 'rare' ? 1.8 : 1) *
+        RARITY_PRICE_MULT[item.rarity] *
         (1 + (item.upgrade ?? 0) * 0.2),
     ),
   );
