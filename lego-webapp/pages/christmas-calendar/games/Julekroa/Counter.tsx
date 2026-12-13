@@ -87,7 +87,7 @@ const Counter = ({ lobby, waiting, lastOrder, time, onTakeOrder }: Props) => {
         <span className={styles.door}>
           <span className={styles.wreath} />
         </span>
-        <span className={styles.sign}>Abakus' julekro</span>
+        <span className={styles.sign}>Abakuas julekro</span>
       </div>
       <div className={styles.floor} />
       <Tree />

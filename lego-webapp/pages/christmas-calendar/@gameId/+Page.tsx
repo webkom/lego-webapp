@@ -17,6 +17,7 @@ import Timeline from '~/pages/christmas-calendar/games/Timeline/Timeline';
 import Julekroa from '~/pages/christmas-calendar/games/Julekroa/Julekroa';
 import JuleRpg from '~/pages/christmas-calendar/games/julerpg/JuleRpg';
 import JuleRts from '~/pages/christmas-calendar/games/julerts/JuleRts';
+import Nattevakt from '~/pages/christmas-calendar/games/Nattevakt/Nattevakt';
 import { updateChristmasSlots } from '~/redux/actions/UserActions';
 import { useAppDispatch } from '~/redux/hooks';
 import { useCurrentUser } from '~/redux/slices/auth';
@@ -42,6 +43,7 @@ const games: Record<string, ComponentType<GameProps>> = {
   '12': JuleRts,
   '14': JuleRpg,
   '15': Julekroa,
+  '16': Nattevakt,
   '17': SnowballStand,
 };
 

@@ -117,7 +117,7 @@ export type Day = {
 export const DAYS: Day[] = [
   {
     name: 'Mandag',
-    intro: 'Første dag i julekroa! Bare ribbe med poteter og saus i dag.',
+    intro: 'Første dag i julekroa! Kyrne står allerede og venter.',
     mains: ['ribbe'],
     sides: ['poteter', 'saus'],
     guests: 3,
