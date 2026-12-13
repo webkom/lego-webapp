@@ -285,9 +285,15 @@
   justify-content: center;
 }
 
-.slotBuilt {
+.slotSell {
   border-style: solid;
-  background: #f2e8d5;
+  border-color: #8a1f1f;
+  background: #f4c4bf;
+  color: #6b1414;
+}
+
+.slotSell:hover:not(:disabled) {
+  background: #eea79f;
 }
 
 .actions {
@@ -324,51 +330,6 @@ kbd {
 }
 
 @media (width <= 520px) {
-  .towers {
-    grid-template-columns: 1fr;
-  }
-
-  .towers {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: var(--spacing-sm);
-  }
-
-  .slotButton {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 2px;
-    min-height: 74px;
-    padding: 6px 4px;
-    border: 3px dashed #2b3a4a;
-    border-radius: 4px;
-    background: #e8eef5;
-    color: #2b3a4a;
-    font-family: monospace;
-    cursor: pointer;
-  }
-
-  .slotButton img {
-    width: 28px;
-    height: 28px;
-    image-rendering: pixelated;
-  }
-
-  .slotButton:disabled {
-    cursor: not-allowed;
-    opacity: 0.5;
-  }
-
-  .slotLocked {
-    justify-content: center;
-  }
-
-  .slotBuilt {
-    border-style: solid;
-    background: #f2e8d5;
-  }
-
   .actions {
     grid-template-columns: 1fr;
   }

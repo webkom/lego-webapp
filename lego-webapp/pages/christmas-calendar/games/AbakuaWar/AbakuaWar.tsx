@@ -78,6 +78,8 @@ const AbakuaWar = ({ onComplete }: Props) => {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (target?.closest('input, textarea, [contenteditable]')) return;
+      // Cmd/Ctrl+1 switches browser tabs, don't buy a cow then
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
       const world = worldRef.current;
       const key = e.key.toLowerCase();
       const unit = AGES[world.age.player].units[Number(key) - 1];
@@ -277,7 +279,7 @@ const AbakuaWar = ({ onComplete }: Props) => {
               <>
                 <strong>Seier!</strong>
                 <p>
-                  Låven til Thildekua har falt. Abakua er superglad! Luken er
+                  Låven til Thildekua har falt. Julen er reddet! Luken er
                   fullført.
                 </p>
               </>
@@ -498,6 +500,7 @@ const TowerSlot = ({
         className={styles.slotButton}
         disabled={!canBuild(world, index)}
         onClick={act(() => build(world, index))}
+        title="Tårn gjør dobbel skade mot ryttere"
       >
         <img src={TURRET_SPRITES.player[type]} alt="" />
         <span>Bygg {TURRETS[type].name.toLowerCase()}</span>
@@ -509,7 +512,7 @@ const TowerSlot = ({
   return (
     <button
       type="button"
-      className={cx(styles.slotButton, styles.slotBuilt)}
+      className={cx(styles.slotButton, styles.slotSell)}
       disabled={world.status !== 'playing'}
       onClick={act(() => sell(world, index))}
     >

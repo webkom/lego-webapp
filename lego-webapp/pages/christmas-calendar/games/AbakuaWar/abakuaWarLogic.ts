@@ -56,9 +56,9 @@ export const UNITS: Record<UnitType, UnitStats> = {
   },
   bullRider: {
     name: 'Okserytter',
-    cost: 60,
-    hp: 150,
-    damage: 12,
+    cost: 70,
+    hp: 130,
+    damage: 11,
     range: 5,
     cooldown: 1.1,
     speed: 20,
@@ -92,8 +92,8 @@ export const UNITS: Record<UnitType, UnitStats> = {
   },
   knight: {
     name: 'Ridder',
-    cost: 120,
-    hp: 320,
+    cost: 130,
+    hp: 290,
     damage: 26,
     range: 7,
     cooldown: 1.1,
@@ -153,25 +153,25 @@ export const TURRETS: Record<TurretType, TurretStats> = {
   catapult: {
     name: 'Steinkatapult',
     cost: 80,
-    damage: 12,
+    damage: 16,
     range: 75,
-    cooldown: 2.2,
+    cooldown: 1.8,
     projectile: 'stone',
   },
   crossbow: {
     name: 'Armbrøst',
     cost: 250,
-    damage: 16,
+    damage: 20,
     range: 85,
-    cooldown: 1.1,
+    cooldown: 1,
     projectile: 'arrow',
   },
   laserTurret: {
     name: 'Lasertårn',
     cost: 600,
-    damage: 35,
+    damage: 42,
     range: 95,
-    cooldown: 0.9,
+    cooldown: 0.85,
     projectile: 'laser',
   },
 };
@@ -200,7 +200,7 @@ export const AGES: Age[] = [
     turret: 'catapult',
     maxSlots: 1,
     income: 5,
-    botIncome: 4.2,
+    botIncome: 4.6,
     xpToNext: 300,
     special: { name: 'Steinras', damage: 25, color: '#9aa3ad' },
   },
@@ -210,7 +210,7 @@ export const AGES: Age[] = [
     turret: 'crossbow',
     maxSlots: 2,
     income: 8,
-    botIncome: 7,
+    botIncome: 7.5,
     xpToNext: 1000,
     special: { name: 'Pilregn', damage: 50, color: '#cfd8e0' },
   },
@@ -220,7 +220,7 @@ export const AGES: Age[] = [
     turret: 'laserTurret',
     maxSlots: 3,
     income: 12,
-    botIncome: 11,
+    botIncome: 11.5,
     xpToNext: null,
     special: { name: 'Laserregn', damage: 90, color: '#5cf2ff' },
   },
@@ -246,6 +246,8 @@ export const SPECIAL_COOLDOWN = 40;
 const SPECIAL_FIRST_READY = 20;
 
 const BOT_WEIGHTS = [40, 35, 25]; // melee, ranged, rider
+const BOT_FIRST_TOWER = 20; // seconds before the bot starts saving for towers
+const BOT_SIEGE_RANGE = 60; // player cows this close: stop saving, defend
 
 export type Unit = {
   id: number;
@@ -289,6 +291,8 @@ export type Projectile = {
   damage: number;
   fromY?: number; // set when fired from a tower
 };
+// Towers hit the big riders extra hard, so they counter rider spam
+export const TOWER_RIDER_BONUS = 2;
 
 export type Turret = { type: TurretType; cooldown: number };
 
@@ -465,18 +469,29 @@ export const sell = (world: World, index: number) => {
   return true;
 };
 
+// Bot: is one of the player's cows close to the bot's barn?
+const botUnderSiege = (world: World) =>
+  world.units.some(
+    (u) => u.side === 'player' && FIELD.enemyBase - u.x < BOT_SIEGE_RANGE,
+  );
+
+// Bot: wants a tower in every empty slot. When nobody is attacking it, it
+// saves up for it instead of buying cows.
+const botWantsTower = (world: World) =>
+  world.slots.enemy.includes(null) && world.time >= BOT_FIRST_TOWER;
+
 // Bot: fills empty slots, buys new slots and swaps old towers for new ones
 const botBuild = (world: World, rng: () => number) => {
   const slots = world.slots.enemy;
   const type = currentTurret(world, 'enemy');
   const cost = TURRETS[type].cost;
-  const spare = world.enemyGold - 60;
   const empty = slots.indexOf(null);
-  if (empty !== -1 && spare >= cost) {
+  if (empty !== -1 && botWantsTower(world) && world.enemyGold >= cost) {
     world.enemyGold -= cost;
     slots[empty] = { type, cooldown: 0.5 };
     return;
   }
+  const spare = world.enemyGold - 60;
   const slotCost = nextSlotCost(world, 'enemy');
   if (
     slotCost !== null &&
@@ -550,10 +565,15 @@ export const castSpecial = (world: World, rng: () => number = Math.random) => {
   return true;
 };
 
+// Ranged cows stand still while shooting. If one stands on the spawn
+// point, new cows may still spawn on top of it instead of getting stuck.
+const blocksFriends = (u: Unit) => !UNITS[u.type].projectile;
+
 const spawnClear = (world: World, side: Side, type: UnitType) =>
   !world.units.some(
     (u) =>
       u.side === side &&
+      blocksFriends(u) &&
       Math.abs(u.x - FIELD.spawn[side]) <
         (UNITS[u.type].size + UNITS[type].size) / 2 + GAP,
   );
@@ -641,14 +661,20 @@ export const step = (
   world.botBuildTimer -= dt;
   if (world.botBuildTimer <= 0) {
     botBuild(world, rng);
-    world.botBuildTimer = 4 + rng() * 6;
+    world.botBuildTimer = botWantsTower(world) ? 1 : 4 + rng() * 6;
   }
 
   // Bot: decides randomly what it wants next, saves up for it, then buys it
   world.botTimer -= dt;
   if (world.botTimer <= 0) {
     const cost = UNITS[world.botNext].cost;
+    const saving =
+      botWantsTower(world) &&
+      !botUnderSiege(world) &&
+      world.enemyGold - cost < TURRETS[currentTurret(world, 'enemy')].cost &&
+      world.units.some((u) => u.side === 'enemy');
     if (
+      !saving &&
       world.enemyGold >= cost &&
       world.queue.enemy.length < 3 &&
       aliveCount(world, 'enemy') < MAX_UNITS
@@ -770,7 +796,9 @@ export const step = (
         Math.abs(u.x - p.x) < UNITS[u.type].size / 2,
     );
     if (hit) {
-      hurt(hit, p.damage);
+      const bonus =
+        p.fromY !== undefined && UNITS[hit.type].rider ? TOWER_RIDER_BONUS : 1;
+      hurt(hit, p.damage * bonus);
       return false;
     }
     const baseEdge = dir === 1 ? FIELD.enemyBase : FIELD.playerBase;

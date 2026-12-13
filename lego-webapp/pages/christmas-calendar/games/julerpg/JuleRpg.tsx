@@ -1026,10 +1026,7 @@ const GameView = ({
           onPointerMove={(e) => {
             if (e.pointerType !== 'mouse') return;
             const last = lastPointer.current;
-            if (
-              last &&
-              Math.hypot(e.clientX - last.x, e.clientY - last.y) < 6
-            )
+            if (last && Math.hypot(e.clientX - last.x, e.clientY - last.y) < 6)
               return;
             lastPointer.current = { x: e.clientX, y: e.clientY };
             aimAt(e);
