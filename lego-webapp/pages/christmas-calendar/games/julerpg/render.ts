@@ -1144,25 +1144,73 @@ type View = {
   h: number;
 };
 
+const pineTiers = (
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  s: number,
+  tiers: { w: number; h: number; step: number },
+  light: string,
+  dark: string,
+  snow: string,
+) => {
+  [0, 1, 2].forEach((i) => {
+    const w = (tiers.w - i * tiers.w * 0.27) * s;
+    const base = y - 4 * s - i * tiers.step * s;
+    const tip = base - tiers.h * s;
+    ctx.fillStyle = dark;
+    ctx.beginPath();
+    ctx.moveTo(x - w, base);
+    ctx.lineTo(x + w, base);
+    ctx.lineTo(x, tip);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = light;
+    ctx.beginPath();
+    ctx.moveTo(x - w, base);
+    ctx.lineTo(x - w * 0.1, base - 2 * s);
+    ctx.lineTo(x, tip);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = snow;
+    ctx.beginPath();
+    ctx.moveTo(x - w * 0.42, tip + tiers.h * 0.58 * s);
+    ctx.lineTo(x, tip);
+    ctx.lineTo(x + w * 0.42, tip + tiers.h * 0.58 * s);
+    ctx.lineTo(x + w * 0.2, tip + tiers.h * 0.48 * s);
+    ctx.lineTo(x, tip + tiers.h * 0.62 * s);
+    ctx.lineTo(x - w * 0.22, tip + tiers.h * 0.46 * s);
+    ctx.closePath();
+    ctx.fill();
+  });
+};
+
 const drawTree = (
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
   s: number,
 ) => {
-  ctx.fillStyle = '#6d4c41';
+  ctx.fillStyle = 'rgba(40, 60, 90, 0.18)';
+  ctx.beginPath();
+  ctx.ellipse(x + 4 * s, y + 5 * s, 24 * s, 7 * s, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#5d4037';
   ctx.fillRect(x - 3 * s, y - 4 * s, 6 * s, 10 * s);
-  ctx.fillStyle = '#1f6b3a';
-  [0, 1, 2].forEach((i) => {
-    const w = (26 - i * 7) * s;
-    ctx.beginPath();
-    ctx.moveTo(x - w, y - 4 * s - i * 12 * s);
-    ctx.lineTo(x + w, y - 4 * s - i * 12 * s);
-    ctx.lineTo(x, y - 26 * s - i * 12 * s);
-    ctx.fill();
-  });
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(x - 2 * s, y - 50 * s, 4 * s, 3 * s);
+  ctx.fillStyle = '#3e2723';
+  ctx.fillRect(x + 1 * s, y - 4 * s, 2 * s, 10 * s);
+  pineTiers(
+    ctx,
+    x,
+    y,
+    s,
+    { w: 26, h: 22, step: 12 },
+    '#2e8b4e',
+    '#1b5e34',
+    'rgba(255, 255, 255, 0.9)',
+  );
+  ctx.fillStyle = '#ffe066';
+  ctx.fillRect(x - 2 * s, y - 51 * s, 4 * s, 4 * s);
 };
 
 const drawDarkPine = (
@@ -1171,18 +1219,22 @@ const drawDarkPine = (
   y: number,
   s: number,
 ) => {
-  ctx.fillStyle = '#0e1b17';
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
+  ctx.beginPath();
+  ctx.ellipse(x + 4 * s, y + 6 * s, 22 * s, 6 * s, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#1c1410';
   ctx.fillRect(x - 3 * s, y - 2 * s, 6 * s, 9 * s);
-  [0, 1, 2].forEach((i) => {
-    const w = (23 - i * 6) * s;
-    ctx.beginPath();
-    ctx.moveTo(x - w, y - 2 * s - i * 11 * s);
-    ctx.lineTo(x + w, y - 2 * s - i * 11 * s);
-    ctx.lineTo(x, y - 24 * s - i * 11 * s);
-    ctx.fill();
-  });
-  ctx.fillStyle = 'rgba(200, 230, 230, 0.12)';
-  ctx.fillRect(x - 2 * s, y - 47 * s, 4 * s, 3 * s);
+  pineTiers(
+    ctx,
+    x,
+    y + 2 * s,
+    s,
+    { w: 23, h: 22, step: 11 },
+    '#1d3a30',
+    '#0e1b17',
+    'rgba(210, 235, 240, 0.35)',
+  );
 };
 
 const drawHouse = (
@@ -1194,22 +1246,95 @@ const drawHouse = (
   wall: string,
   roof: string,
 ) => {
-  ctx.fillStyle = 'rgba(30, 40, 60, 0.18)';
-  ctx.fillRect(x + 8, y + 8, w, h);
+  ctx.fillStyle = 'rgba(30, 40, 60, 0.2)';
+  ctx.fillRect(x + 10, y + 10, w + 4, h);
   ctx.fillStyle = wall;
   ctx.fillRect(x, y, w, h);
-  ctx.fillStyle = roof;
+  ctx.fillStyle = shade(wall, -0.18);
+  for (let py = y + 12; py < y + h; py += 12) ctx.fillRect(x, py, w, 2);
+  ctx.fillRect(x + w - 8, y, 8, h);
+  ctx.fillStyle = '#9e9e9e';
+  ctx.fillRect(x - 4, y + h - 8, w + 8, 8);
+  ctx.fillStyle = '#757575';
+  for (let px = x; px < x + w; px += 18) ctx.fillRect(px, y + h - 8, 2, 8);
+
+  ctx.fillStyle = shade(wall, -0.35);
+  ctx.fillRect(x + w * 0.68, y - h * 0.75, w * 0.11, h * 0.45);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(x + w * 0.66, y - h * 0.78, w * 0.15, 6);
+
+  const peak = y - h * 0.8;
+  ctx.fillStyle = shade(roof, -0.25);
   ctx.beginPath();
-  ctx.moveTo(x - 12, y);
-  ctx.lineTo(x + w + 12, y);
-  ctx.lineTo(x + w / 2, y - h * 0.8);
+  ctx.moveTo(x - 14, y + 4);
+  ctx.lineTo(x + w + 14, y + 4);
+  ctx.lineTo(x + w / 2, peak);
   ctx.closePath();
   ctx.fill();
-  ctx.fillStyle = '#4b2e1a';
-  ctx.fillRect(x + w * 0.42, y + h * 0.5, w * 0.16, h * 0.5);
-  ctx.fillStyle = '#ffe082';
-  ctx.fillRect(x + w * 0.12, y + h * 0.22, w * 0.18, h * 0.2);
-  ctx.fillRect(x + w * 0.7, y + h * 0.22, w * 0.18, h * 0.2);
+  ctx.fillStyle = roof;
+  ctx.beginPath();
+  ctx.moveTo(x - 14, y);
+  ctx.lineTo(x + w / 2, peak);
+  ctx.lineTo(x + w / 2, y);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = shade(roof, -0.4);
+  ctx.lineWidth = 2;
+  for (let k = 1; k < 4; k++) {
+    const t = k / 4;
+    ctx.beginPath();
+    ctx.moveTo(x - 14 + (w / 2 + 14) * t, y - (y - peak) * t);
+    ctx.lineTo(x + w + 14 - (w / 2 + 14) * t, y - (y - peak) * t);
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.moveTo(x + w / 2, peak - 4);
+  ctx.lineTo(x + w / 2 - w * 0.22, peak + h * 0.28);
+  ctx.lineTo(x + w / 2 - w * 0.12, peak + h * 0.22);
+  ctx.lineTo(x + w / 2, peak + h * 0.3);
+  ctx.lineTo(x + w / 2 + w * 0.12, peak + h * 0.22);
+  ctx.lineTo(x + w / 2 + w * 0.22, peak + h * 0.28);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillRect(x - 14, y - 2, w + 28, 5);
+  ctx.fillStyle = '#cfe7f5';
+  for (let px = x - 8; px < x + w + 8; px += 14)
+    ctx.fillRect(px, y + 3, 3, 5 + ((px * 7) % 6));
+
+  const door = { x: x + w * 0.42, y: y + h * 0.48, w: w * 0.16, h: h * 0.52 };
+  ctx.fillStyle = '#2f1b0e';
+  ctx.fillRect(door.x - 3, door.y - 3, door.w + 6, door.h + 3);
+  ctx.fillStyle = '#5a3720';
+  ctx.fillRect(door.x, door.y, door.w, door.h - 8);
+  ctx.fillStyle = '#ffd54f';
+  ctx.fillRect(door.x + door.w - 6, door.y + door.h * 0.5, 3, 3);
+  ctx.fillStyle = '#2e7d32';
+  ctx.beginPath();
+  ctx.arc(door.x + door.w / 2, door.y + 10, 6, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#d1201b';
+  ctx.fillRect(door.x + door.w / 2 - 2, door.y + 14, 4, 4);
+
+  [0.12, 0.7].forEach((fx) => {
+    const wx = x + w * fx;
+    const wy = y + h * 0.2;
+    const ww = w * 0.18;
+    const wh = h * 0.24;
+    ctx.fillStyle = 'rgba(255, 224, 130, 0.25)';
+    ctx.fillRect(wx - 4, wy - 4, ww + 8, wh + 8);
+    ctx.fillStyle = '#3e2723';
+    ctx.fillRect(wx - 2, wy - 2, ww + 4, wh + 4);
+    ctx.fillStyle = '#ffe082';
+    ctx.fillRect(wx, wy, ww, wh);
+    ctx.fillStyle = '#ffca28';
+    ctx.fillRect(wx, wy + wh / 2, ww, wh / 2);
+    ctx.fillStyle = '#3e2723';
+    ctx.fillRect(wx + ww / 2 - 1, wy, 2, wh);
+    ctx.fillRect(wx, wy + wh / 2 - 1, ww, 2);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(wx - 3, wy - 4, ww + 6, 3);
+  });
 };
 
 type Floor = {
@@ -2916,6 +3041,15 @@ const drawRock = (
   ctx.lineTo(x + 24 * s, y + 14 * s);
   ctx.closePath();
   ctx.fill();
+  ctx.fillStyle = '#5b6573';
+  ctx.beginPath();
+  ctx.moveTo(x + 6 * s, y - 22 * s);
+  ctx.lineTo(x + 28 * s, y - 2 * s);
+  ctx.lineTo(x + 24 * s, y + 14 * s);
+  ctx.lineTo(x + 4 * s, y + 13 * s);
+  ctx.lineTo(x + 8 * s, y - 6 * s);
+  ctx.closePath();
+  ctx.fill();
   ctx.fillStyle = '#eef4fa';
   ctx.beginPath();
   ctx.moveTo(x - 18 * s, y - 14 * s);
@@ -4210,21 +4344,23 @@ const heavyTime = (a: Anim, now: number) => {
   return a.atkSk === 'storhugg' && t >= 0 && t < HEAVY_END ? t : null;
 };
 
-/** Storhugg: a red wedge fills up while you charge, then the ground splits */
+/** Storhugg: a wedge fills up while charging (red only if it can hit you), then the ground splits */
 const drawHeavy = (
   ctx: CanvasRenderingContext2D,
   p: PlayerView,
   t: number,
   front: boolean,
+  hostile: boolean,
 ) => {
   const from = p.ang - HEAVY_ARC;
   const to = p.ang + HEAVY_ARC;
+  const color = hostile ? '#ff5252' : '#ffd54f';
   if (t < STORHUGG_WINDUP) {
     if (front) return;
     const charge = t / STORHUGG_WINDUP;
     ctx.save();
     ctx.globalAlpha = 0.12 + charge * 0.1;
-    ctx.fillStyle = '#ff5252';
+    ctx.fillStyle = color;
     ctx.beginPath();
     ctx.moveTo(p.x, p.y);
     ctx.arc(p.x, p.y, HEAVY_R, from, to);
@@ -4237,7 +4373,7 @@ const drawHeavy = (
     ctx.closePath();
     ctx.fill();
     ctx.globalAlpha = 0.8;
-    ctx.strokeStyle = '#ff5252';
+    ctx.strokeStyle = color;
     ctx.lineWidth = PX;
     ctx.beginPath();
     ctx.moveTo(p.x, p.y);
@@ -4245,8 +4381,8 @@ const drawHeavy = (
     ctx.closePath();
     ctx.stroke();
     ctx.restore();
-    glow(ctx, p.x, p.y - 20, 18 + charge * 30, '#ff5252', 0.3 + charge * 0.5);
-    burst(ctx, p.x, p.y - 20, 1 - charge, 10, 60, ['#ff5252', '#ffffff'], 5);
+    glow(ctx, p.x, p.y - 20, 18 + charge * 30, color, 0.3 + charge * 0.5);
+    burst(ctx, p.x, p.y - 20, 1 - charge, 10, 60, [color, '#ffffff'], 5);
     return;
   }
   if (!front) return;
@@ -4451,6 +4587,7 @@ const drawPlayer = (
   isMe: boolean,
   now: number,
   team?: number,
+  hostile = false,
 ) => {
   const id = `p:${p.id}`;
   const size = 16 * PX;
@@ -4584,7 +4721,7 @@ const drawPlayer = (
   const ult = p.dead ? null : ultTime(p.cls, a, now);
   if (ult !== null) drawUlt(ctx, p, ult, false);
   const heavy = p.dead ? null : heavyTime(a, now);
-  if (heavy !== null) drawHeavy(ctx, p, heavy, false);
+  if (heavy !== null) drawHeavy(ctx, p, heavy, false, hostile);
   if (team !== undefined) {
     ctx.save();
     ctx.globalAlpha = 0.7;
@@ -4616,7 +4753,7 @@ const drawPlayer = (
   );
   if (!p.dead && !behind) drawWeapon(ctx, p, a, p.x, p.y + 4, now);
   if (ult !== null) drawUlt(ctx, p, ult, true);
-  if (heavy !== null) drawHeavy(ctx, p, heavy, true);
+  if (heavy !== null) drawHeavy(ctx, p, heavy, true, hostile);
   if (!p.dead && (p.weaponUpgrade ?? 0) >= MAX_UPGRADE) {
     for (let i = 0; i < 3; i++) {
       const ang = now * 3.4 + (i * Math.PI * 2) / 3;
@@ -5839,6 +5976,60 @@ let bursts: { t: Telegraph; at: number }[] = [];
 let shake = { power: 0, at: 0 };
 let lastHp = 0;
 
+/** The snowy clearing behind the character select podiums */
+export const drawSelectScene = (canvas: HTMLCanvasElement) => {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  const { width: w, height: h } = canvas;
+  const horizon = h * 0.6;
+  const sky = ctx.createLinearGradient(0, 0, 0, horizon);
+  sky.addColorStop(0, '#081028');
+  sky.addColorStop(0.7, '#2d4a78');
+  sky.addColorStop(1, '#8fb0d6');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, w, horizon);
+  [
+    ['rgba(95, 224, 160, 0.22)', 0.16],
+    ['rgba(183, 123, 255, 0.16)', 0.24],
+  ].forEach(([color, y], i) => {
+    ctx.strokeStyle = color as string;
+    ctx.lineWidth = h * 0.06;
+    ctx.beginPath();
+    ctx.moveTo(-20, h * (y as number));
+    ctx.bezierCurveTo(
+      w * 0.3,
+      h * ((y as number) - 0.1 + i * 0.05),
+      w * 0.6,
+      h * ((y as number) + 0.12),
+      w + 20,
+      h * ((y as number) - 0.04),
+    );
+    ctx.stroke();
+  });
+  const random = mulberry(7);
+  for (let i = 0; i < 90; i++) {
+    ctx.fillStyle = `rgba(255, 255, 255, ${0.3 + random() * 0.6})`;
+    ctx.fillRect(random() * w, random() * horizon * 0.8, 2, 2);
+  }
+  const ground = ctx.createLinearGradient(0, horizon, 0, h);
+  ground.addColorStop(0, '#b9cde2');
+  ground.addColorStop(1, '#eef4fa');
+  ctx.fillStyle = ground;
+  ctx.fillRect(0, horizon, w, h - horizon);
+  for (let x = -20; x < w + 40; x += 26 + random() * 30) {
+    drawDarkPine(ctx, x, horizon + 4 + random() * 10, 1 + random() * 0.8);
+  }
+  for (let x = -40; x < w + 60; x += 60 + random() * 70) {
+    if (x > w * 0.2 && x < w * 0.8) continue;
+    drawTree(ctx, x, h * (0.72 + random() * 0.2), 2.4 + random() * 1.6);
+  }
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+  for (let i = 0; i < 160; i++) {
+    const size = 1 + random() * 3;
+    ctx.fillRect(random() * w, random() * h, size, size);
+  }
+};
+
 export const draw = (canvas: HTMLCanvasElement, game: Game, now: number) => {
   const ctx = canvas.getContext('2d')!;
   const viewW = canvas.width < 700 ? 600 : VIEW_W;
@@ -6006,7 +6197,15 @@ export const draw = (canvas: HTMLCanvasElement, game: Game, now: number) => {
     })),
     ...players.map((p) => ({
       y: p.y,
-      paint: () => drawPlayer(b, p, false, now, teamOf(p.id)),
+      paint: () =>
+        drawPlayer(
+          b,
+          p,
+          false,
+          now,
+          teamOf(p.id),
+          !game.isAlly(p.id) && game.pvpTargets.some((t) => t.id === p.id),
+        ),
     })),
     {
       y: game.y,

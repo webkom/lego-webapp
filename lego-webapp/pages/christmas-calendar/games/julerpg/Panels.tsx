@@ -11,6 +11,7 @@ import {
   Heart,
   Hourglass,
   Info,
+  ChevronUp,
   Shield,
   Store,
   Sword,
@@ -79,7 +80,7 @@ import {
   vendorBuyPrice,
   vendorSellPrice,
 } from './data';
-import { PARTY_SIZE, WORLD, partyGroups } from './game';
+import { PARTY_SIZE, partyGroups } from './game';
 import { previewSprite, raidBossSprite } from './render';
 import type {
   ArenaKind,
@@ -1521,11 +1522,16 @@ export const LooksPicker = ({
 export const CustomizePanel = ({
   game,
   onDelete,
+  onSwitch,
 }: {
   game: Game;
   onDelete: () => void;
+  onSwitch: () => void;
 }) => {
   const looks = looksOf(game.c);
+  const deleteText = game.c.alts?.length
+    ? 'Nivå, utstyr og talenter forsvinner for godt. Gull og ærestegn går til de andre karakterene dine.'
+    : 'Nivå, utstyr, gull og talenter forsvinner for godt. Du lager en ny helt etterpå.';
   return (
     <div className={styles.panelBody}>
       <div className={styles.looksPreview}>
@@ -1534,14 +1540,57 @@ export const CustomizePanel = ({
       <LooksPicker looks={looks} onChange={(next) => game.customize(next)} />
       <div className={styles.dangerZone}>
         <div>
-          <strong>Slett helten</strong>
+          <strong>Bytt karakter</strong>
           <span className={styles.itemMeta}>
-            Nivå, utstyr, gull og talenter forsvinner for godt.
+            Du kan ha én karakter av hver klasse.
           </span>
+        </div>
+        <Button
+          flat
+          disabled={Boolean(game.raid || game.duel)}
+          onPress={onSwitch}
+        >
+          <Users size={16} /> Karaktervalg
+        </Button>
+      </div>
+      <div className={styles.dangerZone}>
+        <div>
+          <strong>Bytt klasse</strong>
+          <span className={styles.itemMeta}>
+            Koster {game.classChangeCost} gull. Våpen og smykke går i sekken, og
+            talentene nullstilles.
+          </span>
+        </div>
+        {(Object.keys(CLASS_NAMES) as Cls[])
+          .filter((cls) => cls !== game.c.cls)
+          .map((cls) => (
+            <ConfirmModal
+              key={cls}
+              title={`Bli ${CLASS_NAMES[cls]}?`}
+              message={`Koster ${game.classChangeCost} gull. Du får et nytt startvåpen, og talentene nullstilles.`}
+              confirmText="Bytt klasse"
+              onConfirm={() => game.changeClass(cls)}
+            >
+              {({ openConfirmModal }) => (
+                <Button
+                  flat
+                  disabled={!game.canChangeClass(cls)}
+                  onPress={openConfirmModal}
+                >
+                  <ClassIcon cls={cls} size={16} /> {CLASS_NAMES[cls]}
+                </Button>
+              )}
+            </ConfirmModal>
+          ))}
+      </div>
+      <div className={styles.dangerZone}>
+        <div>
+          <strong>Slett helten</strong>
+          <span className={styles.itemMeta}>{deleteText}</span>
         </div>
         <ConfirmModal
           title={`Slette ${game.name}?`}
-          message="Nivå, utstyr, gull og talenter forsvinner for godt. Du lager en ny helt etterpå."
+          message={deleteText}
           confirmText="Slett helten"
           onConfirm={onDelete}
         >
@@ -1563,9 +1612,8 @@ export const PartyPanel = ({ game }: { game: Game }) => {
   const inParty = new Set(party?.members.map((m) => m.id) ?? []);
   const isLeader = !party || party.leader === game.uid;
   const full = (party?.members.length ?? 1) >= PARTY_SIZE;
-  const online = [...game.remotes.values()].filter(
+  const online = game.onlinePlayers.filter(
     (r) =>
-      r.zone === WORLD &&
       !inParty.has(r.id) &&
       r.name.toLowerCase().includes(search.trim().toLowerCase()),
   );
@@ -1578,7 +1626,12 @@ export const PartyPanel = ({ game }: { game: Game }) => {
           {party?.members.length ?? 1}/{PARTY_SIZE}
         </span>
         {party && (
-          <Button flat danger onPress={() => game.leaveParty()}>
+          <Button
+            flat
+            danger
+            className={styles.sectionAction}
+            onPress={() => game.leaveParty()}
+          >
             Forlat
           </Button>
         )}
@@ -1617,14 +1670,23 @@ export const PartyPanel = ({ game }: { game: Game }) => {
                         )}
                       </span>
                       <span className={styles.itemMeta}>
-                        {CLASS_NAMES[member.cls]}
-                        {level !== undefined && ` · Nv ${level}`}
-                        {!online && ' · frakoblet'}
+                        {online ? CLASS_NAMES[member.cls] : 'Frakoblet'}
                       </span>
                     </span>
-                    {gear !== undefined && (
-                      <span className={styles.memberGear}>{gear}</span>
-                    )}
+                    <span className={styles.memberGear}>
+                      {level !== undefined && (
+                        <span>
+                          <ChevronUp size={12} />
+                          {level}
+                        </span>
+                      )}
+                      {gear !== undefined && (
+                        <span>
+                          <Shield size={12} />
+                          {gear}
+                        </span>
+                      )}
+                    </span>
                   </li>
                 );
               })}
@@ -1659,9 +1721,17 @@ export const PartyPanel = ({ game }: { game: Game }) => {
             <span className={styles.member}>
               <ClassIcon cls={player.cls} size={14} />
               <strong>{player.name}</strong>
-              <span className={styles.itemMeta}>
-                {CLASS_NAMES[player.cls]} · Nv {player.lvl}
-                {player.gl !== undefined && ` · Utstyr ${player.gl}`}
+              <span className={styles.memberGear}>
+                <span>
+                  <ChevronUp size={12} />
+                  {player.lvl}
+                </span>
+                {player.gl !== undefined && (
+                  <span>
+                    <Shield size={12} />
+                    {player.gl}
+                  </span>
+                )}
               </span>
             </span>
             <Button
@@ -1694,9 +1764,15 @@ const PVP_MODES: Partial<Record<LeaderboardMode, DuelMode>> = {
   arena5: '5v5',
 };
 
-export const LeaderboardPanel = ({ game }: { game: Game }) => {
+export const LeaderboardPanel = ({
+  game,
+  initialKind = 'abakua',
+}: {
+  game: Game;
+  initialKind?: RaidKind;
+}) => {
   const [mode, setMode] = useState<LeaderboardMode>('time');
-  const [kind, setKind] = useState<RaidKind>('abakua');
+  const [kind, setKind] = useState<RaidKind>(initialKind);
   const pvp = PVP_MODES[mode];
   const rows = pvp
     ? game.leaderboardTop(mode)
@@ -2108,6 +2184,16 @@ export const RaidsPanel = ({
   </div>
 );
 
+const ChatTime = ({ time }: { time?: number }) =>
+  time ? (
+    <span className={styles.chatTime}>
+      {new Date(time).toLocaleTimeString('nb-NO', {
+        hour: '2-digit',
+        minute: '2-digit',
+      })}{' '}
+    </span>
+  ) : null;
+
 export const ChatBox = ({
   game,
   inputRef,
@@ -2118,38 +2204,60 @@ export const ChatBox = ({
   touch: boolean;
 }) => {
   const [channel, setChannel] = useState<ChatChannel>('world');
+  const [view, setView] = useState<'chat' | 'system'>('chat');
+  const [seenSystem, setSeenSystem] = useState(0);
   const [text, setText] = useState('');
   const listRef = useRef<HTMLUListElement>(null);
-  const lines = [
-    ...game.log.map((entry) => ({
-      key: `log-${entry.at}-${entry.text}`,
-      at: entry.at,
-      log: entry.text,
-    })),
-    ...game.chat.map((message) => ({
-      key: message.id,
-      at: message.at,
-      message,
-    })),
-  ]
-    .sort((a, b) => a.at - b.at)
-    .slice(-40);
+  const system = view === 'system';
+  const lines = system
+    ? game.log.map((entry) => ({
+        key: `log-${entry.at}-${entry.text}`,
+        time: entry.time,
+        log: entry.text,
+      }))
+    : game.chat.slice(-40).map((message) => ({
+        key: message.id,
+        time: message.time,
+        message,
+      }));
+  const unread = game.log.filter((entry) => entry.time > seenSystem).length;
+  useEffect(() => {
+    if (system) setSeenSystem(Date.now());
+  }, [system, game.log.length]);
   const party = channel === 'party' && game.party !== null;
 
+  const newest = lines.at(-1)?.key;
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
-  }, [lines.length]);
+  }, [newest]);
 
   return (
     <div className={cx(styles.chatOverlay, touch && styles.chatTop)}>
+      <div className={styles.chatTabs}>
+        {(['chat', 'system'] as const).map((tab) => (
+          <button
+            key={tab}
+            type="button"
+            className={cx(view === tab && styles.chatTabOn)}
+            onClick={() => setView(tab)}
+          >
+            {tab === 'chat' ? 'Chat' : 'System'}
+            {tab === 'system' && !system && unread > 0 && (
+              <span className={styles.chatUnread}>{unread}</span>
+            )}
+          </button>
+        ))}
+      </div>
       <ul ref={listRef} className={styles.chatLines}>
         {lines.map((line) =>
           'log' in line ? (
             <li key={line.key} className={styles.logLine}>
+              <ChatTime time={line.time} />
               {line.log}
             </li>
           ) : (
             <li key={line.key}>
+              <ChatTime time={line.time} />
               {line.message.ch === 'party' && (
                 <span className={styles.chatParty}>[G] </span>
               )}
@@ -2432,6 +2540,20 @@ export const WorldMap = ({
             style={{
               left: pct(bam.x, OVERWORLD.w),
               top: pct(bam.y, OVERWORLD.h),
+            }}
+          />
+        ))}
+      {(game.party?.members ?? [])
+        .map((member) => game.remotes.get(member.id))
+        .filter((remote) => remote && remote.zone === game.zone)
+        .map((remote) => (
+          <span
+            key={remote!.id}
+            className={styles.mapParty}
+            title={remote!.name}
+            style={{
+              left: pct(remote!.x, OVERWORLD.w),
+              top: pct(remote!.y, OVERWORLD.h),
             }}
           />
         ))}

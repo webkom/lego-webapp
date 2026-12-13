@@ -1,11 +1,13 @@
 import { clamp, dist, rand } from '../engine/math';
 import {
+  activate,
   attack,
   canEquip,
   critChance,
   haste,
   damageTaken,
   equip,
+  forMyClass,
   gearScore,
   grantXp,
   maxHp,
@@ -174,6 +176,7 @@ const DRAGON_LEASH = 190;
 const SOLO_BONUS = 1.25;
 const HEALER_DAMAGE = 0.66;
 const PARRY_WINDOW = 0.35;
+export const CLASS_CHANGE_COST_PER_LEVEL = 150;
 const BOLT_SPEED = 520;
 const BOLT_TIME = 0.95;
 const BOLT_BURST_R = 60;
@@ -644,6 +647,7 @@ export type ChatMessage = {
   name: string;
   text: string;
   at: number;
+  time?: number;
 };
 
 const CHAT_MAX = 200;
@@ -797,7 +801,10 @@ export class Game {
   dodgeAt = 0;
   private clock = 0;
   /** Everyone heard from on the world room lately, by uid */
-  private online = new Map<number, number>();
+  private online = new Map<
+    number,
+    { at: number; name: string; cls: Cls; lvl: number; gl: number }
+  >();
   private nextHere = 0;
   ping: number | null = null;
   private nextPing = 0;
@@ -904,7 +911,7 @@ export class Game {
   private vendorStocks = new Map<string, Item[]>();
   private vendorLevels = new Map<string, number>();
   pendingBuy: string | null = null;
-  log: { text: string; at: number }[] = [];
+  log: { text: string; at: number; time: number }[] = [];
   chat: ChatMessage[] = [];
   bubbles = new Map<number, { text: string; until: number }>();
   private nextChat = 0;
@@ -1082,7 +1089,7 @@ export class Game {
   }
 
   say(text: string, now = performance.now() / 1000) {
-    this.log = [...this.log.slice(-5), { text, at: now }];
+    this.log = [...this.log.slice(-49), { text, at: now, time: Date.now() }];
   }
 
   gain(item: Item, now: number, force = false) {
@@ -2070,13 +2077,17 @@ export class Game {
   }
 
   /** Gold, XP and ærestegn for a finished duel or arena match */
-  private pvpReward(
-    mode: DuelMode,
-    result: 'win' | 'draw' | 'loss',
-    now: number,
-  ) {
+  /** Paid at the enemy team's average level, so beating low levels pays little */
+  private pvpReward(duel: Duel, result: 'win' | 'draw' | 'loss', now: number) {
+    const mode = duel.mode;
     const share = result === 'win' ? 1 : result === 'draw' ? 0.5 : 1 / 3;
-    const level = this.c.level;
+    const enemies = duel.teams[1 - this.teamIndex(this.uid)];
+    const theirs =
+      enemies.reduce(
+        (sum, id) => sum + (this.remotes.get(id)?.lvl ?? this.c.level),
+        0,
+      ) / Math.max(1, enemies.length);
+    const level = Math.max(1, Math.round(Math.min(this.c.level, theirs)));
     const gold = Math.round(mobGold(level)[1] * PVP_REWARD_GOLD * share);
     const xp = Math.round(mobXp(level, level) * PVP_REWARD_XP * share);
     const honor =
@@ -2132,7 +2143,7 @@ export class Game {
         : `Du tapte ${what}. -${delta} ${unit}`,
       now,
     );
-    this.pvpReward(duel.mode, won ? 'win' : 'loss', now);
+    this.pvpReward(duel, won ? 'win' : 'loss', now);
     this.leaveDuel();
   }
 
@@ -2148,7 +2159,7 @@ export class Game {
       });
     }
     this.say(`${this.duelName(duel.mode)} endte uavgjort.`, now);
-    this.pvpReward(duel.mode, 'draw', now);
+    this.pvpReward(duel, 'draw', now);
     this.leaveDuel();
   }
 
@@ -2497,7 +2508,7 @@ export class Game {
   ) {
     this.chat = [
       ...this.chat.slice(-(CHAT_HISTORY - 1)),
-      { id: newId(), ch, from, name, text, at: now },
+      { id: newId(), ch, from, name, text, at: now, time: Date.now() },
     ];
     this.bubbles.set(from, { text, until: now + 5 });
   }
@@ -2506,18 +2517,39 @@ export class Game {
     this.relay.send(room, { ...data, nick: this.name });
   }
 
+  /** Deletes the active character; another one of the player's characters takes its place */
   deleteCharacter() {
     this.deleted = true;
     window.clearTimeout(this.saveTimer);
-    this.relay.set(null);
+    const others = this.c.alts ?? [];
+    const next = others.length
+      ? activate(
+          [
+            { ...others[0], gold: this.c.gold, honor: this.c.honor },
+            ...others.slice(1),
+          ],
+          0,
+        )
+      : null;
+    this.relay.set(next);
+    return next;
   }
 
   get onlineCount() {
     const now = performance.now() / 1000;
-    this.online.forEach((at, uid) => {
+    this.online.forEach(({ at }, uid) => {
       if (now - at > ONLINE_BEAT * 2.5) this.online.delete(uid);
     });
     return this.online.size + (this.online.has(this.uid) ? 0 : 1);
+  }
+
+  /** Everyone online anywhere, from the heartbeat every player sends */
+  get onlinePlayers() {
+    const now = performance.now() / 1000;
+    return [...this.online.entries()]
+      .filter(([uid, p]) => uid !== this.uid && now - p.at < ONLINE_BEAT * 2.5)
+      .map(([id, p]) => ({ id, ...p, ...this.remotes.get(id) }))
+      .sort((a, b) => a.name.localeCompare(b.name));
   }
 
   private get pingRoom() {
@@ -2722,7 +2754,18 @@ export class Game {
         }
         break;
       case 'here':
-        if (room === WORLD) this.online.set(from, now);
+        if (room === WORLD)
+          this.online.set(from, {
+            at: now,
+            name: cleanName(data.nick) || 'Spiller',
+            cls: (['damage', 'tank', 'healer'] as Cls[]).includes(
+              data.cls as Cls,
+            )
+              ? (data.cls as Cls)
+              : 'damage',
+            lvl: num(data.lvl, 1),
+            gl: num(data.gl),
+          });
         break;
       case 'away':
       case 'bye':
@@ -4996,6 +5039,43 @@ export class Game {
     return RESET_COST_PER_LEVEL * this.c.level;
   }
 
+  get classChangeCost() {
+    return CLASS_CHANGE_COST_PER_LEVEL * this.c.level;
+  }
+
+  canChangeClass(cls: Cls) {
+    return (
+      cls !== this.c.cls &&
+      !this.c.alts?.some((alt) => alt.cls === cls) &&
+      !this.raid &&
+      !this.duel &&
+      this.c.gold >= this.classChangeCost &&
+      this.c.inventory.length + 2 <= INVENTORY_SIZE
+    );
+  }
+
+  /** Old weapon and charm go to the bag, and talents start over */
+  changeClass(cls: Cls) {
+    if (!this.canChangeClass(cls)) return;
+    this.c.gold -= this.classChangeCost;
+    const { weapon, charm } = this.c.equipment;
+    if (weapon) this.c.inventory.push(weapon);
+    this.c.cls = cls;
+    this.c.equipment.weapon = makeWeapon(
+      CLASS_WEAPON[cls],
+      'common',
+      this.c.level,
+    );
+    if (charm && !forMyClass(this.c, charm)) {
+      this.c.inventory.push(charm);
+      this.c.equipment.charm = null;
+    }
+    this.c.talents = [];
+    this.combo = 0;
+    this.hp = this.maxHp;
+    this.save();
+  }
+
   resetTalents() {
     if (!this.canReset) return;
     this.c.gold -= this.resetCost;
@@ -6388,7 +6468,12 @@ export class Game {
     this.clock = now;
     if (now >= this.nextHere && this.relay.connected) {
       this.nextHere = now + ONLINE_BEAT;
-      this.send(WORLD, { t: 'here' });
+      this.send(WORLD, {
+        t: 'here',
+        cls: this.c.cls,
+        lvl: this.c.level,
+        gl: gearScore(this.c),
+      });
     }
     if (now >= this.nextPing && this.relay.connected) {
       this.nextPing = now + 2;
@@ -6656,7 +6741,10 @@ export class Game {
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       const hit = this.enemies.find(
-        (e) => dist(e.x, e.y, p.x, p.y) < 28 && !p.hits?.includes(e.id),
+        (e) =>
+          dist(e.x, e.y, p.x, p.y) <
+            (e.kind === 'boss' ? 70 : 28 * (e.scale ?? 1)) &&
+          !p.hits?.includes(e.id),
       );
       if (hit) {
         const dmg = this.strike(hit, p.mult, now);
@@ -6681,10 +6769,8 @@ export class Game {
             });
           }
         }
-        if (!p.pierce) {
-          if (p.heals) this.boltBurst(p.x, p.y, p.mult, now, hit.id);
-          return false;
-        }
+        if (p.heals) this.boltBurst(p.x, p.y, p.mult, now, hit.id);
+        if (!p.pierce) return false;
         p.hits = [...(p.hits ?? []), hit.id];
       }
       const player = this.pvpTargets.find((r) => dist(r.x, r.y, p.x, p.y) < 24);

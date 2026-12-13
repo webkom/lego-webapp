@@ -8,6 +8,7 @@ import {
 import cx from 'classnames';
 import {
   Backpack,
+  ChevronUp,
   CircleHelp,
   Coins,
   Crown,
@@ -24,10 +25,13 @@ import {
   GitFork,
   Lock,
   Pencil,
+  Plus,
   Skull,
   Star,
   LogOut,
   Map as MapIcon,
+  Maximize,
+  Minimize,
   Palette,
   Store,
   Swords,
@@ -62,10 +66,13 @@ import { ItemSprite, PxIcon } from './PixelIcon';
 import { Splash } from './Splash';
 import { TalentTree } from './TalentTree';
 import {
+  activate,
   createCharacter,
   gearScore,
+  looksOf,
   maxHp,
   normalizeCharacter,
+  roster,
 } from './character';
 import {
   BLOCK_ENERGY,
@@ -94,7 +101,7 @@ import {
 } from './data';
 import { Game, partyGroups } from './game';
 import { isCoreIcon } from './pixelIcons';
-import { draw, previewSprite } from './render';
+import { draw, drawSelectScene, previewSprite } from './render';
 import type { Character } from './character';
 import type { BaseSkill, Cls, Item, Looks, RaidKind, SkillKey } from './data';
 import type { ChatLine, LeaderboardEntry } from './game';
@@ -419,8 +426,15 @@ const PartyFrames = ({ game, now }: { game: Game; now: number }) => {
                   <span className={styles.frameName}>
                     {self ? 'Deg' : member.name}
                   </span>
+                  {(self ? game.c.level : remote?.lvl) !== undefined && (
+                    <span className={styles.frameGear}>
+                      <ChevronUp size={10} />
+                      {self ? game.c.level : remote?.lvl}
+                    </span>
+                  )}
                   {(self ? gearScore(game.c) : remote?.gl) !== undefined && (
                     <span className={styles.frameGear}>
+                      <Shield size={10} />
                       {self ? gearScore(game.c) : remote?.gl}
                     </span>
                   )}
@@ -661,20 +675,26 @@ const CLASS_ROLES: Record<Cls, string> = {
 const CreateCharacter = ({
   defaultName,
   onCreate,
+  fixedCls,
+  onBack,
 }: {
   defaultName: string;
   onCreate: (character: Character) => void;
+  fixedCls?: Cls;
+  onBack?: () => void;
 }) => {
-  const [cls, setCls] = useState<Cls>('damage');
+  const [cls, setCls] = useState<Cls>(fixedCls ?? 'damage');
   const [looks, setLooks] = useState<Looks>(DEFAULT_LOOKS);
   const [name, setName] = useState(cleanName(defaultName));
 
   return (
     <div className={styles.create}>
       <h3>Lag din abaku</h3>
-      <p className={styles.createHint}>
-        Når du har laget abakuen din, er luken godkjent!
-      </p>
+      {!fixedCls && (
+        <p className={styles.createHint}>
+          Når du har laget abakuen din, er luken godkjent!
+        </p>
+      )}
       <Preview looks={looks} />
       <label className={styles.nameField}>
         <input
@@ -689,22 +709,24 @@ const CreateCharacter = ({
       </label>
       <LooksPicker looks={looks} onChange={setLooks} />
       <div className={styles.classes}>
-        {(Object.keys(CLASS_NAMES) as Cls[]).map((key) => (
-          <button
-            key={key}
-            type="button"
-            className={styles.classCard}
-            style={{ '--class': CLASS_COLORS[key] } as CSSProperties}
-            onClick={() => setCls(key)}
-            aria-pressed={key === cls}
-          >
-            <span className={styles.classArt}>
-              <ItemSprite item={CLASS_PICKS[key]} size={56} />
-            </span>
-            <strong>{CLASS_NAMES[key]}</strong>
-            <span className={styles.classRole}>{CLASS_ROLES[key]}</span>
-          </button>
-        ))}
+        {(Object.keys(CLASS_NAMES) as Cls[])
+          .filter((key) => !fixedCls || key === fixedCls)
+          .map((key) => (
+            <button
+              key={key}
+              type="button"
+              className={styles.classCard}
+              style={{ '--class': CLASS_COLORS[key] } as CSSProperties}
+              onClick={() => setCls(key)}
+              aria-pressed={key === cls}
+            >
+              <span className={styles.classArt}>
+                <ItemSprite item={CLASS_PICKS[key]} size={56} />
+              </span>
+              <strong>{CLASS_NAMES[key]}</strong>
+              <span className={styles.classRole}>{CLASS_ROLES[key]}</span>
+            </button>
+          ))}
       </div>
       <Button
         onPress={() =>
@@ -713,9 +735,89 @@ const CreateCharacter = ({
       >
         Start eventyret
       </Button>
+      {onBack && (
+        <Button flat onPress={onBack}>
+          Tilbake
+        </Button>
+      )}
     </div>
   );
 };
+
+const SLOTS: Cls[] = ['damage', 'tank', 'healer'];
+
+const SelectScene = () => {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const canvas = ref.current;
+    if (!canvas) return;
+    const paint = () => {
+      canvas.width = canvas.clientWidth;
+      canvas.height = canvas.clientHeight;
+      drawSelectScene(canvas);
+    };
+    paint();
+    const observer = new ResizeObserver(paint);
+    observer.observe(canvas);
+    return () => observer.disconnect();
+  }, []);
+  return <canvas ref={ref} className={styles.selectScene} aria-hidden />;
+};
+
+const CharacterSelect = ({
+  list,
+  fallbackName,
+  onPick,
+  onCreate,
+}: {
+  list: Character[];
+  fallbackName: string;
+  onPick: (index: number) => void;
+  onCreate: (cls: Cls) => void;
+}) => (
+  <div className={styles.select}>
+    <SelectScene />
+    <div className={styles.selectList}>
+      <strong>Karakterer</strong>
+      {list.map((c, i) => (
+        <button key={c.cls} type="button" onClick={() => onPick(i)}>
+          <ClassIcon cls={c.cls} size={14} />
+          <span>Nv {c.level}</span>
+          {c.name ?? fallbackName}
+        </button>
+      ))}
+      <span className={styles.selectFree}>
+        {SLOTS.length - list.length} ledige plasser
+      </span>
+    </div>
+    <div className={styles.podiums}>
+      {SLOTS.map((cls) => {
+        const index = list.findIndex((c) => c.cls === cls);
+        const c = list[index];
+        return (
+          <button
+            key={cls}
+            type="button"
+            className={cx(styles.podium, !c && styles.podiumEmpty)}
+            style={{ '--class': CLASS_COLORS[cls] } as CSSProperties}
+            onClick={() => (c ? onPick(index) : onCreate(cls))}
+          >
+            <span className={styles.podiumHero}>
+              {c ? <Preview looks={looksOf(c)} /> : <Plus size={56} />}
+            </span>
+            <span className={styles.podiumStone} />
+            <strong>
+              {c ? (c.name ?? fallbackName) : `Ny ${CLASS_NAMES[cls]}`}
+            </strong>
+            <span>
+              {c ? `Nv ${c.level} · ${CLASS_NAMES[cls]}` : CLASS_ROLES[cls]}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  </div>
+);
 
 const Joystick = ({ game }: { game: Game }) => {
   const [knob, setKnob] = useState({ x: 0, y: 0 });
@@ -766,6 +868,7 @@ const GameView = ({
   leaderboard,
   onDelete,
   onIdle,
+  onSwitch,
 }: {
   uid: number;
   name: string;
@@ -773,8 +876,9 @@ const GameView = ({
   character: Character;
   chatHistory: ChatLine[];
   leaderboard: LeaderboardEntry[];
-  onDelete: () => void;
+  onDelete: (next: Character | null) => void;
   onIdle: () => void;
+  onSwitch: () => void;
 }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const chatRef = useRef<HTMLInputElement>(null);
@@ -783,21 +887,43 @@ const GameView = ({
   const [game, setGame] = useState<Game | null>(null);
   const [panel, setPanel] = useState<Panel>(null);
   const [shopVillager, setShopVillager] = useState<string | null>(null);
+  const [lbKind, setLbKind] = useState<RaidKind>('abakua');
   const [touch, setTouch] = useState(false);
+  const [full, setFull] = useState(false);
+  const fullRef = useRef(false);
+  fullRef.current = full;
   const [, setTick] = useState(0);
   const shiftHeld = useRef(false);
   const lastPointer = useRef<{ x: number; y: number } | null>(null);
   const lastInput = useRef(performance.now() / 1000);
 
   useEffect(() => {
-    if (!touch) return;
+    const onChange = () => {
+      if (!document.fullscreenElement) setFull(false);
+    };
+    document.addEventListener('fullscreenchange', onChange);
+    return () => document.removeEventListener('fullscreenchange', onChange);
+  }, []);
+
+  const toggleFull = () => {
+    if (full) {
+      if (document.fullscreenElement) void document.exitFullscreen();
+      setFull(false);
+    } else {
+      void document.documentElement.requestFullscreen?.().catch(() => {});
+      setFull(true);
+    }
+  };
+
+  useEffect(() => {
+    if (!touch && !full) return;
     const html = document.documentElement;
     const previous = html.style.overflow;
     html.style.overflow = 'hidden';
     return () => {
       html.style.overflow = previous;
     };
-  }, [touch]);
+  }, [touch, full]);
   const onIdleRef = useRef(onIdle);
   onIdleRef.current = onIdle;
 
@@ -851,7 +977,8 @@ const GameView = ({
     const resize = () => {
       const ratio = Math.min(window.devicePixelRatio || 1, 1.5);
       const width = wrap.clientWidth;
-      const fill = window.matchMedia('(pointer: coarse)').matches;
+      const fill =
+        fullRef.current || window.matchMedia('(pointer: coarse)').matches;
       const height = fill
         ? wrap.clientHeight
         : width < 600
@@ -998,6 +1125,13 @@ const GameView = ({
     };
   }, [game]);
 
+  const wonKind = game?.raid?.state === 'won' ? game.raid.kind : null;
+  useEffect(() => {
+    if (!wonKind) return;
+    setLbKind(wonKind);
+    setPanel('leaderboard');
+  }, [wonKind]);
+
   if (!game) return null;
 
   const now = performance.now() / 1000;
@@ -1045,15 +1179,13 @@ const GameView = ({
           ? 'Trykk B for å åpne auksjonshuset.'
           : duelTarget
             ? `Trykk Y for å utfordre ${duelTarget.name} til duell.`
-            : wild
-              ? game.region.levels
-                ? `PvP-sone · fiender på nivå ${game.region.levels[0]}–${game.region.levels[1]}.`
-                : 'PvP-sone · andre spillere kan angripe deg.'
-              : 'Julebyen er trygg · gå mot høyre for å utforske.'
+            : null
         : null;
 
   return (
-    <div className={cx(styles.game, touch && styles.touch)}>
+    <div
+      className={cx(styles.game, touch && styles.touch, full && styles.full)}
+    >
       <div className={styles.topbar}>
         <div className={styles.who}>
           <strong>{game.name}</strong>
@@ -1134,6 +1266,20 @@ const GameView = ({
               </Hint>
             ),
           )}
+          {!touch && (
+            <Hint
+              touch={touch}
+              content={full ? 'Avslutt fullskjerm' : 'Fullskjerm'}
+            >
+              <Button
+                flat
+                aria-label={full ? 'Avslutt fullskjerm' : 'Fullskjerm'}
+                onPress={toggleFull}
+              >
+                <PxIcon icon={full ? Minimize : Maximize} />
+              </Button>
+            </Hint>
+          )}
           {raid && <LeaveRaid game={game} />}
         </div>
       </div>
@@ -1198,32 +1344,41 @@ const GameView = ({
           </Button>
         </div>
       )}
-      {game.duelInvites.map((invite) => (
-        <div key={invite.from} className={styles.banner}>
-          <Icon iconNode={<Swords />} size={18} />
-          <span>
-            <strong>{invite.name}</strong> utfordrer deg til duell
-          </span>
-          <Button onPress={() => game.acceptDuel(invite)}>Godta</Button>
-          <Button flat onPress={() => game.declineDuel(invite)}>
-            Avslå
-          </Button>
-        </div>
-      ))}
-      {game.invites.map((invite) => (
-        <div key={invite.from} className={styles.banner}>
-          <Icon iconNode={<Users />} size={18} />
-          <span>
-            <strong>{invite.name}</strong> inviterer deg til gruppe
-          </span>
-          <Button onPress={() => game.acceptInvite(invite)}>Bli med</Button>
-          <Button flat onPress={() => game.declineInvite(invite)}>
-            Avslå
-          </Button>
-        </div>
-      ))}
-
       <div ref={wrapRef} className={styles.stage}>
+        {(game.duelInvites.length > 0 || game.invites.length > 0) && (
+          <div className={styles.inviteLayer}>
+            {game.duelInvites.map((invite) => (
+              <div key={`duel-${invite.from}`} className={styles.invite}>
+                <Icon iconNode={<Swords />} size={28} />
+                <div>
+                  <span>Duell</span>
+                  <strong>{invite.name} utfordrer deg!</strong>
+                </div>
+                <Button success onPress={() => game.acceptDuel(invite)}>
+                  Godta
+                </Button>
+                <Button flat onPress={() => game.declineDuel(invite)}>
+                  Avslå
+                </Button>
+              </div>
+            ))}
+            {game.invites.map((invite) => (
+              <div key={`party-${invite.from}`} className={styles.invite}>
+                <Icon iconNode={<Users />} size={28} />
+                <div>
+                  <span>Gruppe</span>
+                  <strong>{invite.name} inviterer deg!</strong>
+                </div>
+                <Button success onPress={() => game.acceptInvite(invite)}>
+                  Bli med
+                </Button>
+                <Button flat onPress={() => game.declineInvite(invite)}>
+                  Avslå
+                </Button>
+              </div>
+            ))}
+          </div>
+        )}
         <canvas
           ref={canvasRef}
           className={styles.canvas}
@@ -1751,7 +1906,7 @@ const GameView = ({
       </div>
 
       {hint && <p className={styles.gameHint}>{hint}</p>}
-      <div className={cx(styles.controlsBar, touch && styles.hidden)}>
+      <div className={cx(styles.controlsBar, (touch || full) && styles.hidden)}>
         <span className={styles.controlsTitle}>Kontroller</span>
         {CONTROLS.map(({ keys, what, icon }) => (
           <span key={keys} className={styles.control}>
@@ -1807,7 +1962,9 @@ const GameView = ({
         }
       >
         {panel === 'inventory' && <InventoryPanel game={game} />}
-        {panel === 'leaderboard' && <LeaderboardPanel game={game} />}
+        {panel === 'leaderboard' && (
+          <LeaderboardPanel key={lbKind} game={game} initialKind={lbKind} />
+        )}
         {panel === 'talents' && <TalentTree game={game} />}
         {panel === 'shop' && (
           <ShopPanel game={game} villagerId={shopVillager ?? VILLAGERS[0].id} />
@@ -1817,9 +1974,15 @@ const GameView = ({
           <CustomizePanel
             game={game}
             onDelete={() => {
-              game.deleteCharacter();
+              const next = game.deleteCharacter();
+              game.goodbye();
               setPanel(null);
-              onDelete();
+              onDelete(next);
+            }}
+            onSwitch={() => {
+              game.goodbye();
+              setPanel(null);
+              onSwitch();
             }}
           />
         )}
@@ -1861,6 +2024,8 @@ const JuleRpg = ({ onComplete }: Props) => {
   const [slow, setSlow] = useState(false);
   const [started, setStarted] = useState(false);
   const [idled, setIdled] = useState(false);
+  const [chosen, setChosen] = useState(false);
+  const [creating, setCreating] = useState<Cls | null>(null);
   const completed = useRef(false);
 
   useEffect(() => {
@@ -1935,6 +2100,8 @@ const JuleRpg = ({ onComplete }: Props) => {
         disabled={!currentUser || !token}
         onPlay={() => {
           setIdled(false);
+          setChosen(false);
+          setCreating(null);
           setStarted(true);
         }}
         status={
@@ -1962,14 +2129,33 @@ const JuleRpg = ({ onComplete }: Props) => {
       </p>
     );
   }
-  if (!loaded.character) {
+  const enter = (character: Character) => {
+    relay.set(character);
+    setLoaded({ ...loaded, character });
+    setCreating(null);
+    setChosen(true);
+  };
+  if (!loaded.character || creating) {
+    const others = loaded.character ? roster(loaded.character) : [];
     return (
       <CreateCharacter
         defaultName={currentUser.username}
-        onCreate={(created) => {
-          relay.set(created);
-          setLoaded({ ...loaded, character: created });
-        }}
+        fixedCls={creating ?? undefined}
+        onBack={creating ? () => setCreating(null) : undefined}
+        onCreate={(created) =>
+          enter(others.length ? activate([created, ...others], 0) : created)
+        }
+      />
+    );
+  }
+  if (!chosen) {
+    const list = roster(loaded.character);
+    return (
+      <CharacterSelect
+        list={list}
+        fallbackName={currentUser.username}
+        onPick={(index) => enter(activate(list, index))}
+        onCreate={setCreating}
       />
     );
   }
@@ -1980,7 +2166,11 @@ const JuleRpg = ({ onComplete }: Props) => {
       relay={relay}
       character={loaded.character}
       chatHistory={loaded.chat}
-      onDelete={() => setLoaded({ ...loaded, character: null })}
+      onDelete={(next) => {
+        setLoaded({ ...loaded, character: next });
+        setChosen(false);
+      }}
+      onSwitch={() => setChosen(false)}
       onIdle={() => {
         setIdled(true);
         setStarted(false);

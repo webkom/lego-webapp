@@ -53,7 +53,24 @@ export type Character = {
   trim?: string;
   name?: string;
   elo?: number;
+  /** The player's other characters, one per class, saved along with the active one */
+  alts?: Character[];
 };
+
+export const roster = (c: Character): Character[] => {
+  const { alts = [], ...active } = c;
+  return [active, ...alts];
+};
+
+/** Makes one character active, carrying the rest along as alts. Gold and ærestegn belong to the account, so the active one holds them */
+export const activate = (list: Character[], index: number): Character => ({
+  ...list[index],
+  gold: list.reduce((sum, c) => sum + (c.gold ?? 0), 0),
+  honor: list.reduce((sum, c) => sum + (c.honor ?? 0), 0),
+  alts: list
+    .filter((_, i) => i !== index)
+    .map((c) => ({ ...roster(c)[0], gold: 0, honor: 0 })),
+});
 
 export const looksOf = (c: Character): Looks => ({
   color: c.color,
@@ -64,6 +81,12 @@ export const looksOf = (c: Character): Looks => ({
 });
 
 export const normalizeCharacter = (character: Character): Character => {
+  character.alts = (character.alts ?? []).map((alt) => {
+    character.gold = (character.gold ?? 0) + (alt.gold ?? 0);
+    character.honor = (character.honor ?? 0) + (alt.honor ?? 0);
+    return normalizeCharacter({ ...alt, gold: 0, honor: 0, alts: [] });
+  });
+  if (!character.alts.length) delete character.alts;
   character.inventory ??= [];
   character.listings ??= [];
   character.bamKills ??= {};
