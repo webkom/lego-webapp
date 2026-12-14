@@ -179,6 +179,8 @@ const SOLO_BONUS = 1.25;
 const HEALER_DAMAGE = 0.66;
 const PARRY_WINDOW = 0.35;
 export const CLASS_CHANGE_COST_PER_LEVEL = 150;
+/** Share of Bakhold's cooldown that always has to pass, however many crits land */
+const JEGER_FLOOR = 0.4;
 const RENAME_BASE_COST = 1000;
 const BOLT_SPEED = 520;
 const BOLT_TIME = 0.95;
@@ -229,6 +231,32 @@ const RUSH_SPEED = 900;
 const BAM_WINDUP = 0.8;
 
 const inWild = (x: number, y: number) => !isTown(x, y);
+
+const SLOTS: Slot[] = ['weapon', 'head', 'chest', 'legs', 'feet', 'charm'];
+
+/** Another player's item, checked before it is shown */
+const inspectItem = (value: unknown): Item | null => {
+  if (!value || typeof value !== 'object') return null;
+  const v = value as Item;
+  if (
+    typeof v.name !== 'string' ||
+    !['weapon', 'armor', 'charm'].includes(v.type)
+  )
+    return null;
+  return {
+    ...v,
+    name: v.name.slice(0, 60),
+    rarity: v.rarity in RARITY_NAMES ? v.rarity : 'common',
+    level: num(v.level, 1),
+    upgrade: num(v.upgrade),
+    atk: num(v.atk),
+    def: num(v.def),
+    hp: num(v.hp),
+    crit: num(v.crit),
+    haste: num(v.haste),
+    block: num(v.block),
+  };
+};
 
 type Member = {
   id: number;
@@ -839,6 +867,35 @@ export class Game {
   bleedUntil = 0;
   private nextBleed = 0;
   private lastPerfectAt = -1;
+  /** Another player's outfit, asked for with inspect() */
+  inspected: {
+    uid: number;
+    name: string;
+    cls: Cls;
+    lvl: number;
+    gl: number;
+    equipment: Record<Slot, Item | null> | null;
+    askedAt: number;
+  } | null = null;
+
+  inspect(uid: number) {
+    const known = this.onlinePlayers.find((p) => p.id === uid);
+    this.inspected = {
+      uid,
+      name: known?.name ?? 'Spiller',
+      cls: known?.cls ?? 'damage',
+      lvl: known?.lvl ?? 1,
+      gl: known?.gl ?? 0,
+      equipment: null,
+      askedAt: Date.now(),
+    };
+    this.send(WORLD, { t: 'inspect', to: uid });
+  }
+
+  /** Kutteserie's many small cuts only count half for Jeger */
+  private critResetScale = 1;
+  /** Jeger can't bring Bakhold back sooner than this */
+  private jegerFloor = 0;
   private nextFrostTick = 0;
   private laserHitAt = new Map<number, number>();
   slowUntil = 0;
@@ -2959,6 +3016,39 @@ export class Game {
             seller.listings = seller.listings.filter((l) => l.id !== sold.id);
         }
         break;
+      case 'inspect':
+        if (data.to === this.uid)
+          this.send(WORLD, {
+            t: 'outfit',
+            to: from,
+            cls: this.c.cls,
+            lvl: this.c.level,
+            gl: gearScore(this.c),
+            equipment: this.c.equipment,
+          });
+        break;
+      case 'outfit':
+        if (data.to === this.uid && this.inspected?.uid === from) {
+          const equipment =
+            data.equipment && typeof data.equipment === 'object'
+              ? (data.equipment as Record<string, unknown>)
+              : {};
+          this.inspected = {
+            ...this.inspected,
+            name,
+            cls: (['damage', 'tank', 'healer'] as Cls[]).includes(
+              data.cls as Cls,
+            )
+              ? (data.cls as Cls)
+              : this.inspected.cls,
+            lvl: num(data.lvl, 1),
+            gl: num(data.gl),
+            equipment: Object.fromEntries(
+              SLOTS.map((slot) => [slot, inspectItem(equipment[slot])]),
+            ) as Record<Slot, Item | null>,
+          };
+        }
+        break;
       case 'invite':
         if (data.to !== this.uid) break;
         if (this.party) {
@@ -4180,8 +4270,11 @@ export class Game {
           this.hp + this.maxHp * this.mod('critHeal'),
         );
       }
-      if (this.mod('critResetE')) {
-        this.cds.e = (this.cds.e ?? 0) - this.mod('critResetE');
+      if (this.mod('critResetE') && !dot) {
+        this.cds.e = Math.max(
+          this.jegerFloor,
+          (this.cds.e ?? 0) - this.mod('critResetE') * this.critResetScale,
+        );
       }
       if (this.mod('bleed') && !dot) {
         this.dots.push({
@@ -5234,7 +5327,9 @@ export class Game {
       return;
     }
     this.attacks += 1;
-    this.cds[skill] = now + this.cooldown(skill, now);
+    const cooldown = this.cooldown(skill, now);
+    this.cds[skill] = now + cooldown;
+    if (skill === 'e') this.jegerFloor = now + cooldown * JEGER_FLOOR;
     this.fire(`cast:${skill}`, now);
   }
 
@@ -5651,7 +5746,9 @@ export class Game {
             at,
             a: this.ang,
           });
+          this.critResetScale = 0.5;
           this.coneHit(this.ang, 85, rad(110), 0.6, at, false, false);
+          this.critResetScale = 1;
         });
         return;
       case 'nadestot':

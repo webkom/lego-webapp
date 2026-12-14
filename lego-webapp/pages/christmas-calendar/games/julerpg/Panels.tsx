@@ -12,6 +12,7 @@ import {
   Hourglass,
   Info,
   ChevronUp,
+  Eye,
   Shield,
   Store,
   Sword,
@@ -544,8 +545,23 @@ const itemDescription = (item: Item) =>
     : item.type === 'scroll'
       ? 'Gjør neste oppgradering garantert vellykket. Bruk den i smien.'
       : item.type === 'material' && item.material
-        ? `Trengs for å oppgradere legendarisk, mytisk og himmelsk utstyr fra ${RAID_DEFS[item.material].name}: 1, 2 eller 3 per forsøk. Dropper fra samme raid.`
+        ? MATERIAL_USE[item.material]
         : null;
+
+const MATERIAL_USE: Record<RaidKind, string> = {
+  abakua: 'Oppgraderer legendarisk utstyr. Dropper fra Ond Abakua.',
+  mecha:
+    'Oppgraderer mytiske våpen til +6 og mytisk rustning til +7 og +8. Dropper fra Mecha-Abakua.',
+  troll:
+    'Oppgraderer mytiske våpen fra +7 til +9 og mytisk rustning til +9. Dropper fra Trollkongen.',
+  bakeri:
+    'Oppgraderer episk utstyr fra +7 til +9 og utstyr fra Pepperkakebakeriet. Dropper fra Pepperkakebakeriet.',
+  dragon6:
+    'Oppgraderer himmelsk utstyr og alt utstyr fra Vinterdragen. Dropper fra Vinterdragen.',
+  dragon20:
+    'Oppgraderer himmelsk utstyr og alt utstyr fra Vinterdragen. Dropper fra Vinterdragen.',
+  hjort: 'Oppgraderer Nordlysstjerne. Dropper fra Nordlyshallen.',
+};
 
 const ItemTip = ({
   item,
@@ -1522,6 +1538,53 @@ export const LooksPicker = ({
   );
 };
 
+const INSPECT_SLOTS: [Slot, string][] = [
+  ['weapon', 'Våpen'],
+  ['head', 'Hode'],
+  ['chest', 'Bryst'],
+  ['legs', 'Bein'],
+  ['feet', 'Føtter'],
+  ['charm', 'Smykke'],
+];
+
+export const InspectPanel = ({ game }: { game: Game }) => {
+  const target = game.inspected;
+  if (!target) return null;
+  return (
+    <div className={styles.panelBody}>
+      <div className={styles.sectionHead}>
+        <ClassIcon cls={target.cls} size={16} />
+        <strong>{target.name}</strong>
+        <span className={styles.tag}>{CLASS_NAMES[target.cls]}</span>
+        <span className={styles.tag}>Nv {target.lvl}</span>
+        <span className={styles.tag}>Utstyr {target.gl}</span>
+      </div>
+      {!target.equipment ? (
+        <p className={styles.itemMeta}>
+          {Date.now() - target.askedAt > 5000
+            ? 'Fikk ikke svar. Spilleren er kanskje ikke pålogget lenger.'
+            : 'Henter utstyret…'}
+        </p>
+      ) : (
+        <div className={styles.inspectGrid}>
+          {INSPECT_SLOTS.map(([slot, label]) => (
+            <div key={slot} className={styles.inspectSlot}>
+              <Cell
+                slot={slot}
+                item={target.equipment![slot]}
+                cls={target.cls}
+                selected={false}
+                onSelect={() => {}}
+              />
+              <span className={styles.itemMeta}>{label}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
+
 export const BankPanel = ({ game }: { game: Game }) => {
   const c = game.c;
   const bank = c.bank ?? [];
@@ -1705,7 +1768,13 @@ export const CustomizePanel = ({
   );
 };
 
-export const PartyPanel = ({ game }: { game: Game }) => {
+export const PartyPanel = ({
+  game,
+  onInspect,
+}: {
+  game: Game;
+  onInspect: (uid: number) => void;
+}) => {
   const [search, setSearch] = useState('');
   const [invited, setInvited] = useState<number[]>([]);
   const party = game.party;
@@ -1787,6 +1856,15 @@ export const PartyPanel = ({ game }: { game: Game }) => {
                         </span>
                       )}
                     </span>
+                    {!self && online && (
+                      <Button
+                        flat
+                        aria-label={`Inspiser ${member.name}`}
+                        onPress={() => onInspect(member.id)}
+                      >
+                        <Eye size={14} />
+                      </Button>
+                    )}
                   </li>
                 );
               })}
@@ -1834,6 +1912,9 @@ export const PartyPanel = ({ game }: { game: Game }) => {
                 )}
               </span>
             </span>
+            <Button flat onPress={() => onInspect(player.id)}>
+              Inspiser
+            </Button>
             <Button
               disabled={!isLeader || full || invited.includes(player.id)}
               onPress={() => {

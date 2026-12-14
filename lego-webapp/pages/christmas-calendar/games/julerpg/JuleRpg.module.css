@@ -1069,6 +1069,19 @@
   font-weight: 700;
 }
 
+.inspectGrid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: var(--spacing-sm);
+}
+
+.inspectSlot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
 .bankLayout {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));

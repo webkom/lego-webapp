@@ -843,12 +843,16 @@ const RARITY_MATERIAL_COST: Partial<Record<Rarity, number>> = {
   celestial: 3,
 };
 
-const FALLBACK_SOURCE: Partial<Record<Rarity, RaidKind>> = {
-  legendary: 'abakua',
-  mythic: 'mecha',
-  celestial: 'dragon20',
-};
+/** Both Vinterdragen raids drop the same crystal */
+export const DRAGON_MATERIAL: RaidKind = 'dragon6';
 
+/**
+ * Which raid material the next upgrade needs. Epic gear needs Pepperkakedeig from +7.
+ * Pepperkakebakeriet and Nordlyshallen gear uses its own;
+ * otherwise legendary uses Isslottkjerne, celestial and dragon gear uses Dragekrystall, and mythic
+ * weapons use Mekatannhjul to +6 then Trollstein, while mythic armor is gold only to +6,
+ * Mekatannhjul for +7 and +8 and Trollstein for +9.
+ */
 export const upgradeMaterials = (item: Item) => {
   if (
     item.type === 'charm'
@@ -856,11 +860,32 @@ export const upgradeMaterials = (item: Item) => {
       : item.type !== 'weapon' && item.type !== 'armor'
   )
     return null;
+  const target = (item.upgrade ?? 0) + 1;
+  if (item.rarity === 'epic')
+    return target >= 7 ? { kind: 'bakeri' as RaidKind, amount: 1 } : null;
   const amount = RARITY_MATERIAL_COST[item.rarity];
   if (!amount) return null;
-  const kind = item.source ?? FALLBACK_SOURCE[item.rarity];
+  const kind: RaidKind | null =
+    item.source === 'bakeri' || item.source === 'hjort'
+      ? item.source
+      : item.rarity === 'celestial' || isDragonRaidSource(item.source)
+        ? DRAGON_MATERIAL
+        : item.rarity === 'legendary'
+          ? 'abakua'
+          : item.type === 'weapon'
+            ? target <= 6
+              ? 'mecha'
+              : 'troll'
+            : target <= 6
+              ? null
+              : target <= 8
+                ? 'mecha'
+                : 'troll';
   return kind ? { kind, amount } : null;
 };
+
+const isDragonRaidSource = (source?: RaidKind) =>
+  source === 'dragon6' || source === 'dragon20';
 
 export const makeMaterial = (kind: RaidKind, amount: number): Item => ({
   id: newId(),
@@ -1552,12 +1577,11 @@ export const rollBossLoot = (kind: RaidKind, first: boolean) => {
             ? HJORT.level
             : BOSS.level;
   const setId = kind === 'bakeri' ? 'pepperkake' : setForLevel(level);
-  const rarity =
-    kind === 'dragon20'
-      ? 'celestial'
-      : dragon || kind !== 'abakua'
-        ? 'mythic'
-        : 'legendary';
+  const rarity = dragon
+    ? 'celestial'
+    : kind !== 'abakua'
+      ? 'mythic'
+      : 'legendary';
   const items: Item[] = [
     makeSetItem(setId, pick(ARMOR_SLOTS), level),
     makeWeapon(anyWeaponClass(), rarity, level, kind),
@@ -1565,7 +1589,7 @@ export const rollBossLoot = (kind: RaidKind, first: boolean) => {
   if (first || Math.random() < 0.35)
     items.push(makeSetItem(setId, pick(ARMOR_SLOTS), level));
   const [lo, hi] = MATERIAL_AMOUNTS[kind];
-  items.push(makeMaterial(kind, rand(lo, hi)));
+  items.push(makeMaterial(dragon ? DRAGON_MATERIAL : kind, rand(lo, hi)));
   return items;
 };
 

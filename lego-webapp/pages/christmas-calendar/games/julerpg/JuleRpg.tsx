@@ -61,6 +61,7 @@ import {
   ArenaPanel,
   RenamePanel,
   BankPanel,
+  InspectPanel,
   ShopPanel,
   WorldMap,
 } from './Panels';
@@ -144,6 +145,7 @@ type Panel =
   | 'arena'
   | 'rename'
   | 'bank'
+  | 'inspect'
   | null;
 
 const villagerPanel = (role: VillagerRole): Panel =>
@@ -1986,6 +1988,7 @@ const GameView = ({
             arena: 'PvP-arena',
             rename: 'Bytt navn',
             bank: 'Bank',
+            inspect: 'Inspiser',
             shop: `Handel med ${
               VILLAGERS.find((villager) => villager.id === shopVillager)
                 ?.name ?? VILLAGERS[0].name
@@ -2018,7 +2021,16 @@ const GameView = ({
             }}
           />
         )}
-        {panel === 'party' && <PartyPanel game={game} />}
+        {panel === 'party' && (
+          <PartyPanel
+            game={game}
+            onInspect={(uid) => {
+              game.inspect(uid);
+              setPanel('inspect');
+            }}
+          />
+        )}
+        {panel === 'inspect' && <InspectPanel game={game} />}
         {panel === 'help' && <HelpPanel onClose={() => setPanel(null)} />}
         {panel === 'map' &&
           (game.raid ? (

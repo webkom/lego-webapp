@@ -3,6 +3,8 @@ import {
   CLASS_WEAPON,
   DEFAULT_LOOKS,
   INVENTORY_SIZE,
+  DRAGON_MATERIAL,
+  MATERIAL_NAMES,
   MAX_LEVEL,
   MAX_UPGRADE,
   SETS,
@@ -128,6 +130,10 @@ export const normalizeCharacter = (character: Character): Character => {
   character.equipment.charm ??= null;
   const normalize = (item: Item | null | undefined) => {
     if (!item) return;
+    if (item.type === 'material' && item.material === 'dragon20') {
+      item.material = DRAGON_MATERIAL;
+      item.name = MATERIAL_NAMES[DRAGON_MATERIAL];
+    }
     if (item.type === 'material' || item.type === 'scroll') return;
     item.level = gearLevel(item.level ?? 1);
     item.upgrade = Math.max(
