@@ -119,7 +119,17 @@ export const SLOT_LABEL = (item: Item) =>
 
 export const OVERWORLD = { w: 10800, h: 7900 };
 export const TOWN = { x: 300, y: 3200, w: 1000, h: 1500 };
-export type VillagerRole = 'general' | 'weapons' | 'armor' | 'raids' | 'arena';
+export type VillagerRole =
+  | 'general'
+  | 'weapons'
+  | 'armor'
+  | 'raids'
+  | 'arena'
+  | 'names'
+  | 'bank';
+
+export const isShopRole = (role: VillagerRole) =>
+  role === 'general' || role === 'weapons' || role === 'armor';
 // Placed in front of the four town houses, not inside them.
 export const VILLAGERS: {
   id: string;
@@ -168,6 +178,22 @@ export const VILLAGERS: {
     x: TOWN.x + TOWN.w / 2 + 395,
     y: TOWN.y + TOWN.h / 2 + 455,
     color: '#d1201b',
+  },
+  {
+    id: 'bankier',
+    name: 'Bankier',
+    role: 'bank',
+    x: TOWN.x + TOWN.w / 2 + 135,
+    y: TOWN.y + TOWN.h / 2 - 500,
+    color: '#f2c94c',
+  },
+  {
+    id: 'navnemester',
+    name: 'Navnemester',
+    role: 'names',
+    x: TOWN.x + TOWN.w / 2 - 405,
+    y: TOWN.y + TOWN.h / 2 + 630,
+    color: '#1e6fd9',
   },
   {
     id: 'hjort',
@@ -405,6 +431,7 @@ export const BASE_HP: Record<Cls, number> = {
 export const SPEED = 220;
 export const BLOCK_SPEED = 90;
 export const INVENTORY_SIZE = 32;
+export const BANK_SIZE = 64;
 export const MAX_LISTINGS = 8;
 export const DODGE_CD = 2.8;
 export const DODGE_CHARGES = 2;

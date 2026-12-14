@@ -53,6 +53,9 @@ export type Character = {
   trim?: string;
   name?: string;
   elo?: number;
+  renames?: number;
+  /** Shared by all the player's characters, like gold */
+  bank?: Item[];
   /** The player's other characters, one per class, saved along with the active one */
   alts?: Character[];
 };
@@ -67,9 +70,10 @@ export const activate = (list: Character[], index: number): Character => ({
   ...list[index],
   gold: list.reduce((sum, c) => sum + (c.gold ?? 0), 0),
   honor: list.reduce((sum, c) => sum + (c.honor ?? 0), 0),
+  bank: list.flatMap((c) => c.bank ?? []),
   alts: list
     .filter((_, i) => i !== index)
-    .map((c) => ({ ...roster(c)[0], gold: 0, honor: 0 })),
+    .map((c) => ({ ...roster(c)[0], gold: 0, honor: 0, bank: [] })),
 });
 
 export const looksOf = (c: Character): Looks => ({
@@ -84,7 +88,14 @@ export const normalizeCharacter = (character: Character): Character => {
   character.alts = (character.alts ?? []).map((alt) => {
     character.gold = (character.gold ?? 0) + (alt.gold ?? 0);
     character.honor = (character.honor ?? 0) + (alt.honor ?? 0);
-    return normalizeCharacter({ ...alt, gold: 0, honor: 0, alts: [] });
+    character.bank = [...(character.bank ?? []), ...(alt.bank ?? [])];
+    return normalizeCharacter({
+      ...alt,
+      gold: 0,
+      honor: 0,
+      bank: [],
+      alts: [],
+    });
   });
   if (!character.alts.length) delete character.alts;
   character.inventory ??= [];
@@ -129,6 +140,8 @@ export const normalizeCharacter = (character: Character): Character => {
   Object.values(character.equipment).forEach(normalize);
   character.inventory.forEach(normalize);
   character.inventory.forEach((item) => item.contents?.forEach(normalize));
+  character.bank ??= [];
+  character.bank.forEach(normalize);
   character.listings.forEach(({ item }) => normalize(item));
   return character;
 };

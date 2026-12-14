@@ -37,6 +37,7 @@ import {
   DRAGON_POSITIONS,
   GATES,
   INVENTORY_SIZE,
+  BANK_SIZE,
   ARENA_DEFS,
   ARENA_RADIUS,
   HONOR_PIECE,
@@ -72,6 +73,7 @@ import {
   ULT_LEVEL,
   ULT_MIN_COMBO,
   VILLAGERS,
+  isShopRole,
   TOWN_FOLK,
   folkPath,
   VINTERDRAGEN,
@@ -177,6 +179,7 @@ const SOLO_BONUS = 1.25;
 const HEALER_DAMAGE = 0.66;
 const PARRY_WINDOW = 0.35;
 export const CLASS_CHANGE_COST_PER_LEVEL = 150;
+const RENAME_BASE_COST = 1000;
 const BOLT_SPEED = 520;
 const BOLT_TIME = 0.95;
 const BOLT_BURST_R = 60;
@@ -639,7 +642,13 @@ export const partyGroups = <T>(members: T[]) =>
     : [members];
 
 export type ChatChannel = 'world' | 'party';
-export type ChatLine = { from: number; name: string; text: string };
+export type ChatLine = {
+  from: number;
+  name: string;
+  text: string;
+  time?: number;
+  ch?: ChatChannel;
+};
 export type ChatMessage = {
   id: string;
   ch: ChatChannel;
@@ -1009,7 +1018,7 @@ export class Game {
     this.chat = chatHistory.map((line) => ({
       ...line,
       id: newId(),
-      ch: 'world' as const,
+      ch: line.ch ?? 'world',
       at: 0,
     }));
     relay.join(WORLD);
@@ -1386,7 +1395,7 @@ export class Game {
       ? VILLAGERS.filter((villager) => villager.id === villagerId)
       : VILLAGERS;
     villagers.forEach((villager) => {
-      if (villager.role === 'raids' || villager.role === 'arena') return;
+      if (!isShopRole(villager.role)) return;
       const stock = this.vendorStocks.get(villager.id);
       if (
         this.vendorLevels.get(villager.id) === this.c.level &&
@@ -2475,7 +2484,7 @@ export class Game {
     }
     this.nextChat = now + CHAT_COOLDOWN;
     if (ch === 'world')
-      this.relay.push('chat', { text: clean, nick: this.name });
+      this.relay.push('chat', { text: clean, nick: this.name, at: Date.now() });
     this.send(WORLD, {
       t: 'chat',
       ch,
@@ -2525,7 +2534,12 @@ export class Game {
     const next = others.length
       ? activate(
           [
-            { ...others[0], gold: this.c.gold, honor: this.c.honor },
+            {
+              ...others[0],
+              gold: this.c.gold,
+              honor: this.c.honor,
+              bank: this.c.bank,
+            },
             ...others.slice(1),
           ],
           0,
@@ -5037,6 +5051,48 @@ export class Game {
 
   get resetCost() {
     return RESET_COST_PER_LEVEL * this.c.level;
+  }
+
+  get atBank() {
+    return this.nearbyVillager?.role === 'bank';
+  }
+
+  /** Moves an item between the backpack and the bank, only while standing at the Bankier */
+  moveBank(itemId: string, toBank: boolean) {
+    if (!this.atBank) return;
+    const bank = (this.c.bank ??= []);
+    const from = toBank ? this.c.inventory : bank;
+    const to = toBank ? bank : this.c.inventory;
+    const index = from.findIndex((item) => item.id === itemId);
+    if (index < 0) return;
+    if (to.length >= (toBank ? BANK_SIZE : INVENTORY_SIZE)) {
+      this.say(toBank ? 'Banken er full.' : 'Ryggsekken er full.');
+      return;
+    }
+    to.push(...from.splice(index, 1));
+    this.save();
+  }
+
+  /** The first rename is free, then each one costs twice the last */
+  get renameCost() {
+    const done = this.c.renames ?? 0;
+    return done ? RENAME_BASE_COST * 2 ** (done - 1) : 0;
+  }
+
+  rename(value: string) {
+    const name = cleanName(value);
+    if (!name || name === this.name) return false;
+    if (this.c.gold < this.renameCost) {
+      this.say('Du har ikke nok gull.');
+      return false;
+    }
+    this.c.gold -= this.renameCost;
+    this.c.renames = (this.c.renames ?? 0) + 1;
+    this.c.name = name;
+    this.name = name;
+    this.say(`Du heter nå ${name}.`);
+    this.save();
+    return true;
   }
 
   get classChangeCost() {

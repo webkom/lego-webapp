@@ -1069,6 +1069,28 @@
   font-weight: 700;
 }
 
+.bankLayout {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: var(--spacing-md);
+}
+
+.renameForm {
+  display: flex;
+  gap: var(--spacing-sm);
+  align-items: center;
+}
+
+.renameForm input {
+  flex: 1;
+  min-width: 0;
+}
+
+.renameForm button {
+  flex: none;
+  white-space: nowrap;
+}
+
 .nameField {
   position: relative;
   display: inline-flex;
@@ -4481,6 +4503,12 @@
   box-shadow:
     0 0 0 3px var(--class),
     0 0 24px var(--class);
+}
+
+.podium strong,
+.podium > span:last-child {
+  padding: 1px 8px;
+  background: rgba(10, 20, 40, 0.78);
 }
 
 .podium strong {

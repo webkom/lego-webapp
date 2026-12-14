@@ -59,6 +59,8 @@ import {
   RaidMap,
   RaidsPanel,
   ArenaPanel,
+  RenamePanel,
+  BankPanel,
   ShopPanel,
   WorldMap,
 } from './Panels';
@@ -95,6 +97,7 @@ import {
   ULT_MIN_COMBO,
   cleanName,
   VILLAGERS,
+  isShopRole,
   isDragonRaid,
   makeWeapon,
   xpNext,
@@ -103,7 +106,15 @@ import { Game, partyGroups } from './game';
 import { isCoreIcon } from './pixelIcons';
 import { draw, drawSelectScene, previewSprite } from './render';
 import type { Character } from './character';
-import type { BaseSkill, Cls, Item, Looks, RaidKind, SkillKey } from './data';
+import type {
+  BaseSkill,
+  Cls,
+  Item,
+  Looks,
+  RaidKind,
+  SkillKey,
+  VillagerRole,
+} from './data';
 import type { ChatLine, LeaderboardEntry } from './game';
 import type { CoreIcon } from './pixelIcons';
 import type { View } from './render';
@@ -131,7 +142,18 @@ type Panel =
   | 'talents'
   | 'leaderboard'
   | 'arena'
+  | 'rename'
+  | 'bank'
   | null;
+
+const villagerPanel = (role: VillagerRole): Panel =>
+  role === 'names'
+    ? 'rename'
+    : role === 'bank'
+      ? 'bank'
+      : role === 'arena'
+        ? 'arena'
+        : 'raids';
 
 const MENU: [Exclude<Panel, null>, LucideIcon, string, string][] = [
   ['inventory', Backpack, 'Ryggsekk', 'I'],
@@ -876,9 +898,9 @@ const GameView = ({
   character: Character;
   chatHistory: ChatLine[];
   leaderboard: LeaderboardEntry[];
-  onDelete: (next: Character | null) => void;
+  onDelete: (next: Character | null, chat: ChatLine[]) => void;
   onIdle: () => void;
-  onSwitch: () => void;
+  onSwitch: (chat: ChatLine[]) => void;
 }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const chatRef = useRef<HTMLInputElement>(null);
@@ -1075,8 +1097,8 @@ const GameView = ({
           setPanel((p) => (p === 'auction' ? null : 'auction'));
         } else {
           const villager = game.nearbyVillager ?? VILLAGERS[0];
-          if (villager.role === 'raids' || villager.role === 'arena') {
-            const target = villager.role;
+          if (!isShopRole(villager.role)) {
+            const target = villagerPanel(villager.role);
             setPanel((p) => (p === target ? null : target));
           } else {
             setShopVillager(villager.id);
@@ -1248,7 +1270,7 @@ const GameView = ({
                     if (key === 'shop') {
                       const nearby = game.nearbyVillager;
                       const villager =
-                        nearby && nearby.role !== 'raids'
+                        nearby && isShopRole(nearby.role)
                           ? nearby
                           : VILLAGERS[0];
                       setShopVillager(villager.id);
@@ -1699,8 +1721,8 @@ const GameView = ({
             type="button"
             className={styles.villagerHint}
             onClick={() => {
-              if (villager.role === 'raids' || villager.role === 'arena') {
-                setPanel(villager.role);
+              if (!isShopRole(villager.role)) {
+                setPanel(villagerPanel(villager.role));
               } else {
                 setShopVillager(villager.id);
                 setPanel('shop');
@@ -1714,6 +1736,14 @@ const GameView = ({
             ) : villager.role === 'arena' ? (
               <>
                 Trykk <kbd>B</kbd> for å åpne arenaen
+              </>
+            ) : villager.role === 'names' ? (
+              <>
+                Trykk <kbd>B</kbd> for å bytte navn
+              </>
+            ) : villager.role === 'bank' ? (
+              <>
+                Trykk <kbd>B</kbd> for å åpne banken
               </>
             ) : (
               <>
@@ -1934,7 +1964,7 @@ const GameView = ({
           touch && styles.touchModal,
           panel === 'auction' || panel === 'talents' || panel === 'leaderboard'
             ? styles.auctionModal
-            : panel === 'inventory'
+            : panel === 'inventory' || panel === 'bank'
               ? styles.invModal
               : panel === 'customize'
                 ? styles.characterModal
@@ -1954,6 +1984,8 @@ const GameView = ({
             talents: `Talenter for ${CLASS_NAMES[game.c.cls]}`,
             leaderboard: 'Toppliste',
             arena: 'PvP-arena',
+            rename: 'Bytt navn',
+            bank: 'Bank',
             shop: `Handel med ${
               VILLAGERS.find((villager) => villager.id === shopVillager)
                 ?.name ?? VILLAGERS[0].name
@@ -1977,12 +2009,12 @@ const GameView = ({
               const next = game.deleteCharacter();
               game.goodbye();
               setPanel(null);
-              onDelete(next);
+              onDelete(next, game.chat);
             }}
             onSwitch={() => {
               game.goodbye();
               setPanel(null);
-              onSwitch();
+              onSwitch(game.chat);
             }}
           />
         )}
@@ -1995,6 +2027,10 @@ const GameView = ({
             <WorldMap game={game} large />
           ))}
         {panel === 'arena' && <ArenaPanel game={game} />}
+        {panel === 'bank' && <BankPanel game={game} />}
+        {panel === 'rename' && (
+          <RenamePanel game={game} onDone={() => setPanel(null)} />
+        )}
         {panel === 'raids' && (
           <RaidsPanel
             game={game}
@@ -2075,6 +2111,8 @@ const JuleRpg = ({ onComplete }: Props) => {
             cleanName((entry.value as { nick?: string } | null)?.nick) ||
             entry.name,
           text: String((entry.value as { text?: string } | null)?.text ?? ''),
+          time:
+            Number((entry.value as { at?: number } | null)?.at) || undefined,
         })),
         leaderboard,
       });
@@ -2166,11 +2204,14 @@ const JuleRpg = ({ onComplete }: Props) => {
       relay={relay}
       character={loaded.character}
       chatHistory={loaded.chat}
-      onDelete={(next) => {
-        setLoaded({ ...loaded, character: next });
+      onDelete={(next, chat) => {
+        setLoaded({ ...loaded, character: next, chat });
         setChosen(false);
       }}
-      onSwitch={() => setChosen(false)}
+      onSwitch={(chat) => {
+        setLoaded({ ...loaded, chat });
+        setChosen(false);
+      }}
       onIdle={() => {
         setIdled(true);
         setStarted(false);

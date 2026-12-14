@@ -41,6 +41,9 @@ import {
 } from './character';
 import {
   ACCESSORIES,
+  BANK_SIZE,
+  cleanName,
+  NAME_MAX,
   FACES,
   FACE_NAMES,
   HATS,
@@ -1515,6 +1518,103 @@ export const LooksPicker = ({
         onPick={(trim) => set({ trim })}
         custom
       />
+    </div>
+  );
+};
+
+export const BankPanel = ({ game }: { game: Game }) => {
+  const c = game.c;
+  const bank = c.bank ?? [];
+  if (!game.atBank)
+    return (
+      <p className={styles.itemMeta}>Gå til Bankieren for å bruke banken.</p>
+    );
+  const grid = (items: Item[], size: number, toBank: boolean) => (
+    <div className={styles.bag}>
+      {Array.from({ length: Math.max(size, items.length) }, (_, i) => {
+        const item = items[i] ?? null;
+        return (
+          <Cell
+            key={item?.id ?? `empty-${i}`}
+            slot={null}
+            item={item}
+            cls={c.cls}
+            selected={false}
+            onSelect={() => item && game.moveBank(item.id, toBank)}
+          />
+        );
+      })}
+    </div>
+  );
+  return (
+    <div className={cx(styles.panelBody, styles.bankLayout)}>
+      <section>
+        <div className={styles.sectionHead}>
+          <strong>Bank</strong>
+          <span className={styles.tag}>
+            {bank.length}/{BANK_SIZE}
+          </span>
+          <span className={styles.itemMeta}>Delt mellom karakterene dine</span>
+        </div>
+        {grid(bank, BANK_SIZE, false)}
+      </section>
+      <section>
+        <div className={styles.sectionHead}>
+          <strong>Ryggsekk</strong>
+          <span className={styles.tag}>
+            {c.inventory.length}/{INVENTORY_SIZE}
+          </span>
+          <span className={styles.itemMeta}>
+            Klikk en ting for å flytte den
+          </span>
+        </div>
+        {grid(c.inventory, INVENTORY_SIZE, true)}
+      </section>
+    </div>
+  );
+};
+
+export const RenamePanel = ({
+  game,
+  onDone,
+}: {
+  game: Game;
+  onDone: () => void;
+}) => {
+  const [value, setValue] = useState(game.name);
+  const cost = game.renameCost;
+  const name = cleanName(value);
+  const valid = Boolean(name) && name !== game.name;
+  return (
+    <div className={styles.panelBody}>
+      <p className={styles.itemMeta}>
+        {cost
+          ? `Å bytte navn koster ${cost} gull. Prisen dobles hver gang.`
+          : 'Første navnebytte er gratis. Etter det koster det gull, og prisen dobles hver gang.'}
+      </p>
+      <form
+        className={styles.renameForm}
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (valid && game.rename(value)) onDone();
+        }}
+      >
+        <input
+          className={styles.nameInput}
+          value={value}
+          maxLength={NAME_MAX}
+          aria-label="Nytt navn"
+          onChange={(e) => setValue(e.target.value)}
+        />
+        <Button
+          disabled={!valid || game.c.gold < cost}
+          onPress={() => {
+            if (valid && game.rename(value)) onDone();
+          }}
+        >
+          {cost ? `Bytt navn · ${cost} gull` : 'Bytt navn · gratis'}
+        </Button>
+      </form>
     </div>
   );
 };
