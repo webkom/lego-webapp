@@ -214,6 +214,7 @@ export const AVALANCHE_TIME = 0.95;
 const SMOKE_R = 150;
 const DP_REDUCTION = 0.75;
 const TANK_DODGE_COST = 35;
+const RAID_LEVEL_SLACK = 10;
 /** Seconds a world boss waits with nobody nearby before it resets */
 const BAM_RESET_AFTER = 5;
 /** Extra damage a blocking tank takes per ally sheltering behind them */
@@ -1743,9 +1744,26 @@ export class Game {
     );
   }
 
+  /** Up to 10 levels below the recommended range may join, so nobody gets carried from level 1 */
+  raidMinLevel(kind: QueueKind) {
+    return isArenaKind(kind)
+      ? 1
+      : Math.max(1, RAID_DEFS[kind].recommended[0] - RAID_LEVEL_SLACK);
+  }
+
+  groupMeetsLevel(kind: QueueKind) {
+    const min = this.raidMinLevel(kind);
+    return this.raidGroup.every(
+      (id) =>
+        (id === this.uid ? this.c.level : (this.remotes.get(id)?.lvl ?? 0)) >=
+        min,
+    );
+  }
+
   canStartRaid(kind: QueueKind) {
     return (
       this.raidUnlocked(kind) &&
+      this.groupMeetsLevel(kind) &&
       !this.raid &&
       !this.duel &&
       !this.tutorial &&
@@ -1755,13 +1773,7 @@ export class Game {
   }
 
   canQueue(kind: QueueKind) {
-    if (isArenaKind(kind)) return true;
-    const min = RAID_DEFS[kind].recommended[0];
-    return this.raidGroup.every(
-      (id) =>
-        (id === this.uid ? this.c.level : (this.remotes.get(id)?.lvl ?? 0)) >=
-        min,
-    );
+    return this.groupMeetsLevel(kind);
   }
 
   joinQueue(kind: QueueKind) {

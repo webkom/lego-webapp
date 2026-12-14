@@ -2326,6 +2326,14 @@ export const RaidsPanel = ({
                 <span className={styles.tag}>
                   Anbefalt {lo}–{hi}
                 </span>
+                <span
+                  className={cx(
+                    styles.tag,
+                    !game.groupMeetsLevel(kind) && styles.danger,
+                  )}
+                >
+                  Krever nivå {game.raidMinLevel(kind)}
+                </span>
                 <span className={styles.tag}>Utstyr {def.gear}</span>
                 <span className={styles.tag}>
                   <Users size={12} /> Maks {def.maxPlayers}
@@ -2346,7 +2354,7 @@ export const RaidsPanel = ({
                   content={
                     game.canQueue(kind)
                       ? 'Finn andre spillere til raiden'
-                      : `Kø krever nivå ${lo}. Du kan fortsatt starte selv.`
+                      : `Alle i gruppen må være minst nivå ${game.raidMinLevel(kind)}.`
                   }
                 >
                   <Button
@@ -2354,7 +2362,7 @@ export const RaidsPanel = ({
                     disabled={!canStart || !game.canQueue(kind)}
                     onPress={() => game.joinQueue(kind)}
                   >
-                    {game.canQueue(kind) ? 'Still i kø' : `Kø fra nivå ${lo}`}
+                    Still i kø
                   </Button>
                 </Tooltip>
               )}
