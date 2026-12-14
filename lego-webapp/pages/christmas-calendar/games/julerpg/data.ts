@@ -1567,10 +1567,23 @@ export const CHARM_DROP_MOB = 0.015;
 export const CHARM_DROP_BOSS = 0.2;
 export const CHARM_BREAK = 0.5;
 
-export const makeAuroraCharm = (cls: Cls): Item => {
+export const makeAuroraCharm = (cls: Cls) =>
+  makeClassCharm(cls, 'Nordlysstjerne', 1.3, 'hjort');
+
+/** Urelgen's prize: a little better than a normal charm, below Nordlysstjerne */
+export const makeUrelgenCharm = (cls: Cls) =>
+  makeClassCharm(cls, 'Urelgens gevir', 1.15);
+
+const makeClassCharm = (
+  cls: Cls,
+  name: string,
+  mult: number,
+  source?: RaidKind,
+): Item => {
   const charm = CHARMS.find((c) => c.cls === cls) ?? CHARMS[0];
   const level = HJORT.level;
-  const scale = (value: number) => Math.round(value * (0.5 + level / 20) * 1.3);
+  const scale = (value: number) =>
+    Math.round(value * (0.5 + level / 20) * mult);
   return addBonuses({
     id: newId(),
     type: 'charm',
@@ -1580,8 +1593,8 @@ export const makeAuroraCharm = (cls: Cls): Item => {
     rarity: 'mythic',
     level,
     upgrade: 0,
-    name: 'Nordlysstjerne',
-    source: 'hjort',
+    name,
+    source,
     atk: scale(charm.atk),
     def: scale(charm.def),
     hp: scale(charm.hp),

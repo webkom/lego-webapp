@@ -61,6 +61,7 @@ import {
   HJORT_COLOR_NAMES,
   REDET,
   makeAuroraCharm,
+  makeUrelgenCharm,
   MOB_TYPES,
   OVERWORLD,
   PERFECT_BLOCK_WINDOW,
@@ -218,6 +219,17 @@ const DUEL_INVITE_TTL = 30;
 const ELO_START = 1000;
 const ELO_K = 32;
 const SCROLL_DROP = 0.4;
+
+/** One id from [id, weight] pairs, more weight meaning more likely */
+const pickByWeight = (entries: [number, number][]) => {
+  const total = entries.reduce((sum, [, weight]) => sum + weight, 0);
+  let roll = Math.random() * total;
+  for (const [id, weight] of entries) {
+    roll -= weight;
+    if (roll <= 0) return id;
+  }
+  return entries.at(-1)?.[0] ?? null;
+};
 const DP_DURATION = 5;
 const DP_RADIUS = 300;
 const UTFALL_WINDOW = 0.4;
@@ -3534,6 +3546,7 @@ export class Game {
             bam.bam,
             now,
             typeof data.scrollFor === 'number' ? data.scrollFor : null,
+            typeof data.charmFor === 'number' ? data.charmFor : null,
           );
         break;
       }
@@ -4788,30 +4801,34 @@ export class Game {
     );
     const contributors = weighted.map(([id]) => id);
     if (!contributors.includes(this.uid)) contributors.push(this.uid);
-    let scrollFor: number | null = null;
-    if (Math.random() < SCROLL_DROP && weighted.length) {
-      const total = weighted.reduce((sum, [, damage]) => sum + damage, 0);
-      let roll = Math.random() * total;
-      for (const [id, damage] of weighted) {
-        roll -= damage;
-        if (roll <= 0) {
-          scrollFor = id;
-          break;
-        }
-      }
-      scrollFor ??= weighted[weighted.length - 1][0];
-    }
+    const scrollFor =
+      Math.random() < SCROLL_DROP ? pickByWeight(weighted) : null;
+    const charmFor =
+      def.id === 'urelgen'
+        ? pickByWeight(
+            Object.entries(enemy.damage ?? {})
+              .map(([id, damage]): [number, number] => [Number(id), damage])
+              .filter(([id]) => contributors.includes(id)),
+          )
+        : null;
     this.send(regionRoom(def.region), {
       t: 'bam_died',
       id: enemy.id,
       contributors,
       respawnIn: def.respawn,
       scrollFor,
+      charmFor,
     });
-    if (contributors.includes(this.uid)) this.rewardBam(def, now, scrollFor);
+    if (contributors.includes(this.uid))
+      this.rewardBam(def, now, scrollFor, charmFor);
   }
 
-  private rewardBam(def: BamDef, now: number, scrollFor: number | null = null) {
+  private rewardBam(
+    def: BamDef,
+    now: number,
+    scrollFor: number | null = null,
+    charmFor: number | null = null,
+  ) {
     const first = !(this.c.bamKills[def.id] > 0);
     this.c.bamKills[def.id] = (this.c.bamKills[def.id] ?? 0) + 1;
     const gold = Math.round(
@@ -4824,15 +4841,18 @@ export class Game {
       this.hp = this.maxHp;
       this.say(`Nivå ${this.c.level}!`, now);
     }
-    const item = makeSetItem(
-      setForLevel(def.level),
-      pickArmorSlot(),
-      def.level,
-    );
-    if (first || Math.random() < 0.35) this.gain(item, now, true);
-    if (Math.random() < 0.45) this.gain(rollMobLoot(def.level), now, true);
-    if (def.id === 'urelgen')
-      this.gain(makeMaterial('himmelsplint', rand(2, 4)), now, true);
+    const item =
+      def.id === 'urelgen'
+        ? makeUrelgenCharm(this.c.cls)
+        : makeSetItem(setForLevel(def.level), pickArmorSlot(), def.level);
+    if (
+      def.id === 'urelgen'
+        ? charmFor === this.uid
+        : first || Math.random() < 0.35
+    )
+      this.gain(item, now, true);
+    if (def.id !== 'urelgen' && Math.random() < 0.45)
+      this.gain(rollMobLoot(def.level), now, true);
     if (scrollFor === this.uid) {
       const scroll = makeUpgradeScroll();
       this.gain(scroll, now, true);
