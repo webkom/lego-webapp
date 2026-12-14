@@ -192,6 +192,7 @@ const HEAL_CRIT_MULT = 1.6;
 const DRAGON_LEASH = 190;
 const SOLO_BONUS = 1.25;
 const HEALER_DAMAGE = 0.66;
+const TANK_DAMAGE = 1.15;
 const PARRY_WINDOW = 0.35;
 export const CLASS_CHANGE_COST_PER_LEVEL = 150;
 /** Share of Bakhold's cooldown that always has to pass, however many crits land */
@@ -4636,6 +4637,7 @@ export class Game {
     }
     let dmg = mult * attack(this.c) * rand(0.9, 1.1);
     if (this.c.cls === 'healer') dmg *= HEALER_DAMAGE;
+    if (this.c.cls === 'tank') dmg *= TANK_DAMAGE;
     if (!this.raid && this.c.cls !== 'damage') dmg *= SOLO_BONUS;
     if (now < this.blessUntil) dmg *= 1 + this.blessPower;
     if (now < this.ultBuffUntil) dmg *= 1 + this.mod('ultBuff');
@@ -5092,7 +5094,12 @@ export class Game {
 
   private baseSkillInfo(skill: SkillKey, now: number) {
     const atk = attack(this.c);
-    const scale = this.c.cls === 'healer' ? HEALER_DAMAGE : 1;
+    const scale =
+      this.c.cls === 'healer'
+        ? HEALER_DAMAGE
+        : this.c.cls === 'tank'
+          ? TANK_DAMAGE
+          : 1;
     const hit = (mult: number) => String(Math.round(atk * mult * scale));
     const heals = (mult: number) =>
       String(Math.round(atk * mult * (1 + this.mod('heal'))));
