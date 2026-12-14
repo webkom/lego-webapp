@@ -430,6 +430,9 @@ export const BASE_HP: Record<Cls, number> = {
 };
 export const SPEED = 220;
 export const BLOCK_SPEED = 90;
+/** Bump when deploying, so players still on older code are asked to reload */
+export const GAME_VERSION = 2;
+
 export const INVENTORY_SIZE = 32;
 export const BANK_SIZE = 64;
 export const MAX_LISTINGS = 8;
@@ -2327,8 +2330,8 @@ export const shieldPower = (shield: Item | null) =>
   shield?.wclass === 'shield' ? shield.block || expectedBlock(shield) : 0;
 
 export const BLOCK_ENERGY = 100;
-export const BLOCK_DRAIN = 5;
-export const BLOCK_HIT_COST = 6;
+export const BLOCK_DRAIN = 8;
+export const BLOCK_HIT_COST = 9;
 export const BLOCK_MIN_START = 15;
 export const BLOCK_REGEN = 30;
 export const BLOCK_REGEN_DELAY = 1;
@@ -2341,7 +2344,9 @@ export const blockStats = (
   attackerLevel: number,
   maxHp: number,
 ) => {
-  const quality = power / (blockBase(level) * RARITY_MULT.rare);
+  const raw = power / (blockBase(level) * RARITY_MULT.rare);
+  // Better shields still block more, but rarity and item level no longer stack up to near-immunity
+  const quality = raw > 1 ? Math.sqrt(raw) : raw;
   const edge = clamp(Math.pow(1.07, level - attackerLevel), 0.4, 1.6);
   return {
     threshold: maxHp * 0.08 * quality * edge,
@@ -2433,7 +2438,7 @@ export const HJORT = {
   name: 'Nordlyshjorten',
   level: 80,
   hp: 6_000_000,
-  dmgScale: 20,
+  dmgScale: 23,
   speed: 110,
   maxPlayers: 5,
   unlockLevel: 65,
@@ -2471,8 +2476,8 @@ export const VINTERDRAGEN = {
   dragonHp20: 1_530_000,
   sealHp6: 370_000,
   sealHp20: 610_000,
-  dmgScale6: 26,
-  dmgScale20: 30,
+  dmgScale6: 30,
+  dmgScale20: 35,
   timeLimit6: 720,
   timeLimit20: 900,
 };

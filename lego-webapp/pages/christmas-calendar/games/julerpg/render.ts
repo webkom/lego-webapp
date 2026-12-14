@@ -1878,14 +1878,14 @@ const drawMechaArena = (
       zone.y,
       zone.r,
     );
-    glow.addColorStop(0, 'rgba(120, 255, 110, 0.38)');
-    glow.addColorStop(0.7, 'rgba(80, 200, 70, 0.22)');
-    glow.addColorStop(1, 'rgba(80, 200, 70, 0)');
+    glow.addColorStop(0, 'rgba(255, 196, 0, 0.38)');
+    glow.addColorStop(0.7, 'rgba(210, 150, 0, 0.22)');
+    glow.addColorStop(1, 'rgba(210, 150, 0, 0)');
     ctx.fillStyle = glow;
     ctx.beginPath();
     ctx.arc(zone.x, zone.y, zone.r, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = 'rgba(120, 255, 110, 0.45)';
+    ctx.strokeStyle = 'rgba(255, 196, 0, 0.45)';
     ctx.lineWidth = 2;
     ctx.stroke();
   });
@@ -4930,7 +4930,11 @@ const drawTelegraph = (
     return;
   }
   const p = Math.max(0, Math.min(1, (now - t.start) / (t.end - t.start)));
-  const rgb = t.toxic ? '120, 255, 110' : '255, 40, 40';
+  const rgb = t.toxic
+    ? '255, 196, 0'
+    : t.unavoidable
+      ? '140, 0, 24'
+      : '255, 40, 40';
   const flash = p > 0.75 ? 0.25 * Math.abs(Math.sin(now * 30)) : 0;
   ctx.fillStyle = `rgba(${rgb}, ${0.16 + flash})`;
   teleShape(ctx, t);
@@ -4950,7 +4954,7 @@ const drawTeleBurst = (
 ) => {
   ctx.save();
   ctx.globalAlpha = 1 - age;
-  ctx.fillStyle = t.toxic ? '#b6ff9e' : age < 0.3 ? '#fff3e0' : '#ff7043';
+  ctx.fillStyle = t.toxic ? '#ffe082' : age < 0.3 ? '#fff3e0' : '#ff7043';
   teleShape(ctx, t);
   ctx.fill('evenodd');
   ctx.restore();

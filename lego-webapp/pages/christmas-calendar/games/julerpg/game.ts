@@ -37,6 +37,7 @@ import {
   DRAGON_POSITIONS,
   GATES,
   INVENTORY_SIZE,
+  GAME_VERSION,
   BANK_SIZE,
   ARENA_DEFS,
   ARENA_RADIUS,
@@ -186,7 +187,7 @@ const BOLT_SPEED = 520;
 const BOLT_TIME = 0.95;
 const BOLT_BURST_R = 60;
 const BOLT_BURST_DMG = 0.3;
-const BOLT_BURST_HEAL = 0.2;
+const BOLT_BURST_HEAL = 0.15;
 const EXPOSE_BONUS = 0.05;
 const EXPOSE_TIME = 8;
 const QUEUE_BEAT = 3;
@@ -212,6 +213,7 @@ export const AVALANCHE_REACH = 450;
 export const AVALANCHE_TIME = 0.95;
 const SMOKE_R = 150;
 const DP_REDUCTION = 0.75;
+const TANK_DODGE_COST = 35;
 /** Seconds a world boss waits with nobody nearby before it resets */
 const BAM_RESET_AFTER = 5;
 /** Extra damage a blocking tank takes per ally sheltering behind them */
@@ -389,6 +391,8 @@ export type Telegraph = {
   slow?: number;
   slowFactor?: number;
   bleed?: boolean;
+  /** Rolling and parrying don't help; get out or block */
+  unavoidable?: boolean;
 };
 
 type Projectile = {
@@ -867,6 +871,9 @@ export class Game {
   bleedUntil = 0;
   private nextBleed = 0;
   private lastPerfectAt = -1;
+  /** Someone is running a newer version of the game */
+  outdated = false;
+
   /** Another player's outfit, asked for with inspect() */
   inspected: {
     uid: number;
@@ -921,8 +928,15 @@ export class Game {
     echoes: number;
     echoAt: number;
   } | null = null;
-  private dots: { id: string; until: number; next: number; mult: number }[] =
-    [];
+  private dots: {
+    id: string;
+    until: number;
+    next: number;
+    mult: number;
+    crit?: boolean;
+  }[] = [];
+  /** Only Bakhold and Skyggedans get the bonus for hitting from behind */
+  private backstabbing = false;
   thrall: {
     x: number;
     y: number;
@@ -2825,6 +2839,7 @@ export class Game {
         }
         break;
       case 'here':
+        if (num(data.v) > GAME_VERSION) this.outdated = true;
         if (room === WORLD)
           this.online.set(from, {
             at: now,
@@ -4254,7 +4269,9 @@ export class Game {
     const rage = this.mod('rage');
     if (rage)
       dmg *= 1 + 0.02 * Math.floor((1 - this.hp / this.maxHp) * 10) * rage;
-    const back = isBackAttack(this.x, this.y, enemy.x, enemy.y, enemy.ang);
+    const back =
+      this.backstabbing &&
+      isBackAttack(this.x, this.y, enemy.x, enemy.y, enemy.ang);
     const crit =
       forceCrit ||
       (this.nextCrit && !dot) ||
@@ -4277,12 +4294,20 @@ export class Game {
         );
       }
       if (this.mod('bleed') && !dot) {
-        this.dots.push({
-          id: enemy.id,
-          until: now + 3,
-          next: now + 0.5,
-          mult: (mult * this.mod('bleed')) / 6,
-        });
+        const bleed = (mult * this.mod('bleed')) / 6;
+        const old = this.dots.find((d) => d.crit && d.id === enemy.id);
+        if (old) {
+          old.until = now + 3;
+          old.mult = Math.max(old.mult, bleed);
+        } else {
+          this.dots.push({
+            id: enemy.id,
+            until: now + 3,
+            next: now + 0.5,
+            mult: bleed,
+            crit: true,
+          });
+        }
       }
     }
     if (this.mod('lifesteal') && !this.dead) {
@@ -4652,8 +4677,15 @@ export class Game {
     ): { text: string; stats: [string, string][] } => ({ text, stats });
     if (skill === 'dodge')
       return info(
-        'Rull dit du går og unngå all skade et øyeblikk. Du kan rulle to ganger på rad før den lades opp igjen.',
-        [['Usårbar', secs(0.35)], ['Andre rull innen', secs(DODGE_WINDOW)], cd],
+        `Rull dit du går og unngå all skade et øyeblikk. Du kan rulle to ganger på rad før den lades opp igjen.${this.c.cls === 'tank' ? ' Bruker blokk-energi.' : ''}`,
+        [
+          ['Usårbar', secs(0.35)],
+          ['Andre rull innen', secs(DODGE_WINDOW)],
+          ...(this.c.cls === 'tank'
+            ? [['Energi', String(TANK_DODGE_COST)] as [string, string]]
+            : []),
+          cd,
+        ],
       );
     const spinCycle = this.mod('spinEvery') ? 2 : 3;
     const talent = this.activeTalent(skill);
@@ -5098,6 +5130,7 @@ export class Game {
   }
 
   dodgeCharges(now: number) {
+    if (this.c.cls === 'tank' && this.blockEnergy < TANK_DODGE_COST) return 0;
     if (now < this.dodgeWindow) return 1;
     return now >= (this.cds.dodge ?? 0) ? DODGE_CHARGES : 0;
   }
@@ -5303,6 +5336,10 @@ export class Game {
       this.cds.dodge = Math.max(now, this.dodgeWindow) + this.dodgeCooldown;
       this.iframesUntil = now + 0.35;
       this.dodgeAt = now;
+      if (this.c.cls === 'tank') {
+        this.blockEnergy -= TANK_DODGE_COST;
+        this.blockRestAt = now + BLOCK_REGEN_DELAY;
+      }
       if (this.mod('dodgeParry')) this.cds.secondary = 0;
       this.fire('dodge', now);
       this.dash = {
@@ -5612,7 +5649,7 @@ export class Game {
         this.lastSkill = 'kampform';
         this.applyBuff(
           'kampform',
-          { dmg: 0.25, crit: 20, critDmg: 0.3, haste: 25, cdr: 0.3 },
+          { dmg: 0.25, crit: 20, critDmg: 0.15, haste: 25, cdr: 0.3 },
           10,
           now,
         );
@@ -6410,7 +6447,9 @@ export class Game {
       r: 70,
       arc: rad(80),
     });
+    this.backstabbing = true;
     this.strike(target, mult, now);
+    this.backstabbing = false;
     this.addCombo(2, now);
     return target;
   }
@@ -6623,6 +6662,7 @@ export class Game {
       this.nextHere = now + ONLINE_BEAT;
       this.send(WORLD, {
         t: 'here',
+        v: GAME_VERSION,
         cls: this.c.cls,
         lvl: this.c.level,
         gl: gearScore(this.c),
@@ -6922,7 +6962,8 @@ export class Game {
             });
           }
         }
-        if (p.heals) this.boltBurst(p.x, p.y, p.mult, now, hit.id);
+        if (p.heals)
+          this.boltBurst(p.x, p.y, p.mult, now, hit.id, !p.hits?.length);
         if (!p.pierce) return false;
         p.hits = [...(p.hits ?? []), hit.id];
       }
@@ -6955,6 +6996,7 @@ export class Game {
     mult: number,
     now: number,
     skip?: string,
+    heals = true,
   ) {
     this.fx.push({
       kind: 'impact',
@@ -6967,6 +7009,7 @@ export class Game {
     this.enemies
       .filter((e) => e.id !== skip && dist(e.x, e.y, x, y) < BOLT_BURST_R)
       .forEach((e) => this.strike(e, mult * BOLT_BURST_DMG, now));
+    if (!heals) return;
     this.allies
       .filter((m) => !m.dead && dist(m.x, m.y, x, y) < BOLT_BURST_R)
       .forEach((m) =>
@@ -7006,7 +7049,7 @@ export class Game {
           src.x,
           src.y,
           now,
-          false,
+          t.unavoidable ?? false,
           undefined,
           src.lvl,
         );
@@ -7084,6 +7127,7 @@ export class Game {
       slow?: number;
       slowFactor?: number;
       bleed?: boolean;
+      unavoidable?: boolean;
     } = {},
   ) {
     const dragonRaid = this.raid && isDragonRaid(this.raid.kind);
@@ -7129,6 +7173,7 @@ export class Game {
       slow: options.slow,
       slowFactor: options.slowFactor,
       bleed: options.bleed,
+      unavoidable: options.unavoidable,
       r2: 0,
       ang: 0,
       arc: 0,
@@ -8262,12 +8307,16 @@ export class Game {
         }),
       );
     } else {
-      this.addTelegraph('ring', now, 1.2 * pace, 160, boss.id, {
-        x: boss.x,
-        y: boss.y,
-        r: 320,
-        r2: 130,
-      });
+      this.addTelegraph(
+        'ring',
+        now,
+        1.2 * pace,
+        160,
+        boss.id,
+        { x: boss.x, y: boss.y, r: 320, r2: 130 },
+        0,
+        { unavoidable: true },
+      );
       [0, 1, 2, 3].forEach((i) =>
         this.addTelegraph(
           'circle',
@@ -8744,14 +8793,23 @@ export class Game {
       boss.lastPattern = pattern;
       if (pattern === 'sweep') {
         [0, 1].forEach((i) =>
-          this.addTelegraph('arc', now, (2 + i * 0.6) * haste, 240, boss.id, {
-            x: boss.x,
-            y: boss.y,
-            r: 380,
-            r2: 60,
-            ang: boss.ang + i * Math.PI,
-            arc: rad(200),
-          }),
+          this.addTelegraph(
+            'arc',
+            now,
+            (2 + i * 0.6) * haste,
+            240,
+            boss.id,
+            {
+              x: boss.x,
+              y: boss.y,
+              r: 380,
+              r2: 60,
+              ang: boss.ang + i * Math.PI,
+              arc: rad(200),
+            },
+            0,
+            { unavoidable: true },
+          ),
         );
         this.raidShout('Gevirsveip!', now);
         boss.busyUntil = now + 2.8 * haste;
@@ -8774,6 +8832,7 @@ export class Game {
                 ang: base + (i * Math.PI) / 2 + (set * Math.PI) / 4,
               },
               set * 1.8 * haste,
+              { unavoidable: true },
             ),
           ),
         );

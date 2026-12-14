@@ -1308,6 +1308,15 @@ const GameView = ({
         </div>
       </div>
 
+      {game.outdated && (
+        <div className={styles.banner}>
+          <Icon iconNode={<Sparkles />} size={18} />
+          <span>Det er kommet en ny versjon av spillet.</span>
+          <Button success onPress={() => window.location.reload()}>
+            Last inn på nytt
+          </Button>
+        </div>
+      )}
       {now - lastInput.current > IDLE_KICK - IDLE_WARN && (
         <div className={styles.banner}>
           <Icon iconNode={<Hourglass />} size={18} />

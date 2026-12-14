@@ -12,6 +12,7 @@ import {
   Hourglass,
   Info,
   ChevronUp,
+  Dices,
   Eye,
   Shield,
   Store,
@@ -73,6 +74,7 @@ import {
   VILLAGERS,
   canUpgrade,
   canReroll,
+  rerollCost,
   RARITY_COLORS,
   RARITY_NAMES,
   SLOT_NAMES,
@@ -257,6 +259,22 @@ const ItemDetail = ({
       )}
       <div className={styles.detailActions}>{children}</div>
     </div>
+  );
+};
+
+const RerollButton = ({ game, item }: { game: Game; item: Item }) => {
+  if (!isGear(item) || !canReroll(item)) return null;
+  const cost = rerollCost(item);
+  return (
+    <Tooltip
+      containerClassName={styles.tipLayer}
+      content="Rull bonusene på nytt med en gang"
+    >
+      <Button disabled={game.c.gold < cost} onPress={() => game.reroll(item)}>
+        <Dices size={16} />
+        Rull bonus · {cost} g
+      </Button>
+    </Tooltip>
   );
 };
 
@@ -1014,6 +1032,7 @@ export const InventoryPanel = ({ game }: { game: Game }) => {
                   item={selected}
                   onOpen={() => openForge(selected.id)}
                 />
+                <RerollButton game={game} item={selected} />
               </>
             ) : (
               <>
@@ -1049,6 +1068,7 @@ export const InventoryPanel = ({ game }: { game: Game }) => {
                       item={selected}
                       onOpen={() => openForge(selected.id)}
                     />
+                    <RerollButton game={game} item={selected} />
                   </>
                 )}
                 <span className={styles.detailSpacer} />

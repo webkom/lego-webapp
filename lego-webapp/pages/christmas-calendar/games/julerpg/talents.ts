@@ -281,7 +281,7 @@ export const ULTS: Record<Cls, Talent[]> = {
       'ult',
       'kampform',
       'Kampform',
-      '+25% skade, +20 teknikk, 30% mer kritisk skade og +25% angrepshastighet i 10 s, og alle ferdigheter lades 30% raskere. Du samler ikke combo.',
+      '+25% skade, +20 teknikk, 15% mer kritisk skade og +25% angrepshastighet i 10 s, og alle ferdigheter lades 30% raskere. Du samler ikke combo.',
       Flame,
       60,
     ),
@@ -649,8 +649,8 @@ export const TALENT_TREES: Record<Cls, Talent[][]> = {
           Waves,
           { huggCdr: 0.3 },
         ),
-        t('snikmorder', 'Snikmorder', 'Bakhold lades 40% raskere', Hourglass, {
-          'cd:e': 0.4,
+        t('snikmorder', 'Snikmorder', 'Bakhold lades 30% raskere', Hourglass, {
+          'cd:e': 0.3,
         }),
         t('stalnerver', 'Stålnerver', 'Motangrep varer 0,15 s lenger', Anchor, {
           parryWindow: 0.15,
