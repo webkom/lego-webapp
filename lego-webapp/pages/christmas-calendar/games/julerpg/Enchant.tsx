@@ -6,9 +6,12 @@ import styles from './JuleRpg.module.css';
 import { ItemSprite } from './PixelIcon';
 import { ROLLED_COLOR, STAT_NAMES, statValue } from './StatLines';
 import {
+  ASCEND_COST,
   FAIL_STACK_BONUS,
   MATERIAL_NAMES,
-  RAID_DEFS,
+  RARITY_NAMES,
+  canAscend,
+  materialSource,
   makeMaterial,
   RARITY_COLORS,
   baseUpgradeChance,
@@ -213,7 +216,9 @@ export const Enchant = ({
         </div>
       )}
 
-      {maxed ? (
+      {maxed && canAscend(item) ? (
+        <Ascend game={game} item={item} busy={busy} />
+      ) : maxed ? (
         <p className={styles.enchantMaxed}>Gjenstanden er fullt oppgradert.</p>
       ) : (
         <>
@@ -263,7 +268,7 @@ export const Enchant = ({
                   forsøk
                 </strong>
                 <span>
-                  Du har {owned} · dropper fra {RAID_DEFS[material.kind].name}
+                  Du har {owned} · dropper fra {materialSource(material.kind)}
                 </span>
               </div>
             </div>
@@ -302,7 +307,7 @@ export const Enchant = ({
                 ? `Mangler ${MATERIAL_NAMES[material.kind]}`
                 : `Oppgrader for ${cost.toLocaleString('nb-NO')} g`}
           </Button>
-          {scrolls > 0 && (
+          {scrolls > 0 && item.rarity !== 'divine' && (
             <Button
               className={styles.enchantButton}
               disabled={busy || game.c.gold < cost}
@@ -335,5 +340,63 @@ export const Enchant = ({
         </span>
       )}
     </aside>
+  );
+};
+
+/** Raises a +9 Himmelsk piece to Guddommelig +0 */
+const Ascend = ({
+  game,
+  item,
+  busy,
+}: {
+  game: Game;
+  item: Item;
+  busy: boolean;
+}) => {
+  const needs = (['tindehjerte', 'himmelsplint'] as const).map((kind) => ({
+    kind,
+    amount: ASCEND_COST[kind],
+    owned: countMaterial(game.c.inventory, kind),
+  }));
+  const short = needs.some((need) => need.owned < need.amount);
+  const poor = game.c.gold < ASCEND_COST.gold;
+  return (
+    <>
+      <p className={styles.enchantMaxed}>
+        Fullt oppgradert. Den kan opphøyes til{' '}
+        <strong style={{ color: RARITY_COLORS.divine }}>
+          {RARITY_NAMES.divine}
+        </strong>{' '}
+        +0, som er sterkere enn +9 {RARITY_NAMES.celestial}. Bonusstatsene
+        beholdes.
+      </p>
+      {needs.map((need) => (
+        <div
+          key={need.kind}
+          className={cx(
+            styles.materialNeed,
+            need.owned < need.amount && styles.materialShort,
+          )}
+        >
+          <ItemSprite item={makeMaterial(need.kind, 1)} size={32} />
+          <div>
+            <strong>
+              Krever {need.amount} × {MATERIAL_NAMES[need.kind]}
+            </strong>
+            <span>
+              Du har {need.owned} · dropper fra {materialSource(need.kind)}
+            </span>
+          </div>
+        </div>
+      ))}
+      <Button
+        className={styles.enchantButton}
+        disabled={busy || short || poor}
+        onPress={() => game.ascend(item)}
+      >
+        <Coins size={16} />
+        Opphøy for {ASCEND_COST.gold.toLocaleString('nb-NO')} g
+      </Button>
+    </>
   );
 };

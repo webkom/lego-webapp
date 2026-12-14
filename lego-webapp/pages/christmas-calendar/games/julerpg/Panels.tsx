@@ -94,6 +94,7 @@ import type {
   DuelMode,
   Item,
   Looks,
+  MaterialKind,
   RaidKind,
   SetId,
   Slot,
@@ -285,7 +286,10 @@ const UpgradeButton = ({
   item: Item;
   onOpen: () => void;
 }) => {
-  if (!isGear(item) || (item.type === 'charm' && item.source !== 'hjort'))
+  if (
+    !isGear(item) ||
+    (item.type === 'charm' && !canUpgrade(item) && !canReroll(item))
+  )
     return null;
   const plus = item.upgrade ?? 0;
   const label = canUpgrade(item)
@@ -566,7 +570,13 @@ const itemDescription = (item: Item) =>
         ? MATERIAL_USE[item.material]
         : null;
 
-const MATERIAL_USE: Record<RaidKind, string> = {
+const MATERIAL_USE: Record<MaterialKind, string> = {
+  himmelsplint:
+    'Oppgraderer Guddommelig utstyr og trengs for å opphøye Himmelsk +9. Dropper fra Ekspert-raids og Villmarka.',
+  tindehjerte:
+    'Opphøyer et Himmelsk nivå 80-plagg på +9 til Guddommelig. Dropper fra Det forbannede redet.',
+  redet:
+    'Opphøyer et Himmelsk nivå 80-plagg på +9 til Guddommelig. Dropper fra Det forbannede redet.',
   abakua: 'Oppgraderer legendarisk utstyr. Dropper fra Ond Abakua.',
   mecha:
     'Oppgraderer mytiske våpen til +6 og mytisk rustning til +7 og +8. Dropper fra Mecha-Abakua.',
@@ -1974,13 +1984,17 @@ export const LeaderboardPanel = ({
 }) => {
   const [mode, setMode] = useState<LeaderboardMode>('time');
   const [kind, setKind] = useState<RaidKind>(initialKind);
+  const [hardPick, setHard] = useState(false);
+  const hard =
+    Boolean(RAID_DEFS[kind].hardOnly) ||
+    (hardPick && Boolean(RAID_DEFS[kind].hard));
   const pvp = PVP_MODES[mode];
   const rows = pvp
     ? game.leaderboardTop(mode)
-    : game.leaderboardTop(mode, kind);
+    : game.leaderboardTop(mode, kind, hard);
   const own =
     mode === 'time' || mode === 'dps'
-      ? game.personalBest(kind, mode)
+      ? game.personalBest(kind, mode, hard)
       : undefined;
   const target = game.duelTarget;
   const value = (entry: number) =>
@@ -2031,6 +2045,16 @@ export const LeaderboardPanel = ({
             ))}
         </div>
       )}
+      {!pvp && RAID_DEFS[kind].hard && !RAID_DEFS[kind].hardOnly && (
+        <div className={styles.lbTabs}>
+          <Button flat={hard} onPress={() => setHard(false)}>
+            Normal
+          </Button>
+          <Button flat={!hard} onPress={() => setHard(true)}>
+            Ekspert
+          </Button>
+        </div>
+      )}
       {rows.length === 0 ? (
         <p className={styles.itemMeta}>
           {pvp === '1v1'
@@ -2043,7 +2067,7 @@ export const LeaderboardPanel = ({
         <ul className={styles.itemList}>
           {rows.slice(0, 20).map((entry, i) => (
             <li
-              key={`${entry.uid}-${entry.mode}-${entry.kind ?? 'elo'}`}
+              key={`${entry.uid}-${entry.mode}-${entry.kind ?? 'elo'}-${entry.hard ? 'hm' : ''}`}
               className={cx(
                 styles.itemLine,
                 entry.uid === game.uid && styles.lbMe,
@@ -2108,6 +2132,11 @@ const RAID_THEME: Record<
     title: 'Nordlyshallen',
     boss: 'Nordlyshjorten',
     color: '#5fe0a0',
+  },
+  redet: {
+    title: 'Det forbannede redet',
+    boss: 'Tindeørnen',
+    color: '#ff7043',
   },
 };
 
@@ -2293,86 +2322,130 @@ export const ArenaPanel = ({ game }: { game: Game }) => (
   </div>
 );
 
+const RaidRow = ({
+  game,
+  kind,
+  onStart,
+}: {
+  game: Game;
+  kind: RaidKind;
+  onStart: (kind: RaidKind, hard: boolean) => void;
+}) => {
+  const [hardPick, setHard] = useState(false);
+  const def = RAID_DEFS[kind];
+  const hard = Boolean(def.hardOnly) || (hardPick && Boolean(def.hard));
+  const theme = RAID_THEME[kind];
+  const canStart = game.canStartRaid(kind, hard);
+  const [lo, hi] = def.recommended;
+  const queued = game.queueCount(kind, hard);
+  const inQueue = game.myQueue?.kind === kind && game.myQueue.hard === hard;
+  const min = game.raidMinLevel(kind, hard);
+  const max = game.queueCap(kind, hard);
+  return (
+    <div
+      className={cx(styles.raid, hard && styles.raidHard)}
+      style={{ '--raid': theme.color } as CSSProperties}
+    >
+      <span className={styles.raidIcon}>
+        <RaidBossIcon kind={kind} />
+      </span>
+      <div className={styles.raidInfo}>
+        <strong className={styles.raidTitle}>
+          {theme.title}
+          {hard && <span className={styles.hmBadge}>Ekspert</span>}
+        </strong>
+        <span className={styles.raidBoss}>{theme.boss}</span>
+        <div className={styles.raidTags}>
+          {!hard && (
+            <span className={styles.tag}>
+              Anbefalt {lo}–{hi}
+            </span>
+          )}
+          <span
+            className={cx(
+              styles.tag,
+              !game.groupMeetsLevel(kind, hard) && styles.danger,
+            )}
+          >
+            Krever nivå {min}
+          </span>
+          <span className={styles.tag}>
+            Anbefalt utstyr {hard ? def.hard?.gear : def.gear}
+          </span>
+          {hard && (
+            <span
+              className={cx(
+                styles.tag,
+                !game.groupMeetsGear(kind, hard) && styles.danger,
+              )}
+            >
+              Kø krever utstyr {game.raidMinGear(kind, hard)}
+            </span>
+          )}
+          <span className={styles.tag}>
+            <Users size={12} /> Maks {max}
+          </span>
+          <span className={cx(styles.tag, queued > 0 && styles.tagGood)}>
+            <Hourglass size={12} /> {queued} i kø
+          </span>
+        </div>
+        {def.hard && !def.hardOnly && (
+          <div className={styles.raidModes}>
+            <Button flat={hard} onPress={() => setHard(false)}>
+              Normal
+            </Button>
+            <Button flat={!hard} onPress={() => setHard(true)}>
+              Ekspert
+            </Button>
+          </div>
+        )}
+      </div>
+      <div className={styles.raidActions}>
+        {inQueue ? (
+          <Button danger onPress={() => game.leaveQueue()}>
+            Forlat kø
+          </Button>
+        ) : (
+          <Tooltip
+            containerClassName={styles.tipLayer}
+            content={
+              !game.groupMeetsLevel(kind, hard)
+                ? `Alle i gruppen må være minst nivå ${min}.`
+                : !game.groupMeetsGear(kind, hard)
+                  ? `Alle i gruppen må ha minst ${game.raidMinGear(kind, hard)} i utstyr.`
+                  : 'Finn andre spillere til raiden'
+            }
+          >
+            <Button
+              success
+              disabled={!canStart || !game.canQueue(kind, hard)}
+              onPress={() => game.joinQueue(kind, hard)}
+            >
+              Still i kø
+            </Button>
+          </Tooltip>
+        )}
+        <Button disabled={!canStart} onPress={() => onStart(kind, hard)}>
+          {game.party ? 'Start med gruppe' : 'Start alene'}
+        </Button>
+      </div>
+    </div>
+  );
+};
+
 export const RaidsPanel = ({
   game,
   onStart,
 }: {
   game: Game;
-  onStart: (kind: RaidKind) => void;
+  onStart: (kind: RaidKind, hard: boolean) => void;
 }) => (
   <div className={cx(styles.panelBody, styles.raidList)}>
     {(Object.keys(RAID_DEFS) as RaidKind[])
       .filter((kind) => game.raidUnlocked(kind))
-      .map((kind) => {
-        const def = RAID_DEFS[kind];
-        const theme = RAID_THEME[kind];
-        const canStart = game.canStartRaid(kind);
-        const [lo, hi] = def.recommended;
-        const queued = game.queueCount(kind);
-        const inQueue = game.myQueue?.kind === kind;
-        return (
-          <div
-            key={kind}
-            className={styles.raid}
-            style={{ '--raid': theme.color } as CSSProperties}
-          >
-            <span className={styles.raidIcon}>
-              <RaidBossIcon kind={kind} />
-            </span>
-            <div className={styles.raidInfo}>
-              <strong className={styles.raidTitle}>{theme.title}</strong>
-              <span className={styles.raidBoss}>{theme.boss}</span>
-              <div className={styles.raidTags}>
-                <span className={styles.tag}>
-                  Anbefalt {lo}–{hi}
-                </span>
-                <span
-                  className={cx(
-                    styles.tag,
-                    !game.groupMeetsLevel(kind) && styles.danger,
-                  )}
-                >
-                  Krever nivå {game.raidMinLevel(kind)}
-                </span>
-                <span className={styles.tag}>Utstyr {def.gear}</span>
-                <span className={styles.tag}>
-                  <Users size={12} /> Maks {def.maxPlayers}
-                </span>
-                <span className={cx(styles.tag, queued > 0 && styles.tagGood)}>
-                  <Hourglass size={12} /> {queued} i kø
-                </span>
-              </div>
-            </div>
-            <div className={styles.raidActions}>
-              {inQueue ? (
-                <Button danger onPress={() => game.leaveQueue()}>
-                  Forlat kø
-                </Button>
-              ) : (
-                <Tooltip
-                  containerClassName={styles.tipLayer}
-                  content={
-                    game.canQueue(kind)
-                      ? 'Finn andre spillere til raiden'
-                      : `Alle i gruppen må være minst nivå ${game.raidMinLevel(kind)}.`
-                  }
-                >
-                  <Button
-                    success
-                    disabled={!canStart || !game.canQueue(kind)}
-                    onPress={() => game.joinQueue(kind)}
-                  >
-                    Still i kø
-                  </Button>
-                </Tooltip>
-              )}
-              <Button disabled={!canStart} onPress={() => onStart(kind)}>
-                {game.party ? 'Start med gruppe' : 'Start alene'}
-              </Button>
-            </div>
-          </div>
-        );
-      })}
+      .map((kind) => (
+        <RaidRow key={kind} game={game} kind={kind} onStart={onStart} />
+      ))}
     {!game.raid && game.party && game.party.leader !== game.uid && (
       <p className={cx(styles.itemMeta, styles.note)}>
         Bare gruppelederen kan starte raids.
@@ -2484,6 +2557,7 @@ export const ChatBox = ({
           e.preventDefault();
           game.sendChat(party ? 'party' : 'world', text);
           setText('');
+          inputRef.current?.blur();
         }}
       >
         <button

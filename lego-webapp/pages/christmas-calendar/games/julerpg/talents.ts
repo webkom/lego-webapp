@@ -709,7 +709,7 @@ export const TALENT_TREES: Record<Cls, Talent[][]> = {
         t(
           'forsvinning',
           'Forsvinning',
-          'Etter Bakhold kan ingen treffe deg i 1 s',
+          'Etter Bakhold kan ingen treffe deg i 0,3 s',
           EyeOff,
           { vanish: 1 },
         ),
@@ -1098,7 +1098,7 @@ export const TALENT_TREES: Record<Cls, Talent[][]> = {
         t(
           'sjokkbolge',
           'Sjokkbølge',
-          'Skjoldstøt slår ned alt rundt der du stopper',
+          'Skjoldstøt slår også ned alt rundt deg',
           Activity,
           { eShock: 1 },
         ),

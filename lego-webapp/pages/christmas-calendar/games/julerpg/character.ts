@@ -215,6 +215,7 @@ const RARITY_ILVL: Record<Item['rarity'], number> = {
   legendary: 10,
   mythic: 14,
   celestial: 20,
+  divine: 40,
 };
 
 const itemLevel = (item: Item) =>

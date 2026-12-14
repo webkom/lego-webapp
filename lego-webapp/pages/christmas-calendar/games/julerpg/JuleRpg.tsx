@@ -89,8 +89,7 @@ import {
   MAX_COMBO,
   MAX_LEVEL,
   HJORT,
-  HJORT_COLORS,
-  HJORT_COLOR_NAMES,
+  pathOf,
   RAID_DEFS,
   TROLL,
   RARITY_COLORS,
@@ -116,7 +115,7 @@ import type {
   SkillKey,
   VillagerRole,
 } from './data';
-import type { ChatLine, LeaderboardEntry } from './game';
+import type { ChatLine, DebuffView, LeaderboardEntry } from './game';
 import type { CoreIcon } from './pixelIcons';
 import type { View } from './render';
 import type { LucideIcon } from 'lucide-react';
@@ -335,9 +334,15 @@ const memberName = (game: Game, id: number) =>
 
 const DpsMeter = ({ game, now }: { game: Game; now: number }) => {
   const raid = game.raid;
-  if (!raid) return null;
-  const elapsed = Math.max(1, now - raid.started);
-  const entries = Object.entries(raid.damage)
+  const bam = raid ? null : game.bamFight;
+  const source = raid
+    ? { damage: raid.damage, started: raid.started }
+    : bam
+      ? { damage: bam.damage ?? {}, started: bam.engagedAt ?? now }
+      : null;
+  if (!source) return null;
+  const elapsed = Math.max(1, now - source.started);
+  const entries = Object.entries(source.damage)
     .map(([id, damage]) => ({ id: Number(id), damage }))
     .sort((a, b) => b.damage - a.damage);
   const total = entries.reduce((sum, entry) => sum + entry.damage, 0) || 1;
@@ -348,7 +353,7 @@ const DpsMeter = ({ game, now }: { game: Game; now: number }) => {
   return (
     <div className={styles.dpsMeter}>
       <div className={styles.dpsHead}>
-        <strong>DPS</strong>
+        <strong>{bam ? `DPS · ${bam.bam?.name}` : 'DPS'}</strong>
         <span>
           {Math.floor(elapsed / 60)}:
           {String(Math.floor(elapsed % 60)).padStart(2, '0')}
@@ -404,7 +409,7 @@ const raidParty = (game: Game) => {
 const PartyFrames = ({ game, now }: { game: Game; now: number }) => {
   const party = raidParty(game);
   if (!party) return null;
-  const aurora = game.raid?.hjort;
+  const aurora = Boolean(game.raid?.hjort || game.raid?.hm);
   const raidSize = party.members.length > 6;
   const groups = raidSize
     ? partyGroups(party.members)
@@ -440,6 +445,7 @@ const PartyFrames = ({ game, now }: { game: Game; now: number }) => {
             const hp = self ? game.hp : (remote?.hp ?? 0);
             const max = self ? game.maxHp : (remote?.maxHp ?? 1);
             const frac = away || dead ? 0 : Math.max(0, Math.min(1, hp / max));
+            const debuffs = away ? [] : game.playerDebuffs(member.id, now);
             return (
               <div
                 key={member.id}
@@ -485,18 +491,18 @@ const PartyFrames = ({ game, now }: { game: Game; now: number }) => {
                     }}
                   />
                 </div>
-                {aurora && (
+                {debuffs.length > 0 && (
                   <div className={styles.frameAura}>
-                    {(aurora.lockout[member.id] ?? 0) > now ? (
-                      <i style={{ background: '#7a7f8c' }} />
-                    ) : (
-                      (aurora.colors[member.id] ?? []).map((color, k) => (
-                        <i
-                          key={k}
-                          style={{ background: HJORT_COLORS[color] }}
-                        />
-                      ))
-                    )}
+                    {debuffs.map((debuff) => (
+                      <span
+                        key={debuff.key}
+                        className={styles.frameDebuff}
+                        title={`${debuff.label}: ${debuff.tip}`}
+                      >
+                        <DebuffIcon debuff={debuff} size={14} />
+                        {(debuff.stacks ?? 0) > 1 && <b>{debuff.stacks}</b>}
+                      </span>
+                    ))}
                   </div>
                 )}
               </div>
@@ -508,30 +514,120 @@ const PartyFrames = ({ game, now }: { game: Game; now: number }) => {
   );
 };
 
-const AuroraStatus = ({ game, now }: { game: Game; now: number }) => {
-  const state = game.raid?.hjort;
-  if (!state) return null;
-  const locked = (state.lockout[game.uid] ?? 0) > now;
-  const held = locked ? [] : (state.colors[game.uid] ?? []);
-  const channel = state.channelUntil > now;
+const DebuffIcon = ({ debuff, size }: { debuff: DebuffView; size: number }) =>
+  debuff.icon ? (
+    <PxIcon core={debuff.icon} size={size} />
+  ) : (
+    <i
+      className={styles.debuffDot}
+      style={{ background: debuff.color, width: size, height: size }}
+    />
+  );
+
+/** Your own debuffs over the skill bar, each saying what to do */
+const DebuffBar = ({ game, now }: { game: Game; now: number }) => {
+  const debuffs = game.playerDebuffs(game.uid, now);
+  const channel = (game.raid?.hjort?.channelUntil ?? 0) > now;
+  if (!debuffs.length && !channel) return null;
   return (
-    <div className={cx(styles.combo, styles.aurora)}>
-      {locked && <i style={{ background: '#7a7f8c' }} />}
-      {held.map((color, k) => (
-        <i key={k} style={{ background: HJORT_COLORS[color] }} />
+    <div className={styles.debuffBar}>
+      {debuffs.map((debuff) => (
+        <Tooltip
+          key={debuff.key}
+          content={`${debuff.label}: ${debuff.tip}`}
+          containerClassName={styles.tipLayer}
+        >
+          <span className={styles.debuff} style={{ borderColor: debuff.color }}>
+            <DebuffIcon debuff={debuff} size={26} />
+            {(debuff.stacks ?? 0) > 1 && <b>{debuff.stacks}</b>}
+            {debuff.left !== undefined && debuff.left > 0 && (
+              <em>{Math.ceil(debuff.left)}</em>
+            )}
+            <span>{debuff.label}</span>
+          </span>
+        </Tooltip>
       ))}
-      <span>
-        {locked
-          ? 'Låst'
-          : held.length
-            ? held.map((color) => HJORT_COLOR_NAMES[color]).join(' + ')
-            : 'Ingen farge'}
-      </span>
-      {game.bleedStacks > 0 && (
-        <span className={styles.auroraBleed}>Blødning ×{game.bleedStacks}</span>
-      )}
-      {channel && <span>Nordlys!</span>}
+      {channel && <span className={styles.debuffNote}>Nordlys!</span>}
     </div>
+  );
+};
+
+/** Tindeørnen's temperature: Glød pushes it up, Frost pulls it down */
+const TempBar = ({ game, now }: { game: Game; now: number }) => {
+  const raid = game.raid;
+  const r = raid?.hm?.redet;
+  if (!raid || !r || raid.hm?.room !== 'main') return null;
+  const ft = now - raid.started;
+  const alive = game.raidPlayers.filter((p) => !p.dead);
+  const glod = alive.filter((p) => game.elementOf(p.id) === 'glod').length;
+  const frost = alive.filter((p) => game.elementOf(p.id) === 'frost').length;
+  return (
+    <div className={styles.tempWrap}>
+      <div className={cx(styles.tempBar, r.edgeAt > 0 && styles.tempEdge)}>
+        <i style={{ left: `${r.temp}%` }} />
+      </div>
+      <div className={styles.tempInfo}>
+        <span style={{ color: '#7fd8ff' }}>Frost {frost}</span>
+        <strong>
+          Temperatur {Math.round(r.temp)}
+          {glod !== frost &&
+            ` (${glod > frost ? '+' : '−'}${Math.abs(glod - frost)}/s)`}
+        </strong>
+        <span style={{ color: '#ff7043' }}>Glød {glod}</span>
+      </div>
+      <div className={styles.tempInfo}>
+        {r.hardened > 0 && <span>Herdet ×{r.hardened}</span>}
+        {ft < r.rageUntil && <span className={styles.warning}>Rasende</span>}
+        {ft < r.wrathUntil && (
+          <span className={styles.warning}>+50 % skade</span>
+        )}
+        {r.phase === 'collapse' && (
+          <span className={styles.warning}>
+            Sammenbrudd {Math.max(0, Math.ceil(r.collapseAt - ft))} s
+          </span>
+        )}
+      </div>
+    </div>
+  );
+};
+
+/** Hard mode health lock, deadline and enrage timer, under the boss bar */
+const HmStatus = ({ game, now }: { game: Game; now: number }) => {
+  const raid = game.raid;
+  const hm = raid?.hm;
+  if (!raid || !hm || raid.state !== 'fight') return null;
+  const ft = now - raid.started;
+  const limit = RAID_DEFS[raid.kind].hard?.timeLimit ?? 0;
+  const rageIn = (hm.next.main ?? 0) + limit - ft;
+  return (
+    <>
+      {hm.room === 'mini' && <span>Forrommet</span>}
+      {hm.room === 'main' && ft < hm.pauseUntil && (
+        <span>Neste rom om {Math.ceil(hm.pauseUntil - ft)} s</span>
+      )}
+      {hm.floor > 0 && (
+        <span className={styles.warning}>
+          Låst ved {Math.round(hm.floor * 100)} %: løs mekanikken!
+        </span>
+      )}
+      {hm.wipeAt > 0 && (
+        <span className={styles.warning}>
+          Frist: {Math.max(0, Math.ceil(hm.wipeAt - ft))} s
+        </span>
+      )}
+      {hm.room === 'main' &&
+        ft >= hm.pauseUntil &&
+        (hm.berserk > 0 ? (
+          <span className={styles.warning}>
+            Raseri ×{hm.berserk}: +{hm.berserk * 25} % skade
+          </span>
+        ) : (
+          <span>
+            Raseri om {Math.floor(rageIn / 60)}:
+            {String(Math.max(0, Math.floor(rageIn % 60))).padStart(2, '0')}
+          </span>
+        ))}
+    </>
   );
 };
 
@@ -1337,9 +1433,13 @@ const GameView = ({
         <div className={styles.banner}>
           <Icon iconNode={<Hourglass />} size={18} />
           <span>
-            I kø for <strong>{game.queueName(game.myQueue.kind)}</strong> ·{' '}
-            {game.queueCount(game.myQueue.kind)}/
-            {game.queueTotal(game.myQueue.kind)} spillere ·{' '}
+            I kø for{' '}
+            <strong>
+              {game.queueName(game.myQueue.kind)}
+              {game.myQueue.hard ? ' (Ekspert)' : ''}
+            </strong>{' '}
+            · {game.queueCount(game.myQueue.kind, game.myQueue.hard)}/
+            {game.queueTotal(game.myQueue.kind, game.myQueue.hard)} spillere ·{' '}
             {clockTime(Date.now() / 1000 - game.myQueue.since)}
           </span>
           <Button flat danger onPress={() => game.leaveQueue()}>
@@ -1480,7 +1580,8 @@ const GameView = ({
         {raid &&
           boss &&
           raidDef &&
-          !isDragonRaid(raid.kind) &&
+          (!isDragonRaid(raid.kind) || raid.hm?.room === 'mini') &&
+          raid.hm?.room !== 'path' &&
           (() => {
             const perBar = boss.maxHp / BOSS_BARS;
             const barsLeft = Math.max(0, Math.ceil(boss.hp / perBar));
@@ -1504,7 +1605,8 @@ const GameView = ({
               <div className={styles.bossFrame}>
                 <div className={styles.bossTitle}>
                   <strong>{boss.displayName ?? raidDef.name}</strong>
-                  <span>Nivå {raidDef.level}</span>
+                  <span>Nivå {boss.lvl}</span>
+                  {raid.hard && <span className={styles.hmBadge}>Ekspert</span>}
                   {raid.bakeri && <span>Boss {raid.bakeri.stage + 1}/3</span>}
                   {troll && troll.greed > 0 && (
                     <span
@@ -1534,7 +1636,9 @@ const GameView = ({
                   </span>
                   <span className={styles.bossCount}>×{barsLeft}</span>
                 </div>
+                <TempBar game={game} now={now} />
                 <div className={styles.bossStatus}>
+                  <HmStatus game={game} now={now} />
                   {raid.state === 'countdown' &&
                     `Starter om ${Math.max(0, Math.ceil(raid.countdownUntil - now))} s`}
                   {boss.mechanic && raid.kind === 'abakua' && (
@@ -1611,6 +1715,7 @@ const GameView = ({
                     </span>
                   )}
                   {raid.state === 'fight' &&
+                    !raid.hard &&
                     !boss.mechanic &&
                     !mecha?.turretsUntil &&
                     !mecha?.coresUntil &&
@@ -1636,7 +1741,27 @@ const GameView = ({
               </div>
             );
           })()}
-        {raid?.fimbul && <FimbulHud game={game} now={now} />}
+        {raid?.fimbul && (!raid.hm || raid.hm.room === 'main') && (
+          <FimbulHud game={game} now={now} />
+        )}
+        {raid?.hm?.goal && <div className={styles.hmGoal}>{raid.hm.goal}</div>}
+        {raid?.hm?.room === 'path' && raid.state === 'fight' && (
+          <div className={styles.hmFloat}>
+            <strong>{pathOf(raid.kind, raid.bakeri?.stage)?.name}</strong>
+            <span>
+              {raid.hm.wave === 0
+                ? 'Fiendene kommer…'
+                : `Bølge ${raid.hm.wave}/${pathOf(raid.kind, raid.bakeri?.stage)?.waves.length ?? 3} · ${
+                    raid.adds.filter((add) => !add.dead).length
+                  } fiender igjen`}
+            </span>
+          </div>
+        )}
+        {raid?.fimbul && raid.hm?.room === 'main' && (
+          <div className={styles.hmFloat}>
+            <HmStatus game={game} now={now} />
+          </div>
+        )}
         {game.shout && <div className={styles.shout}>{game.shout.text}</div>}
         <div className={styles.toasts}>
           {game.toasts.map((toast) => {
@@ -1832,7 +1957,7 @@ const GameView = ({
             </b>
           </div>
         )}
-        <AuroraStatus game={game} now={now} />
+        <DebuffBar game={game} now={now} />
         <div className={cx(styles.skills, touch && styles.pad)}>
           {SKILL_KEYS.filter(
             ([skill]) =>
@@ -2055,8 +2180,8 @@ const GameView = ({
         {panel === 'raids' && (
           <RaidsPanel
             game={game}
-            onStart={(kind) => {
-              game.startRaid(performance.now() / 1000, kind);
+            onStart={(kind, hard) => {
+              game.startRaid(performance.now() / 1000, kind, hard);
               setPanel(null);
             }}
           />
@@ -2100,6 +2225,7 @@ const JuleRpg = ({ onComplete }: Props) => {
           const entry = value as {
             mode?: LeaderboardEntry['mode'];
             kind?: RaidKind;
+            hard?: unknown;
             value?: unknown;
             name?: unknown;
             at?: unknown;
@@ -2118,6 +2244,7 @@ const JuleRpg = ({ onComplete }: Props) => {
           leaderboard.push({
             mode: entry.mode,
             kind,
+            hard: entry.hard === true || undefined,
             value: entry.value,
             name: cleanName(entry.name) || name,
             uid: from,

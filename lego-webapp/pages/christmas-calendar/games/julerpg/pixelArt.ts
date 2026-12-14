@@ -521,6 +521,8 @@ const MATERIAL_COLORS: Record<string, [string, string]> = {
   dragon6: ['#8e7bff', '#ff5252'],
   dragon20: ['#8e7bff', '#ff5252'],
   hjort: ['#5fe0a0', '#b77bff'],
+  himmelsplint: ['#ffe27a', '#ffffff'],
+  tindehjerte: ['#ff7043', '#7fd8ff'],
 };
 
 const materialPalette = (material: string): Palette => {

@@ -40,6 +40,9 @@ import {
   isWalkable,
   nearRoad,
   obstaclesIn,
+  REDET,
+  pathOf,
+  PATH,
 } from './data';
 import {
   insideTelegraph,
@@ -53,7 +56,9 @@ import {
   STORHUGG_WINDUP,
   trollRockPos,
   wavePoints,
+  gridCells,
 } from './game';
+import { coreIcon } from './pixelIcons';
 import type {
   Accessory,
   BarrierKind,
@@ -68,7 +73,7 @@ import type {
   Rarity,
   RegionId,
 } from './data';
-import type { Bag, Enemy, Fx, Game, PlayerView, Telegraph } from './game';
+import type { Bag, Enemy, Fx, Game, PlayerView, Raid, Telegraph } from './game';
 
 const VIEW_W = 900;
 // World units per art pixel; the world is rendered at this resolution and upscaled
@@ -626,9 +631,69 @@ const MOB_ART: Record<MobKind, Art> = {
       g: '#5fe0a0',
     },
   },
+  villvarg: {
+    rows: [
+      '................',
+      '................',
+      '..........w..w..',
+      '.........wwwww..',
+      '.........wKwwww.',
+      'l.......lwwwwwwk',
+      'll...lwwwwwwlll.',
+      '.llwwwwwwwwwl...',
+      '..lwwwwwwwwww...',
+      '...wwwwwwwwwl...',
+      '...lwwlllwwll...',
+      '...lw.l..lw.l...',
+      '...lw.l..lw.l...',
+      '...dd.d..dd.d...',
+      '................',
+      '................',
+    ],
+    palette: {
+      w: '#8a8a8a',
+      l: '#5c5c5c',
+      d: '#2e2e2e',
+      K: '#ff5252',
+      k: '#141414',
+    },
+  },
+  steinjotul: {
+    rows: [
+      '................',
+      '...gg....gg.....',
+      '..gggggggggg....',
+      '..ggwggggwgg....',
+      '..ggggNNgggg....',
+      '..ggtggggtgg....',
+      '...gggggggg.....',
+      '..gggggggggg....',
+      '.gggggggggggg...',
+      '.ggggggggggggb..',
+      '..gggggggggbbb..',
+      '..gggg..ggg.bb..',
+      '..ggg....gg..b..',
+      '..ddd....ddd....',
+      '..ddd....ddd....',
+      '................',
+    ],
+    palette: {
+      g: '#8d8d8d',
+      d: '#555555',
+      w: '#ffffff',
+      N: '#c7c7c7',
+      t: '#f6f0d0',
+      b: '#4e4e4e',
+    },
+  },
 };
 
-const SIDE_VIEW = new Set<string>(['frostvarg', 'frostbjorn']);
+const SIDE_VIEW = new Set<string>([
+  'frostvarg',
+  'frostbjorn',
+  'villvarg',
+  'urelgen',
+]);
 const HOVERING = new Set<string>(['mekadrone', 'nordlys', 'lysvette']);
 
 const STAG: Art = {
@@ -773,6 +838,33 @@ export const vinterdragenSprite = () =>
   });
 
 const BAM_ART: Record<string, Art> = {
+  urelgen: {
+    rows: [
+      '.........a.a.a..',
+      '.........aaaaa..',
+      '..........aaa...',
+      '..........bbbk..',
+      '.........bbbbbb.',
+      '..bbbbbbbbbbbbd.',
+      '.bbbbbbbbbbbbb..',
+      'bbbbbbbbbbbbb...',
+      'bbbbbbbbbbbbb...',
+      '.bbbbbbbbbbbb...',
+      '.bdd.b...bdd.b..',
+      '.bd..b...bd..b..',
+      '.bd..b...bd..b..',
+      '.hh..h...hh..h..',
+      '................',
+      '................',
+    ],
+    palette: {
+      a: '#e8dcc0',
+      b: '#6d4c41',
+      d: '#4e342e',
+      k: '#111111',
+      h: '#2b1d16',
+    },
+  },
   frostbjorn: {
     rows: [
       '................',
@@ -990,7 +1082,39 @@ const mechaSprite = (core = '#ff4d4d') =>
     w: '#fff3b0',
   });
 
+const EAGLE: Art = {
+  rows: [
+    '................',
+    '.......ww.......',
+    '......wwwy......',
+    '......wkwy......',
+    'FF...kbbbbk...II',
+    'fFf.kbbbbbbk.iIi',
+    'ffffkbbbbbbkiiii',
+    '.fFfkbbbbbbkiIi.',
+    '..ffkbbbbbbkii..',
+    '...fkbbbbbbki...',
+    '....kbbbbbbk....',
+    '.....kbbbbk.....',
+    '......kbbk......',
+    '.....yk..ky.....',
+    '.....y....y.....',
+    '................',
+  ],
+  palette: {
+    k: '#141018',
+    w: '#f4f7fb',
+    y: '#f2c94c',
+    b: '#4a3a2a',
+    f: '#ff7043',
+    F: '#ffd54f',
+    i: '#7fd8ff',
+    I: '#e0f7ff',
+  },
+};
+
 export const raidBossSprite = (kind: RaidKind): HTMLCanvasElement => {
+  if (kind === 'redet') return paint('eagle', EAGLE.rows, EAGLE.palette);
   if (kind === 'mecha') return mechaSprite('#ff4d4d');
   if (isDragonRaid(kind)) return vinterdragenSprite();
   if (kind === 'troll')
@@ -1810,7 +1934,15 @@ const drawMechaArena = (
   ctx.beginPath();
   ctx.arc(ARENA.x, ARENA.y, ARENA.r, 0, Math.PI * 2);
   ctx.stroke();
+  drawMechaProps(ctx, game, now);
+};
 
+/** Belts, vents and pillars that matter for play, in both Mecha rooms */
+const drawMechaProps = (
+  ctx: CanvasRenderingContext2D,
+  game: Game,
+  now: number,
+) => {
   MECHA_BELTS.forEach((belt) => {
     ctx.fillStyle = '#2a3038';
     ctx.fillRect(belt.x, belt.y, belt.w, belt.h);
@@ -2149,11 +2281,20 @@ const drawFimbulMechanics = (
     ctx.stroke();
   }
   if (f.breathUntil > now) {
-    ctx.strokeStyle = 'rgba(180, 240, 255, 0.8)';
-    ctx.lineWidth = 6;
-    ctx.beginPath();
-    ctx.arc(ARENA.x, ARENA.y, 420 + Math.sin(now * 8) * 8, 0, Math.PI * 2);
-    ctx.stroke();
+    ctx.save();
+    ctx.globalAlpha = 0.22 + 0.08 * Math.sin(now * 8);
+    ctx.fillStyle = '#b4f0ff';
+    disc(ctx, ARENA.x, ARENA.y, ARENA.r + 30);
+    ctx.fill();
+    ctx.restore();
+    text(
+      ctx,
+      `Vinterånde ${(f.breathUntil - now).toFixed(1)}`,
+      ARENA.x,
+      ARENA.y - ARENA.r + 40,
+      '#e0f7ff',
+      24,
+    );
   }
 };
 
@@ -2193,18 +2334,120 @@ const drawBakeriArena = (
   now: number,
   view: View,
 ) => {
-  ctx.fillStyle = '#2a1a10';
+  const stage = game.raid?.bakeri?.stage ?? 0;
+  const room = BAKERI_ROOMS[stage];
+  ctx.fillStyle = room.bg;
   ctx.fillRect(0, 0, ARENA.w, ARENA.h);
-  drawFloor(ctx, view, ARENA.r + 28, {
-    tile: 72,
-    a: '#c99a6b',
-    b: '#b8875a',
-    grout: '#7a5232',
-    style: 'diamond',
-  });
-  drawRim(ctx, ARENA.r + 28, '#8a5a32', 30);
-  drawPillars(ctx, ARENA.r + 40, 12, 'metal', now);
+  drawFloor(ctx, view, ARENA.r + 28, room.floor);
+  ctx.save();
+  if (stage === 0) {
+    arenaSpots(14, 21).forEach(({ x, y, i }) =>
+      glow(ctx, x, y, 60 + (i % 3) * 20, '#ffffff', 0.25),
+    );
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2;
+      const x = ARENA.x + Math.cos(a) * (ARENA.r - 10);
+      const y = ARENA.y + Math.sin(a) * (ARENA.r - 10);
+      if (i % 2) {
+        ctx.fillStyle = '#8d6e63';
+        ctx.fillRect(x - 40, y - 16, 80, 32);
+        ctx.fillStyle = '#f5f0e6';
+        ctx.fillRect(x - 30, y - 10, 60, 8);
+      } else {
+        ctx.fillStyle = '#d7c4a3';
+        disc(ctx, x, y, 22, 28);
+        ctx.fill();
+        ctx.fillStyle = '#b8a07c';
+        ctx.fillRect(x - 10, y - 30, 20, 8);
+      }
+    }
+  } else if (stage === 1) {
+    ctx.fillStyle = '#ffffff';
+    for (let i = 0; i < 36; i++) {
+      const a = (i / 36) * Math.PI * 2;
+      const len = 14 + ((i * 7) % 5) * 8 + Math.sin(now * 2 + i) * 4;
+      const x = ARENA.x + Math.cos(a) * (ARENA.r + 6);
+      const y = ARENA.y + Math.sin(a) * (ARENA.r + 6);
+      disc(ctx, x, y + len / 2, 7, len / 2 + 4);
+      ctx.fill();
+    }
+    ['#ff5c9a', '#4fa3ff', '#ffd54f', '#69f0ae'].forEach((color, i) => {
+      const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+      const x = ARENA.x + Math.cos(a) * (ARENA.r - 40);
+      const y = ARENA.y + Math.sin(a) * (ARENA.r - 40);
+      ctx.fillStyle = 'rgba(220, 240, 255, 0.5)';
+      disc(ctx, x, y, 26, 32);
+      ctx.fill();
+      for (let k = 0; k < 5; k++)
+        square(ctx, x - 10 + k * 5, y + 6 - (k % 2) * 8, PX * 2, color);
+    });
+  } else {
+    const mx = ARENA.x;
+    const my = ARENA.y - ARENA.r - 10;
+    glow(ctx, mx, my + 30, 220, '#ff7043', 0.55 + 0.1 * Math.sin(now * 3));
+    ctx.fillStyle = '#1a0c08';
+    ctx.beginPath();
+    ctx.arc(mx, my + 40, 110, Math.PI, 0);
+    ctx.fill();
+    ctx.fillStyle = '#ff8a3d';
+    ctx.beginPath();
+    ctx.arc(mx, my + 40, 80, Math.PI, 0);
+    ctx.fill();
+    for (let i = 0; i < 24; i++) {
+      const t = (now * 0.4 + i / 24) % 1;
+      square(
+        ctx,
+        ARENA.x + Math.sin(i * 7.3) * ARENA.r * 0.9,
+        ARENA.y + ARENA.r - t * ARENA.r * 2,
+        PX * 2,
+        t < 0.5 ? '#ffd54f' : '#ff7043',
+      );
+    }
+  }
+  ctx.restore();
+  drawRim(ctx, ARENA.r + 28, room.rim, 30);
+  drawPillars(ctx, ARENA.r + 40, 12, room.pillar, now);
 };
+
+/** Deigrommet, Glasurkjøkkenet and Ovnsrommet */
+const BAKERI_ROOMS: Room[] = [
+  {
+    bg: '#2a2218',
+    floor: {
+      tile: 72,
+      a: '#d9d2c5',
+      b: '#cfc7b8',
+      grout: '#9b9285',
+      style: 'flag',
+    },
+    rim: '#8a7a66',
+    pillar: 'metal',
+  },
+  {
+    bg: '#2a1420',
+    floor: {
+      tile: 64,
+      a: '#ffd1e3',
+      b: '#fff4f8',
+      grout: '#e7a6c2',
+      style: 'diamond',
+    },
+    rim: '#f48fb1',
+    pillar: 'crystal',
+  },
+  {
+    bg: '#120806',
+    floor: {
+      tile: 72,
+      a: '#5a2e22',
+      b: '#4e281d',
+      grout: '#2a1510',
+      style: 'plates',
+    },
+    rim: '#3b1f17',
+    pillar: 'stalagmite',
+  },
+];
 
 const drawBakeriMechanics = (
   ctx: CanvasRenderingContext2D,
@@ -2379,15 +2622,19 @@ const drawHjortMechanics = (
     ctx.restore();
     text(ctx, left.toFixed(1), boss.x, boss.y - 130, '#efe8ff', 24);
   }
+};
+
+/** Every debuff a player carries, as rings under their feet */
+const drawDebuffRings = (
+  ctx: CanvasRenderingContext2D,
+  game: Game,
+  now: number,
+) => {
   game.raidPlayers.forEach((p) => {
     if (p.dead) return;
-    const locked = (state.lockout[p.id] ?? 0) > now;
-    const colors = locked
-      ? ['#7a7f8c']
-      : (state.colors[p.id] ?? []).map((c) => HJORT_COLORS[c]);
-    colors.forEach((color, k) => {
+    game.playerDebuffs(p.id, now).forEach((debuff, k) => {
       ctx.save();
-      ctx.strokeStyle = color;
+      ctx.strokeStyle = debuff.color;
       ctx.lineWidth = 5;
       ctx.beginPath();
       ctx.ellipse(p.x, p.y + 20, 26 + k * 9, 12 + k * 5, 0, 0, Math.PI * 2);
@@ -2395,6 +2642,206 @@ const drawHjortMechanics = (
       ctx.restore();
     });
   });
+};
+
+/** Shared hard mode visuals: the wall, bonds between players and locked bosses */
+const drawHmMechanics = (
+  ctx: CanvasRenderingContext2D,
+  game: Game,
+  now: number,
+) => {
+  const raid = game.raid;
+  const hm = raid?.hm;
+  if (!raid || !hm) return;
+  const ft = now - raid.started;
+  if (raid.arenaR < ARENA.r) {
+    ctx.save();
+    ctx.globalAlpha = 0.28 + 0.08 * Math.sin(now * 4);
+    ctx.fillStyle = '#b3261e';
+    ctx.beginPath();
+    ctx.arc(ARENA.x, ARENA.y, ARENA.r + 40, 0, Math.PI * 2);
+    ctx.arc(ARENA.x, ARENA.y, raid.arenaR, 0, Math.PI * 2, true);
+    ctx.fill('evenodd');
+    ctx.globalAlpha = 0.9;
+    ctx.strokeStyle = '#ff5252';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.arc(ARENA.x, ARENA.y, raid.arenaR, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+  const players = new Map(game.raidPlayers.map((p) => [p.id, p]));
+  hm.bonds.forEach((bond) => {
+    const a = players.get(bond.a);
+    const b = players.get(bond.b);
+    if (!a || !b) return;
+    ctx.save();
+    ctx.strokeStyle = bond.near ? '#f2c94c' : '#9fd8f3';
+    ctx.lineWidth = 5;
+    ctx.setLineDash(bond.near ? [] : [14, 10]);
+    ctx.globalAlpha = 0.6 + 0.3 * Math.sin(now * 8);
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+    ctx.stroke();
+    ctx.restore();
+    text(
+      ctx,
+      Math.max(0, bond.at - ft).toFixed(1),
+      (a.x + b.x) / 2,
+      (a.y + b.y) / 2 - 10,
+      '#fff',
+      16,
+    );
+  });
+  if (hm.grid) {
+    const safe = hm.grid.safe;
+    gridCells().forEach((cell, i) => {
+      if (!safe.includes(i)) return;
+      ctx.save();
+      ctx.globalAlpha = 0.35 + 0.1 * Math.sin(now * 8);
+      ctx.fillStyle = '#fff6c2';
+      ctx.fillRect(
+        cell.x - cell.r + 8,
+        cell.y - cell.r + 8,
+        cell.r * 2 - 16,
+        cell.r * 2 - 16,
+      );
+      ctx.restore();
+    });
+  }
+  const boss = raid.boss;
+  if (hm.owl && !boss.dead) {
+    const left = hm.owl.at - ft;
+    glow(
+      ctx,
+      boss.x,
+      boss.y - 40,
+      160,
+      '#ffe27a',
+      left > 0 ? 0.7 - left * 0.2 : 0.9,
+    );
+    if (left > 0)
+      text(ctx, left.toFixed(1), boss.x, boss.y - 140, '#ffe27a', 24);
+  }
+  const skinFrom = hm.next.skinFrom ?? 0;
+  if (
+    hm.room === 'mini' &&
+    raid.kind === 'troll' &&
+    ft > skinFrom - 1 &&
+    ft < (hm.next.skinUntil ?? 0)
+  ) {
+    const on = ft >= skinFrom;
+    glow(
+      ctx,
+      boss.x,
+      boss.y,
+      150,
+      '#cfd8dc',
+      on ? 0.7 : 0.35 * Math.abs(Math.sin(now * 12)),
+    );
+    ctx.drawImage(coreIcon('steinhud'), boss.x - 26, boss.y - 170, 52, 52);
+  }
+  const r = hm.redet;
+  if (r?.claws) {
+    const { x, y, ang } = r.claws;
+    const left = Math.max(0, r.claws.at - ft);
+    ctx.save();
+    [
+      { side: -Math.PI / 3, color: '#7fd8ff' },
+      { side: Math.PI / 3, color: '#ff7043' },
+    ].forEach(({ side, color }) => {
+      ctx.globalAlpha = 0.35 + 0.15 * Math.sin(now * 10);
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.arc(x, y, REDET.claw, ang + side - 0.7, ang + side + 0.7);
+      ctx.closePath();
+      ctx.fill();
+    });
+    ctx.restore();
+    text(ctx, left.toFixed(1), x, y - 120, '#fff', 20);
+  }
+  if (r?.wing) {
+    const { x, y, inner, same } = r.wing;
+    const color = (e: string) => (e === 'glod' ? '#ff7043' : '#7fd8ff');
+    const outer = inner === 'glod' ? 'frost' : 'glod';
+    ctx.save();
+    ctx.globalAlpha = 0.3 + 0.1 * Math.sin(now * 6);
+    ctx.fillStyle = color(outer);
+    ctx.beginPath();
+    ctx.arc(x, y, ARENA.r + 200, 0, Math.PI * 2);
+    ctx.arc(x, y, REDET.wing, 0, Math.PI * 2, true);
+    ctx.fill('evenodd');
+    ctx.fillStyle = color(inner);
+    disc(ctx, x, y, REDET.wing);
+    ctx.fill();
+    ctx.restore();
+    text(
+      ctx,
+      `${same ? 'SAMME' : 'MOTSATT'} ${Math.max(0, r.wing.at - ft).toFixed(1)}`,
+      x,
+      y - REDET.wing - 20,
+      '#ffffff',
+      26,
+    );
+  }
+  hm.zones
+    .filter((zone) => zone.kind === 'pillar')
+    .forEach((zone) => {
+      ctx.save();
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+      disc(ctx, zone.x + 6, zone.y + 10, zone.r, zone.r * 0.6);
+      ctx.fill();
+      ctx.fillStyle = '#6d6a66';
+      ctx.fillRect(zone.x - zone.r * 0.7, zone.y - 110, zone.r * 1.4, 110);
+      ctx.fillStyle = '#8d8a85';
+      ctx.fillRect(zone.x - zone.r * 0.7, zone.y - 110, zone.r * 0.5, 110);
+      ctx.fillStyle = '#4e4b48';
+      disc(ctx, zone.x, zone.y, zone.r * 0.75, zone.r * 0.4);
+      ctx.fill();
+      ctx.restore();
+      text(ctx, 'Bærestein', zone.x, zone.y - 122, '#f4f7fb', 14);
+    });
+  hm.zones
+    .filter((zone) => zone.kind === 'soak' && zone.at > ft)
+    .forEach((zone) => {
+      const filled = game.raidPlayers.some(
+        (p) => !p.dead && Math.hypot(p.x - zone.x, p.y - zone.y) <= zone.r,
+      );
+      ctx.save();
+      ctx.globalAlpha = 0.35 + 0.15 * Math.sin(now * 8);
+      ctx.fillStyle = filled ? '#69f0ae' : '#ffe27a';
+      disc(ctx, zone.x, zone.y, zone.r);
+      ctx.fill();
+      ctx.globalAlpha = 0.95;
+      ctx.strokeStyle = filled ? '#2fae6e' : '#ff9f1a';
+      ctx.lineWidth = 5;
+      ctx.stroke();
+      ctx.restore();
+      text(
+        ctx,
+        (zone.at - ft).toFixed(1),
+        zone.x,
+        zone.y - zone.r - 10,
+        '#fff',
+        18,
+      );
+    });
+  const locked = hm.floor > 0 ? hm.floorsDone.at(-1)?.split(':')[0] : null;
+  const target = [raid.boss, ...raid.adds].find((e) => e.id === locked);
+  if (target && !target.dead) {
+    ctx.save();
+    ctx.globalAlpha = 0.3 + Math.sin(now * 6) * 0.08;
+    ctx.fillStyle = '#ffe27a';
+    disc(ctx, target.x, target.y, 110);
+    ctx.fill();
+    ctx.globalAlpha = 0.9;
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = PX;
+    ctx.stroke();
+    ctx.restore();
+  }
 };
 
 const drawTrollArena = (
@@ -3381,7 +3828,500 @@ const drawFallen = (ctx: CanvasRenderingContext2D, f: Fallen, now: number) => {
   ctx.fillRect(f.x + 4, f.y - 4, 5, 3);
 };
 
-const drawGround = (
+type Room = {
+  bg: string;
+  floor: Floor;
+  rim: string;
+  pillar: PillarKind;
+};
+
+/** Miniboss rooms in front of each hard mode boss */
+const MINI_ROOMS: Partial<Record<RaidKind, Room>> = {
+  mecha: {
+    bg: '#07090d',
+    floor: {
+      tile: 64,
+      a: '#3a414c',
+      b: '#323840',
+      grout: '#15181d',
+      style: 'plates',
+    },
+    rim: '#59616d',
+    pillar: 'metal',
+  },
+  troll: {
+    bg: '#0a0806',
+    floor: {
+      tile: 72,
+      a: '#3b342c',
+      b: '#342e27',
+      grout: '#17130f',
+      style: 'flag',
+    },
+    rim: '#4a3f33',
+    pillar: 'stalagmite',
+  },
+  hjort: {
+    bg: '#040a08',
+    floor: {
+      tile: 80,
+      a: '#1c2b24',
+      b: '#18261f',
+      grout: '#0b1410',
+      style: 'flag',
+    },
+    rim: '#24382e',
+    pillar: 'crystal',
+  },
+  dragon6: {
+    bg: '#06101a',
+    floor: {
+      tile: 90,
+      a: '#bfe3f5',
+      b: '#a9d6ee',
+      grout: '#6aa7c9',
+      style: 'ice',
+    },
+    rim: '#7fb8d8',
+    pillar: 'ice',
+  },
+};
+
+/** Spots spread over the arena that stay put from frame to frame */
+const arenaSpots = (count: number, seed: number) =>
+  Array.from({ length: count }, (_, i) => {
+    const a = tileNoise(i, seed) * Math.PI * 2;
+    const r = Math.sqrt(tileNoise(seed, i)) * (ARENA.r - 40);
+    return { x: ARENA.x + Math.cos(a) * r, y: ARENA.y + Math.sin(a) * r, i };
+  });
+
+const drawLedge = (
+  ctx: CanvasRenderingContext2D,
+  game: Game,
+  now: number,
+  view: View,
+) => {
+  const sky = ctx.createLinearGradient(0, 0, 0, ARENA.h);
+  sky.addColorStop(0, '#0d1424');
+  sky.addColorStop(1, '#1f2b45');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, ARENA.w, ARENA.h);
+  ctx.save();
+  ctx.globalAlpha = 0.25;
+  ctx.fillStyle = '#cfd8e3';
+  for (let i = 0; i < 8; i++) {
+    const x = ((i * 190 + now * 18) % (ARENA.w + 200)) - 100;
+    disc(ctx, x, 80 + ((i * 137) % (ARENA.h - 160)), 90, 26);
+    ctx.fill();
+  }
+  ctx.restore();
+  const r = game.raid!.arenaR;
+  drawFloor(ctx, view, r, {
+    tile: 70,
+    a: '#7a6f66',
+    b: '#6d635b',
+    grout: '#3e3732',
+    style: 'flag',
+  });
+  drawRim(ctx, r, '#4e443d', 18);
+};
+
+const drawMiniRoom = (
+  ctx: CanvasRenderingContext2D,
+  game: Game,
+  now: number,
+  view: View,
+) => {
+  const kind = game.raid!.kind;
+  if (kind === 'redet') {
+    drawLedge(ctx, game, now, view);
+    return;
+  }
+  const room = MINI_ROOMS[kind] ?? MINI_ROOMS.mecha!;
+  ctx.fillStyle = room.bg;
+  ctx.fillRect(0, 0, ARENA.w, ARENA.h);
+  drawFloor(ctx, view, ARENA.r + 28, room.floor);
+  ctx.save();
+  if (kind === 'mecha') {
+    [-200, 200].forEach((y, k) => {
+      ctx.fillStyle = '#1d2128';
+      ctx.fillRect(ARENA.x - ARENA.r, ARENA.y + y - 30, ARENA.r * 2, 60);
+      ctx.fillStyle = '#f2c94c';
+      const shift = (((now * 60 * (k ? -1 : 1)) % 80) + 80) % 80;
+      for (
+        let x = ARENA.x - ARENA.r - 80 + shift;
+        x < ARENA.x + ARENA.r;
+        x += 80
+      ) {
+        ctx.beginPath();
+        ctx.moveTo(x, ARENA.y + y - 18);
+        ctx.lineTo(x + 18, ARENA.y + y);
+        ctx.lineTo(x, ARENA.y + y + 18);
+        ctx.lineTo(x + 8, ARENA.y + y);
+        ctx.fill();
+      }
+    });
+  } else if (kind === 'troll') {
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2;
+      const x = ARENA.x + Math.cos(a) * (ARENA.r - 20);
+      const y = ARENA.y + Math.sin(a) * (ARENA.r - 20);
+      glow(ctx, x, y, 70, '#ffb74d', 0.35 + 0.08 * Math.sin(now * 5 + i));
+      square(ctx, x, y, PX * 3, '#ffcc80');
+    }
+  } else if (kind === 'hjort') {
+    arenaSpots(18, 7).forEach(({ x, y, i }) => {
+      const color = i % 2 ? '#5fe0c0' : '#b77bff';
+      glow(ctx, x, y, 40, color, 0.4 + 0.15 * Math.sin(now * 2 + i));
+      square(ctx, x, y + 4, PX * 2, '#e8f0ff');
+      square(ctx, x, y - 2, PX * 3, color);
+    });
+  } else {
+    ctx.strokeStyle = 'rgba(40, 90, 130, 0.55)';
+    ctx.lineWidth = 3;
+    arenaSpots(9, 3).forEach(({ x, y, i }) => {
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + 60 * Math.cos(i), y + 60 * Math.sin(i));
+      ctx.lineTo(x + 30 * Math.cos(i * 2), y + 90 * Math.sin(i * 3));
+      ctx.stroke();
+    });
+  }
+  ctx.restore();
+  drawRim(ctx, ARENA.r + 28, room.rim, 30);
+  drawPillars(ctx, ARENA.r + 40, 12, room.pillar, now);
+};
+
+/** Hard mode boss rooms, each its own place */
+const drawHmMain = (
+  ctx: CanvasRenderingContext2D,
+  game: Game,
+  now: number,
+  view: View,
+) => {
+  const kind = game.raid!.kind;
+  const room = HM_ROOMS[kind];
+  if (!room) return false;
+  ctx.fillStyle = room.bg;
+  ctx.fillRect(0, 0, ARENA.w, ARENA.h);
+  drawFloor(ctx, view, ARENA.r + 28, room.floor);
+  ctx.save();
+  if (kind === 'mecha') {
+    ctx.beginPath();
+    ctx.arc(ARENA.x, ARENA.y, ARENA.r + 28, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.strokeStyle = '#ff3d3d';
+    ctx.lineWidth = 2;
+    ctx.globalAlpha = 0.25 + 0.1 * Math.sin(now * 2);
+    for (let d = -ARENA.r; d <= ARENA.r; d += 90) {
+      ctx.beginPath();
+      ctx.moveTo(ARENA.x + d, ARENA.y - ARENA.r);
+      ctx.lineTo(ARENA.x + d, ARENA.y + ARENA.r);
+      ctx.moveTo(ARENA.x - ARENA.r, ARENA.y + d);
+      ctx.lineTo(ARENA.x + ARENA.r, ARENA.y + d);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    glow(ctx, ARENA.x, ARENA.y, 170, '#ff3d3d', 0.35 + 0.1 * Math.sin(now * 3));
+    [440, 360, 300].forEach((r, i) => {
+      ctx.globalAlpha = 0.35 + 0.2 * Math.sin(now * 3 + i);
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(ARENA.x, ARENA.y, r, 0, Math.PI * 2);
+      ctx.stroke();
+    });
+  } else if (kind === 'troll') {
+    ctx.strokeStyle = '#ff8a3d';
+    ctx.lineWidth = 4;
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * Math.PI * 2;
+      ctx.globalAlpha = 0.4 + 0.25 * Math.sin(now * 2 + i);
+      ctx.beginPath();
+      ctx.moveTo(ARENA.x + Math.cos(a) * 80, ARENA.y + Math.sin(a) * 80);
+      ctx.lineTo(
+        ARENA.x + Math.cos(a + 0.2) * 260,
+        ARENA.y + Math.sin(a + 0.2) * 260,
+      );
+      ctx.lineTo(
+        ARENA.x + Math.cos(a - 0.1) * (ARENA.r - 30),
+        ARENA.y + Math.sin(a - 0.1) * (ARENA.r - 30),
+      );
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    for (let i = 0; i < 30; i++) {
+      const a = (i / 30) * Math.PI * 2;
+      const r = ARENA.r + 6 + (i % 3) * 6;
+      square(
+        ctx,
+        ARENA.x + Math.cos(a) * r,
+        ARENA.y + Math.sin(a) * r,
+        PX * (2 + (i % 2)),
+        i % 3 ? '#f2c94c' : '#c8961c',
+      );
+    }
+    const tx = ARENA.x;
+    const ty = ARENA.y - ARENA.r - 10;
+    ctx.fillStyle = '#3e3a36';
+    ctx.fillRect(tx - 70, ty - 70, 140, 80);
+    ctx.fillStyle = '#55504a';
+    ctx.fillRect(tx - 50, ty - 40, 100, 50);
+    ctx.fillStyle = '#c8961c';
+    ctx.fillRect(tx - 70, ty - 74, 140, 6);
+  } else if (kind === 'hjort') {
+    arenaSpots(60, 11).forEach(({ x, y, i }) =>
+      square(ctx, x, y, PX * (i % 3 ? 1 : 2), 'rgba(240, 248, 255, 0.55)'),
+    );
+    HJORT_COLORS.forEach((color, i) => {
+      ctx.globalAlpha = 0.2 + 0.08 * Math.sin(now * 0.7 + i);
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      for (let x = -ARENA.r; x <= ARENA.r; x += 40) {
+        const y =
+          ARENA.y - 260 + i * 90 + Math.sin(x / 120 + now * 0.8 + i) * 50;
+        if (x === -ARENA.r) ctx.moveTo(ARENA.x + x, y);
+        else ctx.lineTo(ARENA.x + x, y);
+      }
+      for (let x = ARENA.r; x >= -ARENA.r; x -= 40) {
+        const y =
+          ARENA.y - 200 + i * 90 + Math.sin(x / 140 + now * 0.6 + i) * 40;
+        ctx.lineTo(ARENA.x + x, y);
+      }
+      ctx.closePath();
+      ctx.fill();
+    });
+  } else {
+    ctx.strokeStyle = '#e8eef2';
+    ctx.lineWidth = 4;
+    arenaSpots(10, 5).forEach(({ x, y, i }) => {
+      ctx.beginPath();
+      ctx.moveTo(x - 18, y);
+      ctx.lineTo(x + 18, y + (i % 2 ? 6 : -6));
+      ctx.stroke();
+      disc(ctx, x - 20, y, 5);
+      ctx.fillStyle = '#e8eef2';
+      ctx.fill();
+    });
+    for (let i = 0; i < 60; i++) {
+      const a = (i / 60) * Math.PI * 2 + now * (0.4 + (i % 5) * 0.05);
+      const r = ARENA.r - 30 + (i % 7) * 12;
+      square(
+        ctx,
+        ARENA.x + Math.cos(a) * r,
+        ARENA.y + Math.sin(a) * r,
+        PX * 2,
+        '#ffffff',
+      );
+    }
+  }
+  ctx.restore();
+  drawRim(ctx, ARENA.r + 28, room.rim, 28);
+  drawPillars(ctx, ARENA.r + 40, 12, room.pillar, now);
+  if (kind === 'mecha') drawMechaProps(ctx, game, now);
+  return true;
+};
+
+const HM_ROOMS: Partial<Record<RaidKind, Room>> = {
+  mecha: {
+    bg: '#050608',
+    floor: {
+      tile: 80,
+      a: '#22252b',
+      b: '#1d2025',
+      grout: '#0c0d10',
+      style: 'plates',
+    },
+    rim: '#3a1f22',
+    pillar: 'metal',
+  },
+  troll: {
+    bg: '#080605',
+    floor: {
+      tile: 84,
+      a: '#3a2f26',
+      b: '#33291f',
+      grout: '#1a130e',
+      style: 'flag',
+    },
+    rim: '#2e241c',
+    pillar: 'stalagmite',
+  },
+  hjort: {
+    bg: '#03060c',
+    floor: {
+      tile: 80,
+      a: '#1a2a2e',
+      b: '#172529',
+      grout: '#0d1618',
+      style: 'flag',
+    },
+    rim: '#2c3d4a',
+    pillar: 'crystal',
+  },
+  dragon6: {
+    bg: '#050a12',
+    floor: {
+      tile: 96,
+      a: '#1a2c42',
+      b: '#172739',
+      grout: '#2f5a80',
+      style: 'ice',
+    },
+    rim: '#5a7f9e',
+    pillar: 'ice',
+  },
+};
+
+const PATH_ROOMS: Partial<Record<RaidKind, Room>> = {
+  mecha: { ...MINI_ROOMS.mecha!, bg: '#0a0c10', rim: '#2a3038' },
+  troll: {
+    bg: '#0b0806',
+    floor: {
+      tile: 64,
+      a: '#4a3b2c',
+      b: '#433526',
+      grout: '#1f1812',
+      style: 'flag',
+    },
+    rim: '#2b2118',
+    pillar: 'stalagmite',
+  },
+  hjort: {
+    bg: '#030805',
+    floor: {
+      tile: 70,
+      a: '#22311f',
+      b: '#1d2b1b',
+      grout: '#0e160d',
+      style: 'flag',
+    },
+    rim: '#0f1a0e',
+    pillar: 'crystal',
+  },
+  dragon6: { ...MINI_ROOMS.dragon6!, rim: '#a9d6ee' },
+  bakeri: {
+    bg: '#2a1a10',
+    floor: {
+      tile: 64,
+      a: '#e8dcc8',
+      b: '#ddd0b8',
+      grout: '#a89070',
+      style: 'flag',
+    },
+    rim: '#6b4a3a',
+    pillar: 'metal',
+  },
+  redet: {
+    bg: '#1f2b45',
+    floor: {
+      tile: 70,
+      a: '#7a6f66',
+      b: '#6d635b',
+      grout: '#3e3732',
+      style: 'flag',
+    },
+    rim: '#4e443d',
+    pillar: 'stalagmite',
+  },
+};
+
+/** The narrow corridor between the miniboss and the boss */
+const drawPath = (
+  ctx: CanvasRenderingContext2D,
+  game: Game,
+  now: number,
+  view: View,
+) => {
+  const kind = game.raid!.kind;
+  const room = PATH_ROOMS[kind] ?? PATH_ROOMS.mecha!;
+  const left = ARENA.x - PATH.w / 2;
+  const top = ARENA.y - PATH.h / 2;
+  ctx.fillStyle = room.bg;
+  ctx.fillRect(0, 0, ARENA.w, ARENA.h);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(left, top, PATH.w, PATH.h);
+  ctx.clip();
+  drawFloor(ctx, view, ARENA.r + 600, room.floor);
+  if (kind === 'troll') {
+    ctx.strokeStyle = '#8d8d8d';
+    ctx.lineWidth = 4;
+    [-30, 30].forEach((dy) => {
+      ctx.beginPath();
+      ctx.moveTo(left, ARENA.y + dy);
+      ctx.lineTo(left + PATH.w, ARENA.y + dy);
+      ctx.stroke();
+    });
+    ctx.fillStyle = '#5d4037';
+    for (let x = left; x < left + PATH.w; x += 40)
+      ctx.fillRect(x, ARENA.y - 40, 10, 80);
+  }
+  ctx.restore();
+  const wall = (y: number, h: number) => {
+    ctx.fillStyle = room.rim;
+    ctx.fillRect(left - 30, y, PATH.w + 60, h);
+  };
+  if (kind === 'redet') {
+    wall(top - 60, 60);
+    ctx.fillStyle = 'rgba(207, 216, 227, 0.25)';
+    for (let i = 0; i < 6; i++) {
+      disc(
+        ctx,
+        ((i * 210 + now * 20) % (ARENA.w + 200)) - 100,
+        top + PATH.h + 120 + (i % 3) * 60,
+        90,
+        24,
+      );
+      ctx.fill();
+    }
+  } else {
+    wall(top - 60, 60);
+    wall(top + PATH.h, 60);
+  }
+  for (let x = left + 40; x < left + PATH.w; x += 120) {
+    [top - 30, top + PATH.h + 30].forEach((y, k) => {
+      if (kind === 'redet' && k) return;
+      if (kind === 'mecha') {
+        const on = Math.floor(now * 2 + x / 120) % 2 === 0;
+        glow(ctx, x, y, 30, on ? '#ff3d3d' : '#f2c94c', 0.6);
+        square(ctx, x, y, PX * 2, on ? '#ff8a80' : '#fff59d');
+      } else if (kind === 'troll') {
+        glow(ctx, x, y, 50, '#ffb74d', 0.4 + 0.08 * Math.sin(now * 5 + x));
+        square(ctx, x, y, PX * 3, '#ffcc80');
+      } else if (kind === 'hjort') {
+        ctx.fillStyle = '#0b140a';
+        ctx.beginPath();
+        ctx.moveTo(x - 40, y + 30);
+        ctx.lineTo(x, y - 50);
+        ctx.lineTo(x + 40, y + 30);
+        ctx.fill();
+        glow(
+          ctx,
+          x + 30,
+          k ? y - 40 : y + 40,
+          26,
+          x % 240 ? '#5fe0c0' : '#b77bff',
+          0.5,
+        );
+      } else if (isDragonRaid(kind)) {
+        ctx.fillStyle = '#cfefff';
+        ctx.beginPath();
+        ctx.moveTo(x - 30, y);
+        ctx.lineTo(x, k ? y - 40 : y + 40);
+        ctx.lineTo(x + 30, y);
+        ctx.fill();
+      }
+    });
+  }
+  const done =
+    !game.raid!.adds.some((add) => !add.dead) &&
+    (game.raid!.hm?.wave ?? 0) >=
+      (pathOf(kind, game.raid!.bakeri?.stage)?.waves.length ?? 3);
+  ctx.fillStyle = done ? '#ffe27a' : '#3e2723';
+  ctx.fillRect(left + PATH.w, top + PATH.h / 2 - 70, 24, 140);
+};
+
+const drawRaidArena = (
   ctx: CanvasRenderingContext2D,
   game: Game,
   now: number,
@@ -3408,7 +4348,73 @@ const drawGround = (
       drawHjortArena(ctx, now, view);
       return;
     }
+    if (game.raid.kind === 'redet') {
+      drawNest(ctx, now, view);
+      return;
+    }
     drawIceCastle(ctx, game, now, view);
+  }
+};
+
+/** The nest: one half smoulders, the other is frozen, like the claws */
+const drawNest = (ctx: CanvasRenderingContext2D, now: number, view: View) => {
+  ctx.fillStyle = '#120c0e';
+  ctx.fillRect(0, 0, ARENA.w, ARENA.h);
+  drawFloor(ctx, view, ARENA.r + 28, {
+    tile: 76,
+    a: '#5b4636',
+    b: '#4f3d2f',
+    grout: '#2a1f18',
+    style: 'flag',
+  });
+  ctx.save();
+  [
+    { from: Math.PI / 2, color: '#ff7043' },
+    { from: -Math.PI / 2, color: '#7fd8ff' },
+  ].forEach(({ from, color }, i) => {
+    ctx.globalAlpha = 0.16 + 0.05 * Math.sin(now * 1.5 + i * 2);
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(ARENA.x, ARENA.y);
+    ctx.arc(ARENA.x, ARENA.y, ARENA.r + 28, from, from + Math.PI);
+    ctx.closePath();
+    ctx.fill();
+  });
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = '#6d4c41';
+  ctx.lineWidth = 6;
+  for (let i = 0; i < 48; i++) {
+    const a = (i / 48) * Math.PI * 2;
+    const r = ARENA.r + 20 + (i % 3) * 8;
+    ctx.beginPath();
+    ctx.moveTo(ARENA.x + Math.cos(a) * r, ARENA.y + Math.sin(a) * r);
+    ctx.lineTo(
+      ARENA.x + Math.cos(a + 0.22) * (r + 14),
+      ARENA.y + Math.sin(a + 0.22) * (r + 14),
+    );
+    ctx.stroke();
+  }
+  ctx.restore();
+  drawRim(ctx, ARENA.r + 40, '#5d4037', 20);
+};
+
+const drawGround = (
+  ctx: CanvasRenderingContext2D,
+  game: Game,
+  now: number,
+  view: View,
+) => {
+  if (game.raid) {
+    if (game.raid.hm?.room === 'mini') {
+      drawMiniRoom(ctx, game, now, view);
+      return;
+    }
+    if (game.raid.hm?.room === 'path') {
+      drawPath(ctx, game, now, view);
+      return;
+    }
+    if (game.raid.hm && drawHmMain(ctx, game, now, view)) return;
+    drawRaidArena(ctx, game, now, view);
     return;
   }
   if (game.duel) {
@@ -4034,6 +5040,91 @@ type Look = {
   important?: boolean;
 };
 
+const OWL: Art = {
+  rows: [
+    '................',
+    '...k........k...',
+    '...kk......kk...',
+    '....kbbbbbbk....',
+    '...kbbbbbbbbk...',
+    '..kbwwwbbwwwbk..',
+    '..kbwykbbkywbk..',
+    '..kbwwwbbwwwbk..',
+    '..kbbbbnnbbbbk..',
+    '..kbblbnnblbbk..',
+    '..kbllllllllbk..',
+    '..kbllllllllbk..',
+    '...kbllllllbk...',
+    '...kbbllllbbk...',
+    '....kkbbbbkk....',
+    '.....n.n.n.n....',
+  ],
+  palette: {
+    k: '#141018',
+    b: '#6a5acd',
+    w: '#e8f0ff',
+    y: '#ffe27a',
+    l: '#9fd8f3',
+    n: '#f2c94c',
+  },
+};
+
+/** The miniboss guarding the first room of a hard mode raid */
+const miniLook = (raid: Raid, name: string, e: Enemy): Look => {
+  const base = {
+    name: `${name} (${e.lvl})`,
+    barWidth: 140,
+    important: true,
+  };
+  if (raid.kind === 'mecha')
+    return {
+      ...base,
+      sprite: mechaSprite('#4fa3ff'),
+      size: 16 * 5,
+      barColor: '#4fa3ff',
+    };
+  if (raid.kind === 'troll')
+    return {
+      ...base,
+      sprite: paint(
+        'steinvokter',
+        MOB_ART.julegolem.rows,
+        MOB_ART.julegolem.palette,
+      ),
+      size: 16 * 6,
+      barColor: '#9e9e9e',
+    };
+  if (raid.kind === 'redet')
+    return {
+      ...base,
+      sprite: paint('eagle-guard', EAGLE.rows, {
+        ...EAGLE.palette,
+        f: '#8d6e63',
+        F: '#bcaaa4',
+        i: '#8d6e63',
+        I: '#bcaaa4',
+      }),
+      size: 16 * 6,
+      barColor: '#bcaaa4',
+      hover: true,
+    };
+  if (raid.kind === 'hjort')
+    return {
+      ...base,
+      sprite: paint('owl', OWL.rows, OWL.palette),
+      size: 16 * 6,
+      barColor: '#b77bff',
+      hover: true,
+    };
+  return {
+    ...base,
+    sprite: dragonSprite('frost'),
+    size: 20 * 3.5,
+    barColor: '#7fd8ff',
+    hover: true,
+  };
+};
+
 const enemyLook = (e: Enemy, game: Game): Look => {
   const raid = game.raid;
   const name =
@@ -4113,6 +5204,46 @@ const enemyLook = (e: Enemy, game: Game): Look => {
       important: true,
     };
   }
+  if (e.variant === 'cub') {
+    const fire = e.element === 'glod';
+    return {
+      sprite: paint(`cub:${e.element}`, MOB_ART.frostvarg.rows, {
+        ...MOB_ART.frostvarg.palette,
+        w: fire ? '#ffd0a8' : '#e0f7ff',
+        l: fire ? '#ff8a3d' : '#7fd8ff',
+        d: fire ? '#b23c17' : '#2c7be5',
+        K: fire ? '#ffd54f' : '#e0f7ff',
+      }),
+      size: 16 * 4,
+      name,
+      barColor: fire ? '#ff7043' : '#7fd8ff',
+      barWidth: 80,
+      side: true,
+      important: true,
+    };
+  }
+  if (e.variant === 'iceblock') {
+    return {
+      sprite: sealSprite('frost'),
+      size: 16 * 4,
+      name,
+      barColor: '#7fd8ff',
+      barWidth: 80,
+      important: true,
+    };
+  }
+  if (e.variant === 'crystal') {
+    const color = e.crystal ?? 0;
+    return {
+      sprite: sealSprite((['aurora', 'frost', 'storm'] as const)[color]),
+      size: 16 * 4,
+      name,
+      barColor: HJORT_COLORS[color],
+      barWidth: 80,
+      hover: true,
+      important: true,
+    };
+  }
   if (e.variant === 'mecha-bot') {
     const core = name.includes('Laser')
       ? '#ff4d4d'
@@ -4128,8 +5259,20 @@ const enemyLook = (e: Enemy, game: Game): Look => {
       important: true,
     };
   }
+  if (e.kind === 'boss' && raid && raid.hm?.room === 'mini' && e === raid.boss)
+    return miniLook(raid, name, e);
   if (e.kind === 'boss' && raid) {
     const enraged = raid.boss.enraged;
+    if (raid.kind === 'redet')
+      return {
+        sprite: paint('eagle', EAGLE.rows, EAGLE.palette),
+        size: 16 * 9,
+        name: `${name} (${e.lvl})`,
+        barColor: enraged ? '#ff4d4d' : '#ff7043',
+        barWidth: 160,
+        hover: true,
+        important: true,
+      };
     if (isDragonRaid(raid.kind)) {
       return {
         sprite: vinterdragenSprite(),
@@ -4933,7 +6076,7 @@ const drawTelegraph = (
   const rgb = t.toxic
     ? '255, 196, 0'
     : t.unavoidable
-      ? '140, 0, 24'
+      ? '170, 60, 255'
       : '255, 40, 40';
   const flash = p > 0.75 ? 0.25 * Math.abs(Math.sin(now * 30)) : 0;
   ctx.fillStyle = `rgba(${rgb}, ${0.16 + flash})`;
@@ -5741,7 +6884,7 @@ const drawFx = (ctx: CanvasRenderingContext2D, f: Fx, now: number) => {
     return;
   }
   if (f.kind === 'swing') {
-    const t = age / 0.2;
+    const t = age / (f.dur ?? 0.2);
     if (t > 1) return;
     const arc = f.arc ?? 1;
     const r = f.r ?? 60;
@@ -6261,6 +7404,8 @@ export const draw = (canvas: HTMLCanvasElement, game: Game, now: number) => {
   drawMechaLaser(b, game, now);
   drawBakeriMechanics(b, game, now);
   drawShare(b, game, now);
+  if (game.raid) drawDebuffRings(b, game, now);
+  drawHmMechanics(b, game, now);
   if (now < game.slowUntil) {
     b.strokeStyle = 'rgba(127, 216, 255, 0.75)';
     b.lineWidth = PX;

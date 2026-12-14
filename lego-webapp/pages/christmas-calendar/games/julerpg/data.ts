@@ -19,7 +19,8 @@ export type Rarity =
   | 'epic'
   | 'legendary'
   | 'mythic'
-  | 'celestial';
+  | 'celestial'
+  | 'divine';
 export type ArmorSlot = 'head' | 'chest' | 'legs' | 'feet';
 export type Slot = 'weapon' | ArmorSlot | 'charm';
 export type WeaponClass = 'sword' | 'staff' | 'shield';
@@ -34,7 +35,9 @@ export type MobKind =
   | 'troll'
   | 'trollunge'
   | 'nordlys'
-  | 'lysvette';
+  | 'lysvette'
+  | 'villvarg'
+  | 'steinjotul';
 export type SetId =
   | 'snofnugg'
   | 'vintervakt'
@@ -57,7 +60,8 @@ export type RegionId =
   | 'nordlys'
   | 'skumring'
   | 'grotter'
-  | 'tinde';
+  | 'tinde'
+  | 'villmark';
 export type RaidKind =
   | 'abakua'
   | 'mecha'
@@ -65,7 +69,8 @@ export type RaidKind =
   | 'troll'
   | 'dragon6'
   | 'dragon20'
-  | 'hjort';
+  | 'hjort'
+  | 'redet';
 export type DragonKind = 'frost' | 'ember' | 'storm' | 'aurora';
 
 export type ItemStats = {
@@ -97,7 +102,7 @@ export type Item = {
   /** Dungeon that dropped the item */
   source?: RaidKind;
   /** Material kind for material items */
-  material?: RaidKind;
+  material?: MaterialKind;
   contents?: Item[];
   atk: number;
   def: number;
@@ -117,7 +122,7 @@ export const SLOT_LABEL = (item: Item) =>
         ? 'Sekk'
         : SLOT_NAMES[item.slot ?? 'charm'];
 
-export const OVERWORLD = { w: 10800, h: 7900 };
+export const OVERWORLD = { w: 13800, h: 7900 };
 export const TOWN = { x: 300, y: 3200, w: 1000, h: 1500 };
 export type VillagerRole =
   | 'general'
@@ -431,7 +436,7 @@ export const BASE_HP: Record<Cls, number> = {
 export const SPEED = 220;
 export const BLOCK_SPEED = 90;
 /** Bump when deploying, so players still on older code are asked to reload */
-export const GAME_VERSION = 2;
+export const GAME_VERSION = 3;
 
 export const INVENTORY_SIZE = 32;
 export const BANK_SIZE = 64;
@@ -594,6 +599,7 @@ export const RARITY_NAMES: Record<Rarity, string> = {
   legendary: 'Legendarisk',
   mythic: 'Mytisk',
   celestial: 'Himmelsk',
+  divine: 'Guddommelig',
 };
 
 export const RARITY_COLORS: Record<Rarity, string> = {
@@ -603,6 +609,7 @@ export const RARITY_COLORS: Record<Rarity, string> = {
   legendary: '#ff9f1a',
   mythic: '#ff4d6d',
   celestial: '#00e5ff',
+  divine: '#ffe27a',
 };
 
 const WEAPON_NAMES: Record<WeaponClass, Record<Rarity, string>> = {
@@ -613,6 +620,7 @@ const WEAPON_NAMES: Record<WeaponClass, Record<Rarity, string>> = {
     legendary: 'Rudolfs Horn',
     mythic: 'Mecha-Abakuas Jernhorn',
     celestial: 'Abakuas Stjernesverd',
+    divine: 'Ørnesverd',
   },
   staff: {
     common: 'Granbar-stav',
@@ -621,6 +629,7 @@ const WEAPON_NAMES: Record<WeaponClass, Record<Rarity, string>> = {
     legendary: 'Julestjernen',
     mythic: 'Mecha-Abakuas Reaktorstav',
     celestial: 'Abakuas Stjernevandrer',
+    divine: 'Ørnestav',
   },
   shield: {
     common: 'Pepperkakeskjold',
@@ -629,6 +638,7 @@ const WEAPON_NAMES: Record<WeaponClass, Record<Rarity, string>> = {
     legendary: 'Nissens Portskjold',
     mythic: 'Mecha-Abakuas Kjerneskjold',
     celestial: 'Abakuas Evighetsskjold',
+    divine: 'Ørneskjold',
   },
 };
 
@@ -640,6 +650,7 @@ const ARMOR_NAMES: Record<ArmorSlot, Record<Rarity, string>> = {
     legendary: 'Julenissens lue',
     mythic: 'Mecha-Abakuas Sensorkrone',
     celestial: 'Abakuas Stjernekrone',
+    divine: 'Ørnekrone',
   },
   chest: {
     common: 'Strikkegenser',
@@ -648,6 +659,7 @@ const ARMOR_NAMES: Record<ArmorSlot, Record<Rarity, string>> = {
     legendary: 'Julenissens frakk',
     mythic: 'Mecha-Abakuas Reaktorhjerne',
     celestial: 'Abakuas Evighetsbrystning',
+    divine: 'Ørnebrynje',
   },
   legs: {
     common: 'Ullbukse',
@@ -656,6 +668,7 @@ const ARMOR_NAMES: Record<ArmorSlot, Record<Rarity, string>> = {
     legendary: 'Julenissens bukse',
     mythic: 'Mecha-Abakuas Jernbein',
     celestial: 'Abakuas Stjernebukse',
+    divine: 'Ørnebukse',
   },
   feet: {
     common: 'Tøfler',
@@ -664,6 +677,7 @@ const ARMOR_NAMES: Record<ArmorSlot, Record<Rarity, string>> = {
     legendary: 'Julenissens støvler',
     mythic: 'Mecha-Abakuas Servostøvler',
     celestial: 'Abakuas Evighetsstøvler',
+    divine: 'Ørnestøvler',
   },
 };
 
@@ -674,6 +688,7 @@ const RARITY_MULT: Record<Rarity, number> = {
   legendary: 2,
   mythic: 2.4,
   celestial: 2.8,
+  divine: 4.6,
 };
 const LEVEL_PREFIX = [
   'Enkel',
@@ -695,6 +710,7 @@ const BONUS_ROLLS: Record<Rarity, number> = {
   legendary: 3,
   mythic: 4,
   celestial: 5,
+  divine: 5,
 };
 
 export const itemClass = (item: Item): Cls | null =>
@@ -710,12 +726,16 @@ export const isGear = (item: Item) =>
   item.type === 'weapon' || item.type === 'armor' || item.type === 'charm';
 
 export const MAX_UPGRADE = 9;
+export const DIVINE_MAX_UPGRADE = 5;
+const DIVINE_CHANCES = [40, 30, 20, 12, 8];
 const FIRST_RISKY_UPGRADE = 6;
+export const maxUpgrade = (item: Item) =>
+  item.rarity === 'divine' ? DIVINE_MAX_UPGRADE : MAX_UPGRADE;
 export const canUpgrade = (item: Item) =>
   (item.type === 'weapon' ||
     item.type === 'armor' ||
     (item.type === 'charm' && item.source === 'hjort')) &&
-  (item.upgrade ?? 0) < MAX_UPGRADE;
+  (item.upgrade ?? 0) < maxUpgrade(item);
 const UPGRADE_BASE_COST: Record<Rarity, number> = {
   common: 10,
   rare: 20,
@@ -723,6 +743,7 @@ const UPGRADE_BASE_COST: Record<Rarity, number> = {
   legendary: 80,
   mythic: 120,
   celestial: 200,
+  divine: 320,
 };
 const UPGRADE_RARITY_PENALTY: Record<Rarity, number> = {
   common: 0,
@@ -731,6 +752,7 @@ const UPGRADE_RARITY_PENALTY: Record<Rarity, number> = {
   legendary: 6,
   mythic: 9,
   celestial: 12,
+  divine: 0,
 };
 
 export const FAIL_STACK_BONUS = 2;
@@ -749,6 +771,7 @@ export const upgradeChance = (item: Item) =>
 
 export const baseUpgradeChance = (item: Item) => {
   const target = (item.upgrade ?? 0) + 1;
+  if (item.rarity === 'divine') return DIVINE_CHANCES[target - 1] ?? 5;
   if (target < FIRST_RISKY_UPGRADE) return 100;
   const t =
     (target - FIRST_RISKY_UPGRADE) / (MAX_UPGRADE - FIRST_RISKY_UPGRADE);
@@ -800,7 +823,7 @@ export const normalizeItemUpgrade = (item: Item) => {
 };
 
 export const applyUpgrade = (item: Item) => {
-  if ((item.upgrade ?? 0) >= MAX_UPGRADE) return;
+  if ((item.upgrade ?? 0) >= maxUpgrade(item)) return;
   normalizeItemUpgrade(item);
   item.upgrade = (item.upgrade ?? 0) + 1;
   refreshItemStats(item);
@@ -819,7 +842,11 @@ export const cleanName = (value: unknown) => {
 
 export const newId = () => Math.random().toString(36).slice(2, 12);
 
-export const MATERIAL_NAMES: Record<RaidKind, string> = {
+export type MaterialKind = RaidKind | 'himmelsplint' | 'tindehjerte';
+
+export const MATERIAL_NAMES: Record<MaterialKind, string> = {
+  himmelsplint: 'Himmelsplint',
+  tindehjerte: 'Tindehjerte',
   abakua: 'Isslottkjerne',
   mecha: 'Mekatannhjul',
   bakeri: 'Pepperkakedeig',
@@ -827,6 +854,7 @@ export const MATERIAL_NAMES: Record<RaidKind, string> = {
   dragon6: 'Dragekrystall',
   dragon20: 'Stjernedragekrystall',
   hjort: 'Nordlyskrystall',
+  redet: 'Tindehjerte',
 };
 
 /** Randomized amount in each boss loot bag */
@@ -838,6 +866,7 @@ export const MATERIAL_AMOUNTS: Record<RaidKind, [number, number]> = {
   dragon6: [3, 6],
   dragon20: [4, 8],
   hjort: [4, 8],
+  redet: [1, 1],
 };
 
 const RARITY_MATERIAL_COST: Partial<Record<Rarity, number>> = {
@@ -865,7 +894,9 @@ export const upgradeMaterials = (item: Item) => {
     return null;
   const target = (item.upgrade ?? 0) + 1;
   if (item.rarity === 'epic')
-    return target >= 7 ? { kind: 'bakeri' as RaidKind, amount: 1 } : null;
+    return target >= 7 ? { kind: 'bakeri' as MaterialKind, amount: 1 } : null;
+  if (item.rarity === 'divine')
+    return { kind: 'himmelsplint' as MaterialKind, amount: 3 };
   const amount = RARITY_MATERIAL_COST[item.rarity];
   if (!amount) return null;
   const kind: RaidKind | null =
@@ -884,13 +915,20 @@ export const upgradeMaterials = (item: Item) => {
               : target <= 8
                 ? 'mecha'
                 : 'troll';
-  return kind ? { kind, amount } : null;
+  return kind ? { kind: kind as MaterialKind, amount } : null;
 };
 
 const isDragonRaidSource = (source?: RaidKind) =>
   source === 'dragon6' || source === 'dragon20';
 
-export const makeMaterial = (kind: RaidKind, amount: number): Item => ({
+export const materialSource = (kind: MaterialKind) =>
+  kind === 'himmelsplint'
+    ? 'Ekspert-raids og Villmarka'
+    : kind === 'tindehjerte'
+      ? 'Det forbannede redet'
+      : RAID_DEFS[kind].name;
+
+export const makeMaterial = (kind: MaterialKind, amount: number): Item => ({
   id: newId(),
   type: 'material',
   slot: null,
@@ -908,7 +946,7 @@ export const makeMaterial = (kind: RaidKind, amount: number): Item => ({
   haste: 0,
 });
 
-export const countMaterial = (inventory: Item[], kind: RaidKind) =>
+export const countMaterial = (inventory: Item[], kind: MaterialKind) =>
   inventory.reduce(
     (sum, item) =>
       item.type === 'material' && item.material === kind
@@ -920,7 +958,7 @@ export const countMaterial = (inventory: Item[], kind: RaidKind) =>
 /** Returns a new inventory with `amount` material consumed, or null if short */
 export const consumeMaterial = (
   inventory: Item[],
-  kind: RaidKind,
+  kind: MaterialKind,
   amount: number,
 ) => {
   if (countMaterial(inventory, kind) < amount) return null;
@@ -949,6 +987,7 @@ export const RARITY_ORDER: Rarity[] = [
   'legendary',
   'mythic',
   'celestial',
+  'divine',
 ];
 
 export const makeLootBag = (source: RaidKind, contents: Item[]): Item => ({
@@ -1084,12 +1123,19 @@ const intrinsicStats = (item: Item): ItemStats => {
       block: 0,
     };
   }
-  return { ...(item.intrinsic ?? emptyStats()) };
+  const stats = item.base ?? {
+    atk: item.atk,
+    def: item.def,
+    hp: item.hp,
+    crit: item.crit,
+    haste: item.haste,
+    block: item.block ?? 0,
+  };
+  return subtractStats(stats, item.bonus ?? emptyStats());
 };
 
 export const canReroll = (item: Item) =>
-  (item.type === 'weapon' || item.type === 'armor') &&
-  BONUS_ROLLS[item.rarity] > 0;
+  isGear(item) && BONUS_ROLLS[item.rarity] > 0;
 
 export const rerollItem = (item: Item) => {
   if (!canReroll(item)) return false;
@@ -1396,6 +1442,7 @@ const RARITY_PRICE_MULT: Record<Rarity, number> = {
   legendary: 5,
   mythic: 8,
   celestial: 12,
+  divine: 18,
 };
 
 export const vendorBuyPrice = (item: Item) =>
@@ -1566,8 +1613,60 @@ export const makeCharm = (rolledLevel: number): Item => {
   });
 };
 
-export const rollBossLoot = (kind: RaidKind, first: boolean) => {
-  const dragon = isDragonRaid(kind);
+/** Himmelsplint from each hard mode clear */
+const HARD_SPLINTS: Partial<Record<RaidKind, [number, number]>> = {
+  mecha: [2, 4],
+  troll: [2, 4],
+  dragon6: [3, 5],
+  hjort: [3, 5],
+  redet: [6, 10],
+  bakeri: [2, 4],
+};
+
+export const ASCEND_COST = { himmelsplint: 10, tindehjerte: 1, gold: 400000 };
+
+/** A level 80 Himmelsk piece at +9 can be raised to Guddommelig +0 */
+export const canAscend = (item: Item) =>
+  (item.type === 'weapon' || item.type === 'armor') &&
+  item.rarity === 'celestial' &&
+  item.level >= 80 &&
+  (item.upgrade ?? 0) >= MAX_UPGRADE;
+
+export const ascendItem = (item: Item) => {
+  if (!canAscend(item)) return;
+  normalizeItemUpgrade(item);
+  const ratio = RARITY_MULT.divine / RARITY_MULT.celestial;
+  const old = intrinsicStats(item);
+  const intrinsic = {
+    ...old,
+    atk: Math.round(old.atk * ratio),
+    def: Math.round(old.def * ratio),
+    hp: Math.round(old.hp * ratio),
+    block: Math.round(old.block * ratio),
+  };
+  item.rarity = 'divine';
+  item.upgrade = 0;
+  item.fails = 0;
+  item.intrinsic = intrinsic;
+  Object.assign(item, intrinsic);
+  addBonusStats(item, item.bonus ?? emptyStats());
+  item.base = {
+    atk: item.atk,
+    def: item.def,
+    hp: item.hp,
+    crit: item.crit,
+    haste: item.haste,
+    block: item.block ?? 0,
+  };
+  item.name =
+    item.type === 'weapon' && item.wclass
+      ? WEAPON_NAMES[item.wclass].divine
+      : ARMOR_NAMES[item.slot as ArmorSlot].divine;
+  refreshItemStats(item);
+};
+
+export const rollBossLoot = (kind: RaidKind, first: boolean, hard = false) => {
+  const dragon = isDragonRaid(kind) || kind === 'redet';
   const level = dragon
     ? VINTERDRAGEN.level
     : kind === 'mecha'
@@ -1589,10 +1688,19 @@ export const rollBossLoot = (kind: RaidKind, first: boolean) => {
     makeSetItem(setId, pick(ARMOR_SLOTS), level),
     makeWeapon(anyWeaponClass(), rarity, level, kind),
   ];
-  if (first || Math.random() < 0.35)
+  if (first || hard || Math.random() < 0.35)
     items.push(makeSetItem(setId, pick(ARMOR_SLOTS), level));
   const [lo, hi] = MATERIAL_AMOUNTS[kind];
-  items.push(makeMaterial(dragon ? DRAGON_MATERIAL : kind, rand(lo, hi)));
+  items.push(
+    kind === 'redet'
+      ? makeMaterial('tindehjerte', first ? 2 : 1)
+      : makeMaterial(
+          dragon ? DRAGON_MATERIAL : kind,
+          rand(lo, hi) * (hard ? 2 : 1),
+        ),
+  );
+  const splints = hard ? HARD_SPLINTS[kind] : undefined;
+  if (splints) items.push(makeMaterial('himmelsplint', rand(...splints)));
   return items;
 };
 
@@ -1611,6 +1719,8 @@ export const MOB_TYPES: Record<
   trollunge: { name: 'Trollunge', hp: 260, dmg: 20, speed: 135 },
   nordlys: { name: 'Nordlysvesen', hp: 260, dmg: 22, speed: 160 },
   lysvette: { name: 'Lysvette', hp: 420, dmg: 31, speed: 150 },
+  villvarg: { name: 'Villvarg', hp: 330, dmg: 34, speed: 175 },
+  steinjotul: { name: 'Steinjotul', hp: 900, dmg: 40, speed: 75 },
 };
 
 export const mobXp = (mobLevel: number, playerLevel: number) => {
@@ -1839,6 +1949,20 @@ export const REGIONS: Region[] = [
     '#7d89ad',
     '#68739a',
     [{ kind: 'lysvette', from: 0, to: 1 }],
+  ),
+  region(
+    'villmark',
+    'Villmarka',
+    [10500, 300, 3000, 7300],
+    [76, 85],
+    'w',
+    'mountain',
+    '#8a8f94',
+    '#73787e',
+    [
+      { kind: 'villvarg', from: 0, to: 0.5 },
+      { kind: 'steinjotul', from: 0.5, to: 1 },
+    ],
   ),
   region(
     'start',
@@ -2092,6 +2216,15 @@ export const GATES: GateDef[] = [
     level: 66,
     hp: 120000,
   },
+  {
+    id: 'vakt-villmark',
+    region: 'villmark',
+    guardianName: 'Villmarksvokteren',
+    spawn: { x: 10750, y: 3950 },
+    kind: 'steinjotul',
+    level: 76,
+    hp: 300000,
+  },
 ];
 
 export type Obstacle = { x: number; y: number; r: number; kind?: BarrierKind };
@@ -2317,6 +2450,23 @@ export const BAM_TYPES: BamDef[] = [
       { x: 9000, y: 4600 },
     ],
   },
+  {
+    id: 'urelgen',
+    name: 'Urelgen',
+    region: 'villmark',
+    level: 85,
+    hp: 60_000_000,
+    dmg: 3500,
+    speed: 80,
+    radius: 900,
+    respawn: 1200,
+    color: '#a1887f',
+    lairs: [
+      { x: 11900, y: 1500 },
+      { x: 12700, y: 4200 },
+      { x: 11700, y: 6400 },
+    ],
+  },
 ];
 
 const blockBase = (level: number) => 6 + 2.2 * level + 0.01 * level * level;
@@ -2455,6 +2605,19 @@ export const HJORT = {
   vetteLevel: 75,
 };
 
+export const REDET = {
+  name: 'Tindeørnen',
+  level: 90,
+  hp: 70_000_000,
+  maxPlayers: 5,
+  minLevel: 65,
+  /** Reach of each Dobbelklo claw */
+  claw: 340,
+  /** Vingeslag: inside this radius is the inner colour */
+  wing: 260,
+  collapse: 150,
+};
+
 export const HJORT_COLORS = ['#5fe0a0', '#4fa3ff', '#b77bff'];
 export const HJORT_COLOR_NAMES = ['Grønn', 'Blå', 'Lilla'];
 
@@ -2464,6 +2627,7 @@ export const BAKERI = {
   dmgScale: 7,
   speed: 100,
   bosses: ['Deigmesteren', 'Glasurheksa', 'Ovnen'],
+  hardHp: [14_000_000, 16_000_000, 20_000_000],
   shieldHp: 25000,
 };
 
@@ -2538,6 +2702,36 @@ export const COVER_POSITIONS = [
 export const isDragonRaid = (kind: RaidKind) =>
   kind === 'dragon6' || kind === 'dragon20';
 
+export type HardDef = {
+  /** Boss level in hard mode; minibosses and adds are a little lower */
+  level: number;
+  hp: number;
+  timeLimit: number;
+  /** Recommended gear score */
+  gear: number;
+  /** Gear score needed to queue; a group of friends can still start it */
+  minGear: number;
+  maxPlayers?: number;
+  mini?: { name: string; hp: number };
+};
+
+/** Hard mode: hits are a share of max health, so three unblocked hits kill anyone */
+export const HARD = {
+  level: 65,
+  hit: 0.35,
+  dmg: 1.6,
+  oneshot: 1.5,
+  cover: 1.1,
+  wall: 0.33,
+  addHp: 5,
+  berserkEvery: 20,
+  berserkStep: 0.25,
+  pause: 10,
+  dragonHp: 6,
+  /** Bosses ready their next attack this much sooner */
+  haste: 1.3,
+};
+
 export const RAID_DEFS: Record<
   RaidKind,
   {
@@ -2549,6 +2743,9 @@ export const RAID_DEFS: Record<
     hp: number;
     xp: number;
     gear: number;
+    hard?: HardDef;
+    hardOnly?: boolean;
+    minLevel?: number;
   }
 > = {
   abakua: {
@@ -2570,6 +2767,15 @@ export const RAID_DEFS: Record<
     hp: MECHA.hp,
     xp: 3500,
     gear: 45,
+    hard: {
+      level: 75,
+      hp: 50_000_000,
+      timeLimit: 720,
+      gear: 82,
+      minGear: 72,
+      maxPlayers: 5,
+      mini: { name: 'Vaktroboten', hp: 10_000_000 },
+    },
   },
   bakeri: {
     name: 'Pepperkakebakeriet',
@@ -2578,6 +2784,13 @@ export const RAID_DEFS: Record<
     maxPlayers: 3,
     timeLimit: Infinity,
     hp: BAKERI.hp,
+    hard: {
+      level: 70,
+      hp: 14_000_000,
+      timeLimit: 240,
+      gear: 80,
+      minGear: 70,
+    },
     xp: 4200,
     gear: 55,
   },
@@ -2590,6 +2803,14 @@ export const RAID_DEFS: Record<
     hp: TROLL.hp,
     xp: 5000,
     gear: 62,
+    hard: {
+      level: 80,
+      hp: 50_000_000,
+      timeLimit: 720,
+      gear: 85,
+      minGear: 75,
+      mini: { name: 'Steinvokteren', hp: 10_000_000 },
+    },
   },
   dragon6: {
     name: `${VINTERDRAGEN.name} (6 spillere)`,
@@ -2600,6 +2821,14 @@ export const RAID_DEFS: Record<
     hp: VINTERDRAGEN.hp6,
     xp: 21000,
     gear: 80,
+    hard: {
+      level: 90,
+      hp: VINTERDRAGEN.hp6 * HARD.dragonHp,
+      timeLimit: 900,
+      gear: 90,
+      minGear: 80,
+      mini: { name: 'Frostormen', hp: 15_000_000 },
+    },
   },
   dragon20: {
     name: `${VINTERDRAGEN.name} (20 spillere)`,
@@ -2615,13 +2844,156 @@ export const RAID_DEFS: Record<
     name: HJORT.name,
     level: HJORT.level,
     recommended: [HJORT.unlockLevel, 70],
+    minLevel: HJORT.unlockLevel,
     maxPlayers: HJORT.maxPlayers,
     timeLimit: Infinity,
     hp: HJORT.hp,
     xp: 22000,
     gear: 85,
+    hard: {
+      level: 85,
+      hp: 56_000_000,
+      timeLimit: 720,
+      gear: 88,
+      minGear: 78,
+      mini: { name: 'Nordlysuglen', hp: 11_000_000 },
+    },
+  },
+  redet: {
+    name: 'Det forbannede redet',
+    level: REDET.level,
+    recommended: [70, 70],
+    maxPlayers: REDET.maxPlayers,
+    timeLimit: Infinity,
+    hp: REDET.hp,
+    xp: 30000,
+    gear: 95,
+    hardOnly: true,
+    minLevel: REDET.minLevel,
+    hard: {
+      level: 95,
+      hp: REDET.hp,
+      timeLimit: 840,
+      gear: 92,
+      minGear: 82,
+      mini: { name: 'Vokterørnen', hp: 14_000_000 },
+    },
   },
 };
+
+export type HmWave = { kind: MobKind; count: number; name?: string }[];
+
+/** The corridor between the miniboss and the boss: three waves each */
+export const HM_PATHS: Partial<
+  Record<RaidKind, { name: string; waves: HmWave[] }>
+> = {
+  mecha: {
+    name: 'Kabelgangen',
+    waves: [
+      [{ kind: 'mekadrone', count: 4 }],
+      [
+        { kind: 'mekadrone', count: 3 },
+        { kind: 'julegolem', count: 1 },
+      ],
+      [
+        { kind: 'mekadrone', count: 4 },
+        { kind: 'julegolem', count: 2 },
+      ],
+    ],
+  },
+  troll: {
+    name: 'Gruvesjakten',
+    waves: [
+      [{ kind: 'trollunge', count: 5 }],
+      [
+        { kind: 'trollunge', count: 3 },
+        { kind: 'troll', count: 2 },
+      ],
+      [
+        { kind: 'troll', count: 3 },
+        { kind: 'trollunge', count: 3 },
+      ],
+    ],
+  },
+  hjort: {
+    name: 'Lysstien',
+    waves: [
+      [{ kind: 'nordlys', count: 4 }],
+      [{ kind: 'lysvette', count: 3 }],
+      [
+        { kind: 'lysvette', count: 3 },
+        { kind: 'nordlys', count: 3 },
+      ],
+    ],
+  },
+  dragon6: {
+    name: 'Frostkløfta',
+    waves: [
+      [{ kind: 'frostvarg', count: 4 }],
+      [{ kind: 'isnisse', count: 4 }],
+      [
+        { kind: 'frostvarg', count: 3 },
+        { kind: 'julegolem', count: 2 },
+      ],
+    ],
+  },
+  redet: {
+    name: 'Klippestien',
+    waves: [
+      [{ kind: 'frostvarg', count: 4, name: 'Ørneunge' }],
+      [
+        { kind: 'steinjotul', count: 2 },
+        { kind: 'frostvarg', count: 2, name: 'Ørneunge' },
+      ],
+      [
+        { kind: 'steinjotul', count: 3 },
+        { kind: 'frostvarg', count: 3, name: 'Ørneunge' },
+      ],
+    ],
+  },
+};
+
+/** Pepperkakebakeriet has a corridor after each of its first two bosses */
+const BAKERI_PATHS: { name: string; waves: HmWave[] }[] = [
+  {
+    name: 'Melgangen',
+    waves: [
+      [{ kind: 'pepperkake', count: 4 }],
+      [
+        { kind: 'soldat', count: 3 },
+        { kind: 'pepperkake', count: 2 },
+      ],
+      [{ kind: 'soldat', count: 4 }],
+    ],
+  },
+  {
+    name: 'Sukkergangen',
+    waves: [
+      [{ kind: 'soldat', count: 4 }],
+      [
+        { kind: 'isnisse', count: 3 },
+        { kind: 'soldat', count: 2 },
+      ],
+      [
+        { kind: 'isnisse', count: 4 },
+        { kind: 'soldat', count: 2 },
+      ],
+    ],
+  },
+];
+
+export const pathOf = (kind: RaidKind, stage = 0) =>
+  kind === 'bakeri' ? BAKERI_PATHS[stage] : HM_PATHS[kind];
+
+/** The corridor is a long strip across the arena */
+export const PATH = { w: 960, h: 360 };
+
+/** Level of a raid's boss, scaled up in hard mode */
+export const raidLevel = (kind: RaidKind, hard: boolean) =>
+  (hard && RAID_DEFS[kind].hard?.level) || RAID_DEFS[kind].level;
+
+export const raidMaxPlayers = (kind: RaidKind, hard: boolean) =>
+  (hard && RAID_DEFS[kind].hard?.maxPlayers) || RAID_DEFS[kind].maxPlayers;
 
 export const raidXp = (kind: RaidKind, players: number) => {
   const def = RAID_DEFS[kind];
