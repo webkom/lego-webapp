@@ -760,6 +760,10 @@ export type HmEffect =
   | { k: 'gaze'; x: number; y: number }
   | { k: 'room'; room: 'path' | 'main' };
 
+/** Fight second the Raseri clock starts; Det forbannede redet only starts it at 30 % */
+export const rageFrom = (raid: Raid) =>
+  raid.kind === 'redet' ? raid.hm?.next.rageFrom : (raid.hm?.next.main ?? 0);
+
 /** Health marks where a hard mode boss stops until the mechanic there is solved */
 const HM_LOCKS: Partial<Record<RaidKind, number[]>> = {
   mecha: [0.7, 0.4],
@@ -2136,14 +2140,6 @@ export class Game {
       : this.queueCap(kind, hard);
   }
 
-  /** Det forbannede redet shows once you are strong enough and have seen the peak */
-  raidUnlocked(kind: QueueKind) {
-    return (
-      kind !== 'redet' ||
-      (this.c.level >= REDET.minLevel && this.hasSeen('tinde'))
-    );
-  }
-
   /** Up to 10 levels below the recommended range may join, so nobody gets carried from level 1 */
   raidMinLevel(kind: QueueKind, hard = false) {
     if (isArenaKind(kind)) return 1;
@@ -2181,7 +2177,6 @@ export class Game {
 
   canStartRaid(kind: QueueKind, hard = false) {
     return (
-      this.raidUnlocked(kind) &&
       this.groupMeetsLevel(kind, hard) &&
       !this.raid &&
       !this.duel &&
@@ -8359,8 +8354,11 @@ export class Game {
       return false;
     }
     if (hm.room !== 'main' || ft < hm.pauseUntil) return false;
+    const from = rageFrom(raid);
     const over =
-      ft - (hm.next.main ?? 0) - (RAID_DEFS[raid.kind].hard?.timeLimit ?? 0);
+      from === undefined
+        ? 0
+        : ft - from - (RAID_DEFS[raid.kind].hard?.timeLimit ?? 0);
     const stacks = over > 0 ? Math.floor(over / HARD.berserkEvery) + 1 : 0;
     if (stacks > hm.berserk) {
       hm.berserk = stacks;
@@ -9713,6 +9711,10 @@ export class Game {
       this.alivePlayers().forEach((p) =>
         this.hmDebuff(raid, p.id, 'hevn', FOREVER, now),
       );
+    }
+    if (hm.next.rageFrom === undefined && frac <= 0.3) {
+      hm.next.rageFrom = ft;
+      this.hmGoal(raid, 'Ørnen blir sterkere om 7 minutter!', 4, now);
     }
     if (!r.empowered && frac <= 0.5) {
       r.empowered = true;

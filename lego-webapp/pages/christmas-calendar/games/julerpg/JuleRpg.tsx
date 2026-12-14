@@ -88,6 +88,7 @@ import {
   DRAGONS,
   MAX_COMBO,
   MAX_LEVEL,
+  HARD,
   HJORT,
   pathOf,
   RAID_DEFS,
@@ -102,7 +103,7 @@ import {
   makeWeapon,
   xpNext,
 } from './data';
-import { Game, partyGroups } from './game';
+import { Game, partyGroups, rageFrom } from './game';
 import { isCoreIcon } from './pixelIcons';
 import { draw, drawSelectScene, previewSprite } from './render';
 import type { Character } from './character';
@@ -598,7 +599,8 @@ const HmStatus = ({ game, now }: { game: Game; now: number }) => {
   if (!raid || !hm || raid.state !== 'fight') return null;
   const ft = now - raid.started;
   const limit = RAID_DEFS[raid.kind].hard?.timeLimit ?? 0;
-  const rageIn = (hm.next.main ?? 0) + limit - ft;
+  const from = rageFrom(raid);
+  const rageIn = from === undefined ? undefined : from + limit - ft;
   return (
     <>
       {hm.room === 'mini' && <span>Forrommet</span>}
@@ -619,13 +621,16 @@ const HmStatus = ({ game, now }: { game: Game; now: number }) => {
         ft >= hm.pauseUntil &&
         (hm.berserk > 0 ? (
           <span className={styles.warning}>
-            Raseri ×{hm.berserk}: +{hm.berserk * 25} % skade
+            Raseri ×{hm.berserk}: bossen gjør +
+            {Math.round(hm.berserk * HARD.berserkStep * 100)} % skade
           </span>
         ) : (
-          <span>
-            Raseri om {Math.floor(rageIn / 60)}:
-            {String(Math.max(0, Math.floor(rageIn % 60))).padStart(2, '0')}
-          </span>
+          rageIn !== undefined && (
+            <span>
+              Bossen blir sterkere om {Math.floor(rageIn / 60)}:
+              {String(Math.max(0, Math.floor(rageIn % 60))).padStart(2, '0')}
+            </span>
+          )
         ))}
     </>
   );

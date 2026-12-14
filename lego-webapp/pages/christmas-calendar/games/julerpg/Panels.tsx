@@ -2036,13 +2036,11 @@ export const LeaderboardPanel = ({
         </div>
       ) : (
         <div className={styles.lbTabs}>
-          {(Object.keys(RAID_DEFS) as RaidKind[])
-            .filter((id) => game.raidUnlocked(id))
-            .map((id) => (
-              <Button key={id} flat={kind !== id} onPress={() => setKind(id)}>
-                {RAID_DEFS[id].name}
-              </Button>
-            ))}
+          {(Object.keys(RAID_DEFS) as RaidKind[]).map((id) => (
+            <Button key={id} flat={kind !== id} onPress={() => setKind(id)}>
+              {RAID_DEFS[id].name}
+            </Button>
+          ))}
         </div>
       )}
       {!pvp && RAID_DEFS[kind].hard && !RAID_DEFS[kind].hardOnly && (
@@ -2441,11 +2439,9 @@ export const RaidsPanel = ({
   onStart: (kind: RaidKind, hard: boolean) => void;
 }) => (
   <div className={cx(styles.panelBody, styles.raidList)}>
-    {(Object.keys(RAID_DEFS) as RaidKind[])
-      .filter((kind) => game.raidUnlocked(kind))
-      .map((kind) => (
-        <RaidRow key={kind} game={game} kind={kind} onStart={onStart} />
-      ))}
+    {(Object.keys(RAID_DEFS) as RaidKind[]).map((kind) => (
+      <RaidRow key={kind} game={game} kind={kind} onStart={onStart} />
+    ))}
     {!game.raid && game.party && game.party.leader !== game.uid && (
       <p className={cx(styles.itemMeta, styles.note)}>
         Bare gruppelederen kan starte raids.
@@ -2453,11 +2449,7 @@ export const RaidsPanel = ({
     )}
     {!game.raid &&
       (Object.keys(RAID_DEFS) as RaidKind[])
-        .filter(
-          (kind) =>
-            game.raidUnlocked(kind) &&
-            game.raidGroup.length > RAID_DEFS[kind].maxPlayers,
-        )
+        .filter((kind) => game.raidGroup.length > RAID_DEFS[kind].maxPlayers)
         .map((kind) => (
           <p key={kind} className={cx(styles.itemMeta, styles.note)}>
             {`${RAID_DEFS[kind].name}: gruppen er for stor. Maks ${RAID_DEFS[kind].maxPlayers} spillere.`}

@@ -2783,7 +2783,7 @@ export const RAID_DEFS: Record<
     hard: {
       level: 75,
       hp: 50_000_000,
-      timeLimit: 720,
+      timeLimit: 1080,
       gear: 82,
       minGear: 72,
       maxPlayers: 5,
@@ -2800,7 +2800,7 @@ export const RAID_DEFS: Record<
     hard: {
       level: 70,
       hp: 14_000_000,
-      timeLimit: 240,
+      timeLimit: 360,
       gear: 80,
       minGear: 70,
     },
@@ -2819,7 +2819,7 @@ export const RAID_DEFS: Record<
     hard: {
       level: 80,
       hp: 50_000_000,
-      timeLimit: 720,
+      timeLimit: 1080,
       gear: 85,
       minGear: 75,
       mini: { name: 'Steinvokteren', hp: 10_000_000 },
@@ -2837,7 +2837,7 @@ export const RAID_DEFS: Record<
     hard: {
       level: 90,
       hp: VINTERDRAGEN.hp6 * HARD.dragonHp,
-      timeLimit: 900,
+      timeLimit: 1320,
       gear: 90,
       minGear: 80,
       mini: { name: 'Frostormen', hp: 15_000_000 },
@@ -2866,7 +2866,7 @@ export const RAID_DEFS: Record<
     hard: {
       level: 85,
       hp: 56_000_000,
-      timeLimit: 720,
+      timeLimit: 1080,
       gear: 88,
       minGear: 78,
       mini: { name: 'Nordlysuglen', hp: 11_000_000 },
@@ -2886,7 +2886,7 @@ export const RAID_DEFS: Record<
     hard: {
       level: 95,
       hp: REDET.hp,
-      timeLimit: 840,
+      timeLimit: 420,
       gear: 92,
       minGear: 82,
       mini: { name: 'Vokterørnen', hp: 14_000_000 },
