@@ -1211,6 +1211,7 @@ export class Game {
     { at: number; name: string; cls: Cls; lvl: number; gl: number }
   >();
   private nextHere = 0;
+  private onlineSince = 0;
   ping: number | null = null;
   private nextPing = 0;
   procs = new Map<string, { mods: Mods; until: number }>();
@@ -1528,6 +1529,7 @@ export class Game {
   }
 
   private announce() {
+    this.onlineSince = performance.now() / 1000;
     this.persist();
     this.send(WORLD, { t: 'ah_hello' });
     this.sendListings();
@@ -2966,8 +2968,11 @@ export class Game {
     return next;
   }
 
+  /** Null until a full heartbeat round has passed, so the count isn't a guess */
   get onlineCount() {
     const now = performance.now() / 1000;
+    if (!this.connected || now - this.onlineSince < ONLINE_BEAT * 1.2)
+      return null;
     this.online.forEach(({ at }, uid) => {
       if (now - at > ONLINE_BEAT * 2.5) this.online.delete(uid);
     });

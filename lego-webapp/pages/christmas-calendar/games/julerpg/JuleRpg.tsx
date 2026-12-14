@@ -1330,9 +1330,9 @@ const GameView = ({
           <span
             className={styles.tag}
             title="Pålogget"
-            aria-label={`${game.onlineCount} pålogget`}
+            aria-label={`${game.onlineCount ?? '??'} pålogget`}
           >
-            <Users size={12} /> {game.onlineCount}
+            <Users size={12} /> {game.onlineCount ?? '??'}
           </span>
           {game.ping !== null && (
             <span className={styles.tag}>{Math.round(game.ping)} ms</span>
