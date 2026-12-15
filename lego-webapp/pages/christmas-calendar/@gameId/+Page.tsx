@@ -12,6 +12,8 @@ import Bodegaen from '~/pages/christmas-calendar/games/Bodegaen/Bodegaen';
 import CircleSpin from '~/pages/christmas-calendar/games/CircleSpin/CircleSpin';
 import IceTower from '~/pages/christmas-calendar/games/IceTower/IceTower';
 import Inspera from '~/pages/christmas-calendar/games/Inspera/Inspera';
+import Julekroa from '~/pages/christmas-calendar/games/Julekroa/Julekroa';
+import Nattevakt from '~/pages/christmas-calendar/games/Nattevakt/Nattevakt';
 import SnowballStand from '~/pages/christmas-calendar/games/SnowballStand/SnowballStand';
 import SubwaySurfers from '~/pages/christmas-calendar/games/SubwaySurfers/SubwaySurfers';
 import Timeline from '~/pages/christmas-calendar/games/Timeline/Timeline';
@@ -42,6 +44,8 @@ const games: Record<string, ComponentType<GameProps>> = {
   '12': JuleRts,
   '13': AbakuaWar,
   '14': JuleRpg,
+  '15': Julekroa,
+  '16': Nattevakt,
   '17': SnowballStand,
 };
 
