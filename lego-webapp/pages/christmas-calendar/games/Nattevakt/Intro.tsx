@@ -1,70 +1,87 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { Van } from '~/pages/christmas-calendar/games/Julekroa/Intro';
 import styles from './Nattevakt.module.css';
-import { Shadow } from './sprites';
+import { NightCow } from './sprites';
 import type { ReactNode } from 'react';
 
 /*
- * Introen: en ukjent person leser readme, sirkler rundt en annonse,
- * går til kroa i mørket og åpner døra. Trykk for å gå videre.
+ * Introen: du (Abaku) kjører hjem fra julekroa i jobbilen og setter deg i
+ * sofaen. Så ringer Gamle-Geir: noe mystisk skjedde på kroa i går natt, og
+ * han trenger en nattevakt. Du kjører tilbake og går inn på kontoret.
+ * Trykk for å gå videre.
  */
 type Scene = { seconds: number; caption: string; picture: ReactNode };
 
-const SCENES: Scene[] = [
+// Stua hjemme: sofaen, en lampe og et vindu med snø
+const LivingRoom = ({ children }: { children?: ReactNode }) => (
+  <div className={`${styles.shot} ${styles.livingRoom}`}>
+    <span className={styles.homeWindow} />
+    <span className={styles.lamp} />
+    <span className={styles.sofa}>
+      <span className={styles.sofaBack} />
+      <span className={styles.sofaSeat} />
+    </span>
+    <span className={styles.sofaCow}>
+      <NightCow id="abaku" size={120} glow={false} />
+    </span>
+    <span className={styles.coffeeTable} />
+    {children}
+  </div>
+);
+
+const scenesFor = (name: string): Scene[] => [
   {
-    seconds: 4,
-    caption: 'Et sted på Gløshaugen, sent en kveld.',
+    seconds: 4.5,
+    caption: `En sen kveld i desember. ${name} kjører hjem etter en lang dag på julekroa.`,
     picture: (
-      <div className={`${styles.shot} ${styles.dimRoom}`}>
-        <span className={styles.lamp} />
-        <span className={styles.reader}>
-          <Shadow size={220} />
+      <div className={`${styles.shot} ${styles.nightStreet}`}>
+        <span className={styles.moon} />
+        <span className={styles.home}>
+          <span className={styles.homeLight} />
         </span>
-        <span className={styles.heldPaper}>readme</span>
+        <span className={styles.ground} />
+        <span className={styles.vanLane}>
+          <Van />
+        </span>
       </div>
     ),
   },
   {
-    seconds: 5.5,
-    caption: '…',
+    seconds: 4,
+    caption: `Endelig hjemme. ${name} synker ned i sofaen.`,
+    picture: <LivingRoom />,
+  },
+  {
+    seconds: 3,
+    caption: 'Da ringer telefonen.',
     picture: (
-      <div className={`${styles.shot} ${styles.paperShot}`}>
-        <div className={styles.paper}>
-          <span className={styles.masthead}>readme</span>
-          <span className={styles.paperLines} />
-          <span className={styles.ads}>
-            <span className={styles.ad}>
-              <b>SELGES</b> Lite brukt nisselue. Lukter litt.
-            </span>
-            <span className={`${styles.ad} ${styles.theAd}`}>
-              <b>NATTEVAKT SØKES</b> til Abakuas julekro. Kl. 00–06. God lønn.
-              Ingen spørsmål. Ikke åpne fryseren.
-              <svg
-                viewBox="0 0 200 120"
-                preserveAspectRatio="none"
-                className={styles.circle}
-                aria-hidden
-              >
-                <path
-                  d="M100 8 C160 6 194 30 192 60 C190 96 150 114 98 112 C44 110 8 92 8 60 C8 26 50 8 112 12"
-                  fill="none"
-                  stroke="#d61a1a"
-                  strokeWidth="5"
-                  strokeLinecap="round"
-                  vectorEffect="non-scaling-stroke"
-                />
-              </svg>
-            </span>
-            <span className={styles.ad}>
-              <b>SAVNET</b> Kokk fra julekroa. Sist sett ved fryseren.
-            </span>
-          </span>
-        </div>
+      <LivingRoom>
+        <span className={styles.phone}>
+          <span className={styles.phoneScreen}>Gamle-Geir</span>
+        </span>
+        <span className={styles.ring}>RING RING</span>
+      </LivingRoom>
+    ),
+  },
+  {
+    seconds: 7,
+    caption: '',
+    picture: (
+      <div className={`${styles.shot} ${styles.callShot}`}>
+        <span className={styles.caller}>
+          <NightCow id="geir" size={150} glow={false} />
+        </span>
+        <p className={styles.callBubble}>
+          Hei {name}, det er Geir. Det skjedde noe mystisk på julekroa i går
+          natt. Jeg trenger en nattevakt, og du er den eneste jeg stoler på. Kan
+          du ta vakta i natt?
+        </p>
       </div>
     ),
   },
   {
     seconds: 4.5,
-    caption: 'Kroa var stengt. Men det lyste fortsatt i ett av vinduene.',
+    caption: `${name} kjører tilbake til kroa. Det lyser fortsatt i ett av vinduene.`,
     picture: (
       <div className={`${styles.shot} ${styles.nightStreet}`}>
         <span className={styles.moon} />
@@ -74,44 +91,45 @@ const SCENES: Scene[] = [
           <span className={styles.kroDoor} />
         </span>
         <span className={styles.ground} />
-        <span className={styles.walker}>
-          <Shadow size={130} />
+        <span className={styles.vanLane}>
+          <Van />
         </span>
       </div>
     ),
   },
   {
     seconds: 4,
-    caption: 'Døra var ikke låst.',
+    caption: `${name} låser seg inn på kontoret.`,
     picture: (
       <div className={`${styles.shot} ${styles.doorShot}`}>
         <span className={styles.bigDoor}>
+          <span className={styles.doorPlate}>Kontor</span>
           <span className={styles.knob} />
         </span>
-        <span className={styles.creak} />
       </div>
     ),
   },
 ];
 
-type Props = { onDone: () => void };
+type Props = { name: string; onDone: () => void };
 
-const Intro = ({ onDone }: Props) => {
+const Intro = ({ name, onDone }: Props) => {
   const [scene, setScene] = useState(0);
+  const scenes = useMemo(() => scenesFor(name), [name]);
 
   useEffect(() => {
-    if (scene >= SCENES.length) {
+    if (scene >= scenes.length) {
       onDone();
       return;
     }
     const timer = window.setTimeout(
       () => setScene((previous) => previous + 1),
-      SCENES[scene].seconds * 1000,
+      scenes[scene].seconds * 1000,
     );
     return () => window.clearTimeout(timer);
-  }, [scene, onDone]);
+  }, [scene, scenes, onDone]);
 
-  if (scene >= SCENES.length) return null;
+  if (scene >= scenes.length) return null;
 
   return (
     <div
@@ -120,8 +138,10 @@ const Intro = ({ onDone }: Props) => {
       role="presentation"
     >
       <div key={scene} className={styles.sceneWrap}>
-        {SCENES[scene].picture}
-        <p className={styles.caption}>{SCENES[scene].caption}</p>
+        {scenes[scene].picture}
+        {scenes[scene].caption && (
+          <p className={styles.caption}>{scenes[scene].caption}</p>
+        )}
       </div>
       <button
         type="button"

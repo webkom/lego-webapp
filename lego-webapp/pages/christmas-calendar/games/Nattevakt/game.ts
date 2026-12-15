@@ -3,12 +3,28 @@ import type { CowId, Room, Side } from './data';
 
 /*
  * Strøm: alt du har på, bruker strøm. Grunnforbruket alene tar omtrent
- * 40 % av strømmen på en natt, så du har ikke råd til å ha dørene lukket hele tida.
+ * 30 % av strømmen på en natt.
+ *
+ * Balansert med en simulering:
+ * - Lukk døra hver gang det står noen i gangen eller ved døra, og åpne når
+ *   det er tomt: holder alle nettene, men natt 5 er stram.
+ * - Hold én dør lukket hele natta: strømmen går alltid tom.
+ * - Lukk bare når kua står i døra: sparer strøm, men kuene står kort tid
+ *   i døra, så du må sjekke ofte for ikke å bli tatt.
  */
-const BASE_DRAIN = 0.15; // prosent per sekund per «strek» med forbruk
-const NIGHT_DRAIN = [1, 1.05, 1.1, 1.15, 1.2];
+const BASE_DRAIN = 0.18; // prosent per sekund per «strek» med forbruk
+// En lukket dør er tung å holde lukket: den koster som 2,5 streker
+const DOOR_COST = 2.5;
+// Når en ku først har lagt i vei, går den videre så ofte (av 20)
+const WALK = 16;
+// Sjansen for at en ku som kan hoppe, hopper over et rom
+const SKIP_CHANCE = 0.4;
+// Så fort en spurtende ku går fra gangen til døra (sekunder)
+const SPRINT = { min: 1.2, max: 2.2 };
+// Natt 5 bruker ikke mer strøm enn natt 4: den er vanskelig nok fra før
+const NIGHT_DRAIN = [1, 1.05, 1.1, 1.15, 1.15];
 // Så lenge står en ku i døra før den angriper (sekunder, tilfeldig mellom)
-const DOOR_WAIT = { min: 4, max: 7.5 };
+const DOOR_WAIT = { min: 3, max: 5.5 };
 // Strømbrudd: først mørkt, så dukker Abaku opp med lysende øyne, så angrep
 const POWEROUT_DARK = { min: 3, max: 7 };
 const POWEROUT_EYES = { min: 6, max: 14 };
@@ -21,6 +37,8 @@ export type Cow = {
   timer: number;
   // Sekunder igjen før kua angriper, når den står i døra
   doorTimer: number;
+  // Hvor mange ganger kua har lagt i vei fra disken i natt
+  visits: number;
 };
 
 export type Phase = 'playing' | 'powerout' | 'dead' | 'won';
@@ -42,8 +60,8 @@ export type State = {
   glitch: number;
   // Lyder spillet skal spille denne rammen (komponenten tømmer lista)
   sounds: string[];
-  // Testmeny: kuene står stille
-  frozen: boolean;
+  // Når neste ku sendes ut fra disken
+  dispatchAt: number;
 };
 
 const between = (min: number, max: number) => min + Math.random() * (max - min);
@@ -52,6 +70,12 @@ const d20 = () => 1 + Math.floor(Math.random() * 20);
 
 export const roomOf = (cow: Cow) => cow.route[cow.step];
 
+// Hvor mye strøm som brukes akkurat nå (dørene koster mer enn resten)
+const drainUnits = (state: State) =>
+  usage(state) +
+  (DOOR_COST - 1) * (Number(state.doors.V) + Number(state.doors.H));
+
+// Strekene som vises nederst på skjermen: én per ting som står på
 export const usage = (state: State) =>
   1 +
   Number(state.doors.V) +
@@ -65,18 +89,6 @@ export const clock = (time: number) => {
   return hour === 0 ? '00:00' : `0${hour}:00`;
 };
 
-// Alle rutene en ku kan gå. Sverre kan gå på begge sider
-const routesFor = (id: CowId): Room[][] =>
-  id === 'sverre'
-    ? [
-        ['disk', 'gangV', 'dorV'],
-        ['disk', 'gangH', 'dorH'],
-      ]
-    : [cowById(id).route];
-
-// Rommene en ku kan være i (brukes til å flytte kuer i testmenyen)
-export const roomsFor = (id: CowId) => [...new Set(routesFor(id).flat())];
-
 // Sverre velger en tilfeldig side hver gang han starter på nytt
 const routeFor = (id: CowId): Room[] => {
   const spec = cowById(id);
@@ -86,7 +98,24 @@ const routeFor = (id: CowId): Room[] => {
     : ['disk', 'gangH', 'dorH'];
 };
 
+/*
+ * Utsenderen: i stedet for at hver ku kaster terning for å gå fra disken,
+ * sender spillet ut én ku om gangen med jevne, litt tilfeldige mellomrom.
+ * Da kommer besøkene spredt utover hele natta, ikke klumpvis, og alle kuene
+ * som er med en natt kommer minst én gang.
+ */
+// Sekunder mellom hver ku som sendes ut, natt 1-5 (± 30 %)
+const DISPATCH_GAP = [22, 19, 17, 16, 15];
+const DISPATCH_SPREAD = 0.3;
+// Den første kua kommer etter så mange sekunder
+const FIRST_DISPATCH = 5;
+// Etter å ha dunket på døra hviler kua så lenge før den kan sendes igjen
+const REST = 12;
+// En ku som ikke har vært på besøk ennå i natt, er så mye mer sannsynlig
+const UNVISITED_BONUS = 4;
+
 export const createNight = (night: number) => {
+  const gap = DISPATCH_GAP[night - 1];
   const state: State = {
     night,
     time: 0,
@@ -99,15 +128,16 @@ export const createNight = (night: number) => {
       id: spec.id,
       step: 0,
       route: routeFor(spec.id),
-      timer: spec.interval * between(0.8, 1.6),
+      timer: 0,
       doorTimer: 0,
+      visits: 0,
     })),
+    dispatchAt: FIRST_DISPATCH,
     phase: 'playing',
     killer: null,
     powerout: { t: 0, eyesAt: 0, attackAt: 0 },
     glitch: 0,
     sounds: [],
-    frozen: false,
   };
 
   const kill = (id: CowId) => {
@@ -132,13 +162,36 @@ export const createNight = (night: number) => {
     state.sounds.push('powerdown');
   };
 
-  const moveCow = (cow: Cow) => {
+  // forced = utsenderen sender kua av gårde fra disken. Ellers går kuer på
+  // disken aldri av seg selv, og de som er på vei går i jevnt tempo
+  const moveCow = (cow: Cow, forced = false): boolean => {
     const spec = cowById(cow.id);
     const before = roomOf(cow);
-    if (cow.step >= cow.route.length - 1) return;
-    if (d20() > spec.ai[state.night - 1]) return;
-    cow.step += 1;
+    if (cow.step >= cow.route.length - 1) return false;
+    if (before === 'disk' && !forced) return false;
+    const inHall = before === 'gangV' || before === 'gangH';
+    // En spurtende ku i gangen går rett til døra
+    const chance = forced || (spec.sprint && inHall) ? 20 : WALK;
+    if (d20() > chance) return false;
+    // Noen kuer hopper over et rom, men aldri rett inn i døra: du skal
+    // alltid ha en sjanse til å se dem i gangen først
+    const jump =
+      spec.skip &&
+      cow.step + 2 < cow.route.length - 1 &&
+      Math.random() < SKIP_CHANCE
+        ? 2
+        : 1;
+    const next = cow.route[cow.step + jump];
+    // Bare én ku i hver gang om gangen: står det noen der, venter hun
+    const isHall = next === 'gangV' || next === 'gangH';
+    if (isHall && state.cows.some((other) => roomOf(other) === next)) {
+      return false;
+    }
+    cow.step += jump;
     const after = roomOf(cow);
+    if (spec.sprint && (after === 'gangV' || after === 'gangH')) {
+      cow.timer = between(SPRINT.min, SPRINT.max);
+    }
     if (state.camOpen && (state.cam === before || state.cam === after)) {
       state.glitch = 0.6;
     }
@@ -146,6 +199,29 @@ export const createNight = (night: number) => {
     if (after === 'dorV' || after === 'dorH') {
       cow.doorTimer = between(DOOR_WAIT.min, DOOR_WAIT.max);
     }
+    return true;
+  };
+
+  // Send en ku av gårde fra disken. Kuer som ikke har vært på besøk ennå
+  // går foran, ellers er det mest sannsynlig de mest aggressive
+  const dispatch = () => {
+    const ready = state.cows.filter(
+      (cow) => roomOf(cow) === 'disk' && cow.timer <= 0,
+    );
+    const weight = (cow: Cow) =>
+      cowById(cow.id).ai[state.night - 1] *
+      (cow.visits === 0 ? UNVISITED_BONUS : 1);
+    let roll = Math.random() * ready.reduce((sum, c) => sum + weight(c), 0);
+    const chosen = ready.find((cow) => (roll -= weight(cow)) < 0);
+    if (!chosen || !moveCow(chosen, true)) {
+      // Ingen er klare (eller gangen er opptatt): prøv igjen om litt
+      state.dispatchAt = state.time + 1;
+      return;
+    }
+    chosen.visits += 1;
+    chosen.timer = cowById(chosen.id).interval;
+    state.dispatchAt =
+      state.time + gap * between(1 - DISPATCH_SPREAD, 1 + DISPATCH_SPREAD);
   };
 
   const step = (dt: number) => {
@@ -164,19 +240,20 @@ export const createNight = (night: number) => {
       const before = p.t;
       p.t += dt;
       if (before < p.eyesAt && p.t >= p.eyesAt) state.sounds.push('musicbox');
-      if (p.t >= p.attackAt) kill('abaku');
+      if (p.t >= p.attackAt) kill('petter');
       return;
     }
 
     state.power -=
-      dt * BASE_DRAIN * NIGHT_DRAIN[state.night - 1] * usage(state);
+      dt * BASE_DRAIN * NIGHT_DRAIN[state.night - 1] * drainUnits(state);
     if (state.power <= 0) {
       cutPower();
       return;
     }
 
+    if (state.time >= state.dispatchAt) dispatch();
+
     for (const cow of state.cows) {
-      if (state.frozen) break;
       const room = roomOf(cow);
       if (room === 'dorV' || room === 'dorH') {
         cow.doorTimer -= dt;
@@ -184,10 +261,11 @@ export const createNight = (night: number) => {
         const side: Side = room === 'dorV' ? 'V' : 'H';
         if (state.doors[side]) {
           // Døra er lukket: kua dunker på den og går tilbake
+          // Kua går helt tilbake til disken og tar en pause før neste forsøk
           state.sounds.push('bang');
           cow.route = routeFor(cow.id);
-          cow.step = Math.random() < 0.5 ? 0 : 1;
-          cow.timer = cowById(cow.id).interval * 1.5;
+          cow.step = 0;
+          cow.timer = REST;
         } else {
           kill(cow.id);
           return;
@@ -195,6 +273,8 @@ export const createNight = (night: number) => {
         continue;
       }
       cow.timer -= dt;
+      // Kuer på disken hviler til utsenderen velger dem
+      if (room === 'disk') continue;
       if (cow.timer <= 0) {
         cow.timer = cowById(cow.id).interval;
         moveCow(cow);
@@ -211,24 +291,6 @@ export const createNight = (night: number) => {
     state.cows.find(
       (cow) => roomOf(cow) === (side === 'V' ? 'gangV' : 'gangH'),
     );
-
-  // Testmeny: sett en ku i et bestemt rom (legger den til hvis den sover i natt)
-  const testMove = (id: CowId, room: Room) => {
-    const route =
-      routesFor(id).find((r) => r.includes(room)) ?? cowById(id).route;
-    let cow = state.cows.find((c) => c.id === id);
-    if (!cow) {
-      cow = { id, step: 0, route, timer: 0, doorTimer: 0 };
-      state.cows.push(cow);
-    }
-    cow.route = route;
-    cow.step = Math.max(0, route.indexOf(room));
-    cow.timer = cowById(id).interval;
-    if (room === 'dorV' || room === 'dorH') {
-      cow.doorTimer = between(DOOR_WAIT.min, DOOR_WAIT.max);
-    }
-    if (state.camOpen && state.cam === room) state.glitch = 0.6;
-  };
 
   const canAct = () => state.phase === 'playing';
 
@@ -257,13 +319,6 @@ export const createNight = (night: number) => {
       state.cam = room;
       state.glitch = 0.25;
       state.sounds.push('blip');
-    },
-    // Testknapper
-    testKill: kill,
-    testPowerout: cutPower,
-    testMove,
-    testFreeze: (frozen: boolean) => {
-      state.frozen = frozen;
     },
   };
 };

@@ -7,6 +7,14 @@ import type { Result } from './game';
 const reaction = (result: Result) => {
   if (result.dead) return '…';
   if (result.wrongMain) return 'Dette er jo ikke det jeg bestilte!';
+  // Ribbe som ikke har stått lenge nok i ovnen får seig svor
+  if (
+    result.dish.main === 'ribbe' &&
+    result.dish.progress < 1 &&
+    result.cook < 90
+  ) {
+    return 'Svoren var ikke sprø nok.';
+  }
   if (result.total >= 90) return 'Fantastisk! Akkurat som hos mormor.';
   if (result.total >= 75) return 'Nam, dette var godt!';
   if (result.total >= 50) return 'Hmm. Det får gå.';

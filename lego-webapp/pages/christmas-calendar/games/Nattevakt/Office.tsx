@@ -47,7 +47,6 @@ const Office = ({ night, pan, flicker }: Props) => {
       {SIDES.map((side) => {
         const lit = state.lights[side] && flicker > 0.12;
         const visitor = night.atDoor(side);
-        const distant = night.inHall(side);
         return (
           <div
             key={side}
@@ -55,16 +54,6 @@ const Office = ({ night, pan, flicker }: Props) => {
           >
             {/* Gangen utenfor døra. Bare synlig når lyset er på */}
             <span className={`${styles.hall} ${lit ? styles.lit : ''}`}>
-              {/* Lenger ute i gangen: liten og langt unna */}
-              {lit && distant && (
-                <span className={styles.distant}>
-                  <NightCow
-                    id={distant.id}
-                    size="100%"
-                    facing={side === 'V' ? 1 : -1}
-                  />
-                </span>
-              )}
               {/* Rett i døra: stor og rett foran deg */}
               {lit && visitor && (
                 <span className={styles.visitor}>
@@ -92,22 +81,20 @@ const Office = ({ night, pan, flicker }: Props) => {
       {/* Vinduer ved siden av dørene: her ser du ut selv om døra er lukket */}
       {SIDES.map((side) => {
         const lit = state.lights[side] && flicker > 0.12;
-        const visitor = night.atDoor(side);
+        const walker = night.inHall(side);
         return (
           <div
             key={side}
             className={`${styles.window} ${side === 'V' ? styles.windowLeft : styles.windowRight}`}
           >
             <span className={`${styles.pane} ${lit ? styles.lit : ''}`}>
-              {/* Kua som står rett utenfor døra kikker inn */}
-              {lit && visitor && (
-                <span
-                  className={`${styles.peek} ${side === 'V' ? styles.peekLeft : styles.peekRight}`}
-                >
+              {/* Kua som går i gangen, på vei mot døra */}
+              {lit && walker && (
+                <span className={styles.walker}>
                   <NightCow
-                    id={visitor.id}
+                    id={walker.id}
                     size="100%"
-                    facing={side === 'V' ? 1 : -1}
+                    facing={side === 'V' ? -1 : 1}
                   />
                 </span>
               )}

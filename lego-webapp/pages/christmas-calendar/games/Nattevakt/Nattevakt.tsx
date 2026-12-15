@@ -1,15 +1,14 @@
 import { Button } from '@webkom/lego-bricks';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useFeatureFlag } from '~/utils/useFeatureFlag';
 import Intro from './Intro';
 import Monitor from './Monitor';
 import styles from './Nattevakt.module.css';
 import Office from './Office';
-import { CAMS, COWS, NIGHTS, cowById } from './data';
-import { clock, createNight, roomOf, roomsFor, usage } from './game';
+import { COWS, NIGHTS, cowById } from './data';
+import { clock, createNight, usage } from './game';
 import { play, setMuted } from './sound';
 import { NightCow } from './sprites';
-import type { CowId, Room } from './data';
+import type { CowId } from './data';
 import type { Night } from './game';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 
@@ -20,12 +19,14 @@ const PAN_SPEED = 1.1;
 const EDGE = 0.22;
 const SAVE_KEY = 'nattevakt-natt';
 const INTRO_KEY = 'nattevakt-intro';
-const SPEEDS = [1, 2, 4, 8];
+// Hvor mange ganger kuene har tatt deg siden du startet på natt 1
+const LOSSES_KEY = 'nattevakt-tap';
 // Hvor lenge jumpscaren varer før game over-skjermen
 const SCARE_TIME = 1700;
 
 type Screen =
   | 'menu'
+  | 'name'
   | 'intro'
   | 'nightCard'
   | 'playing'
@@ -42,22 +43,17 @@ const load = (key: string) => {
   }
 };
 
+// Navnet du skrev inn i Julekroa. Du er Abaku, og det er deg introen handler om
+const NAME_KEY = 'abakus-julekro-navn';
+const playerName = () => load(NAME_KEY)?.trim() || 'Abaku';
+const MAX_NAME = 16;
+
 const save = (key: string, value: string) => {
   try {
     window.localStorage.setItem(key, value);
   } catch {
     // Ingen lagring: da må du bare starte på natt 1 neste gang
   }
-};
-
-// Navn på alle rommene, også dørene som ikke har kamera
-const ROOM_NAMES: Record<Room, string> = {
-  ...(Object.fromEntries(CAMS.map((cam) => [cam.id, cam.name])) as Record<
-    Room,
-    string
-  >),
-  dorV: 'Venstre dør',
-  dorH: 'Høyre dør',
 };
 
 type Props = { onComplete?: () => void };
@@ -67,7 +63,7 @@ const Nattevakt = ({ onComplete }: Props) => {
   const [nightNo, setNightNo] = useState(1);
   const [saved, setSaved] = useState(1);
   const [attempt, setAttempt] = useState(0);
-  const [killer, setKiller] = useState<CowId>('abaku');
+  const [killer, setKiller] = useState<CowId>('petter');
   const [mute, setMute] = useState(false);
   const [, setFrame] = useState(0);
   const night = useRef<Night>();
@@ -78,18 +74,8 @@ const Nattevakt = ({ onComplete }: Props) => {
   const viewport = useRef<HTMLDivElement>(null);
   const onCompleteRef = useRef(onComplete);
   onCompleteRef.current = onComplete;
-
-  // Testmeny: lokalt og for dem med forhåndsvisningsflagget
-  const override = useFeatureFlag('webkom-calendar-override');
-  const testing = import.meta.env.DEV || override;
-  const [speed, setSpeed] = useState(1);
-  const speedRef = useRef(1);
-  speedRef.current = speed;
-  const frozenRef = useRef(false);
-  const [testCow, setTestCow] = useState<CowId>('abaku');
-  const [moveCow, setMoveCow] = useState<CowId>('abaku');
-  const [moveRoom, setMoveRoom] = useState<Room>('gangV');
-  const [frozen, setFrozen] = useState(false);
+  // Vises på sluttskjermen: hvor mange ganger kuene tok deg på veien
+  const [losses, setLosses] = useState(0);
 
   useEffect(() => {
     const value = Number(load(SAVE_KEY));
@@ -104,7 +90,6 @@ const Nattevakt = ({ onComplete }: Props) => {
   useEffect(() => {
     if (screen !== 'playing') return;
     const current = createNight(nightNo);
-    current.testFreeze(frozenRef.current);
     night.current = current;
     pan.current = 0.5;
     let frame = 0;
@@ -114,7 +99,7 @@ const Nattevakt = ({ onComplete }: Props) => {
     const loop = (now: number) => {
       const real = Math.min((now - last) / 1000, MAX_DT);
       last = now;
-      current.step(real * speedRef.current);
+      current.step(real);
       const { state } = current;
 
       // Snu deg når musa er ute ved kanten av skjermen
@@ -135,7 +120,8 @@ const Nattevakt = ({ onComplete }: Props) => {
       state.sounds = [];
 
       if (state.phase === 'dead') {
-        setKiller(state.killer ?? 'abaku');
+        save(LOSSES_KEY, String(Number(load(LOSSES_KEY) ?? 0) + 1));
+        setKiller(state.killer ?? 'petter');
         setScreen('scare');
         return;
       }
@@ -143,6 +129,9 @@ const Nattevakt = ({ onComplete }: Props) => {
         const next = Math.min(NIGHTS, nightNo + 1);
         if (nightNo === NIGHTS) {
           save(SAVE_KEY, '1');
+          // Telleren nullstilles, så neste gjennomspilling starter på 0
+          setLosses(Number(load(LOSSES_KEY) ?? 0));
+          save(LOSSES_KEY, '0');
           setScreen('victory');
           onCompleteRef.current?.();
         } else {
@@ -178,36 +167,22 @@ const Nattevakt = ({ onComplete }: Props) => {
     return () => window.clearTimeout(timer);
   }, [screen]);
 
-  // Tastatur: Q/E dører, A/D lys (hold), mellomrom eller S kamera
-  useEffect(() => {
-    if (screen !== 'playing') return;
-    const keys = (e: KeyboardEvent, down: boolean) => {
-      const n = night.current;
-      if (!n) return;
-      const key = e.key.toLowerCase();
-      if (down && !e.repeat && key === 'q') n.toggleDoor('V');
-      else if (down && !e.repeat && key === 'e') n.toggleDoor('H');
-      else if (key === 'a') n.setLight('V', down);
-      else if (key === 'd') n.setLight('H', down);
-      else if (down && !e.repeat && (key === ' ' || key === 's')) n.toggleCam();
-      else return;
-      e.preventDefault();
-    };
-    const onDown = (e: KeyboardEvent) => keys(e, true);
-    const onUp = (e: KeyboardEvent) => keys(e, false);
-    window.addEventListener('keydown', onDown);
-    window.addEventListener('keyup', onUp);
-    return () => {
-      window.removeEventListener('keydown', onDown);
-      window.removeEventListener('keyup', onUp);
-    };
-  }, [screen]);
-
   const startNight = useCallback((n: number) => {
     setNightNo(n);
     setAttempt((value) => value + 1);
     setScreen('nightCard');
   }, []);
+
+  // Har du spilt Julekroa, vet vi allerede hva du heter. Ellers spør vi først
+  const beginIntro = () => setScreen(load(NAME_KEY)?.trim() ? 'intro' : 'name');
+
+  const [nameDraft, setNameDraft] = useState('');
+  const saveName = () => {
+    const name = nameDraft.trim();
+    if (!name) return;
+    save(NAME_KEY, name);
+    setScreen('intro');
+  };
 
   const finishIntro = useCallback(() => {
     save(INTRO_KEY, 'ja');
@@ -236,137 +211,6 @@ const Nattevakt = ({ onComplete }: Props) => {
     drag.current = { x: where(e), pan: pan.current };
   };
 
-  const devMenu = testing && (
-    <div className={styles.devMenu}>
-      <strong>Testmeny</strong>
-      <span className={styles.devGroup}>
-        {Array.from({ length: NIGHTS }, (_, i) => (
-          <button
-            key={i}
-            type="button"
-            className={
-              nightNo === i + 1 && screen === 'playing' ? styles.devActive : ''
-            }
-            onClick={() => startNight(i + 1)}
-          >
-            Natt {i + 1}
-          </button>
-        ))}
-      </span>
-      <span className={styles.devGroup}>
-        <select
-          value={testCow}
-          onChange={(e) => setTestCow(e.target.value as CowId)}
-          aria-label="Ku for testdød"
-        >
-          {COWS.map((cow) => (
-            <option key={cow.id} value={cow.id}>
-              {cow.name}
-            </option>
-          ))}
-        </select>
-        <button
-          type="button"
-          onClick={() => {
-            setKiller(testCow);
-            play('scream');
-            setScreen('scare');
-          }}
-        >
-          Test død
-        </button>
-      </span>
-      <span className={styles.devGroup}>
-        <button
-          type="button"
-          onClick={() => {
-            if (screen !== 'playing') {
-              startNight(nightNo);
-              window.setTimeout(() => night.current?.testPowerout(), 2800);
-            } else {
-              night.current?.testPowerout();
-            }
-          }}
-        >
-          Gå tom for strøm
-        </button>
-        <button type="button" onClick={() => setScreen('victory')}>
-          Seiersmeny
-        </button>
-        <button type="button" onClick={() => setScreen('intro')}>
-          Intro
-        </button>
-      </span>
-      <span className={styles.devGroup}>
-        <select
-          value={moveCow}
-          onChange={(e) => {
-            const id = e.target.value as CowId;
-            setMoveCow(id);
-            if (!roomsFor(id).includes(moveRoom)) setMoveRoom(roomsFor(id)[1]);
-          }}
-          aria-label="Ku som skal flyttes"
-        >
-          {COWS.map((cow) => (
-            <option key={cow.id} value={cow.id}>
-              {cow.name}
-            </option>
-          ))}
-        </select>
-        <select
-          value={moveRoom}
-          onChange={(e) => setMoveRoom(e.target.value as Room)}
-          aria-label="Rom kua skal flyttes til"
-        >
-          {roomsFor(moveCow).map((room) => (
-            <option key={room} value={room}>
-              {ROOM_NAMES[room]}
-            </option>
-          ))}
-        </select>
-        <button
-          type="button"
-          disabled={screen !== 'playing'}
-          onClick={() => night.current?.testMove(moveCow, moveRoom)}
-        >
-          Flytt
-        </button>
-        <label>
-          <input
-            type="checkbox"
-            checked={frozen}
-            onChange={(e) => {
-              setFrozen(e.target.checked);
-              frozenRef.current = e.target.checked;
-              night.current?.testFreeze(e.target.checked);
-            }}
-          />{' '}
-          Frys kuer
-        </label>
-      </span>
-      <span className={styles.devGroup}>
-        Fart:
-        {SPEEDS.map((value) => (
-          <button
-            key={value}
-            type="button"
-            className={value === speed ? styles.devActive : ''}
-            onClick={() => setSpeed(value)}
-          >
-            {value}×
-          </button>
-        ))}
-      </span>
-      {screen === 'playing' && night.current && (
-        <span className={styles.devWhere}>
-          {night.current.state.cows
-            .map((cow) => `${cowById(cow.id).name}: ${ROOM_NAMES[roomOf(cow)]}`)
-            .join(' · ')}
-        </span>
-      )}
-    </div>
-  );
-
   const muteButton = (
     <button
       type="button"
@@ -382,13 +226,15 @@ const Nattevakt = ({ onComplete }: Props) => {
   );
 
   const view = (() => {
-    if (screen === 'intro') return <Intro onDone={finishIntro} />;
+    if (screen === 'intro') {
+      return <Intro name={playerName()} onDone={finishIntro} />;
+    }
 
     if (screen === 'menu') {
       return (
         <div className={`${styles.screenBox} ${styles.menu}`}>
           <span className={styles.menuCow}>
-            <NightCow id="abaku" size={260} />
+            <NightCow id="petter" size={260} />
           </span>
           <div className={styles.menuText}>
             <h2 className={styles.title}>
@@ -402,9 +248,7 @@ const Nattevakt = ({ onComplete }: Props) => {
               <Button
                 dark
                 size="large"
-                onPress={() =>
-                  load(INTRO_KEY) ? startNight(1) : setScreen('intro')
-                }
+                onPress={() => (load(INTRO_KEY) ? startNight(1) : beginIntro())}
               >
                 Ny jobb
               </Button>
@@ -413,20 +257,57 @@ const Nattevakt = ({ onComplete }: Props) => {
                   Fortsett natt {saved}
                 </Button>
               )}
-              <button
-                type="button"
-                className={styles.link}
-                onClick={() => setScreen('intro')}
-              >
-                Se introen
-              </button>
+              {/* Bare for deg som har sett introen før: Ny jobb viser den første gang */}
+              {load(INTRO_KEY) && (
+                <button
+                  type="button"
+                  className={styles.link}
+                  onClick={beginIntro}
+                >
+                  Se introen
+                </button>
+              )}
             </div>
             <p className={styles.help}>
-              Snu deg med musa mot kanten eller ved å dra. Q/E: dører · hold
-              A/D: lys · mellomrom: kamera
+              Snu deg med musa mot kanten eller ved å dra. Lys og dører styrer
+              du med knappene ved dørene, og kameraet åpner du nederst.
             </p>
           </div>
           {muteButton}
+        </div>
+      );
+    }
+
+    if (screen === 'name') {
+      return (
+        <div className={`${styles.screenBox} ${styles.nameBox}`}>
+          <h2 className={styles.title}>Hva heter du?</h2>
+          <label htmlFor="nattevakt-navn" className={styles.nameLabel}>
+            Skriv inn navnet ditt:
+          </label>
+          <input
+            id="nattevakt-navn"
+            className={styles.nameInput}
+            value={nameDraft}
+            maxLength={MAX_NAME}
+            autoComplete="off"
+            autoFocus
+            onChange={(e) => setNameDraft(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && saveName()}
+          />
+          <div className={styles.menuButtons}>
+            <Button size="large" onPress={() => setScreen('menu')}>
+              Avbryt
+            </Button>
+            <Button
+              dark
+              size="large"
+              disabled={!nameDraft.trim()}
+              onPress={saveName}
+            >
+              OK
+            </Button>
+          </div>
         </div>
       );
     }
@@ -482,23 +363,56 @@ const Nattevakt = ({ onComplete }: Props) => {
     }
 
     if (screen === 'victory') {
+      const name = playerName();
       return (
         <div className={`${styles.screenBox} ${styles.victory}`}>
           <span className={styles.sunrise} />
-          <div className={styles.victoryCows}>
-            {COWS.map((cow) => (
-              <NightCow key={cow.id} id={cow.id} size={80} glow={false} />
-            ))}
+          {/* Julekroa i soloppgangen, med kuene som sover foran */}
+          <span className={styles.victoryKro}>
+            <span className={styles.kroSign}>Abakuas julekro</span>
+          </span>
+          <div className={styles.victoryContent}>
+            <h2 className={styles.title}>Fem netter overlevd!</h2>
+            <div className={styles.thanks}>
+              <NightCow id="geir" size={72} glow={false} />
+              <p className={styles.thanksBubble}>
+                Takk, {name}! Kroa står fortsatt, og kyrne sover endelig.
+                Julematen er reddet.
+              </p>
+            </div>
+            <p className={styles.stats}>
+              {losses === 0
+                ? 'Kuene fikk aldri tak i deg. Imponerende!'
+                : `Kuene fikk tak i deg ${losses} ${
+                    losses === 1 ? 'gang' : 'ganger'
+                  } på veien.`}
+            </p>
+            <div className={styles.menuButtons}>
+              <Button size="large" onPress={() => setScreen('menu')}>
+                Tilbake til menyen
+              </Button>
+              <Button dark size="large" onPress={() => startNight(1)}>
+                Spill igjen
+              </Button>
+            </div>
           </div>
-          <h2 className={styles.title}>Fem netter overlevd!</h2>
-          <p>
-            Sola står opp over Gløshaugen. Kuene har lagt seg, og julekroa åpner
-            om en time. Lønnsslippen ligger i posthylla: 4,50 kr og en
-            medisterkake.
-          </p>
-          <Button dark size="large" onPress={() => setScreen('menu')}>
-            Tilbake til menyen
-          </Button>
+          <div className={styles.sleepers}>
+            {COWS.map((cow, i) => (
+              <span
+                key={cow.id}
+                className={styles.sleeper}
+                style={{ animationDelay: `${i * 0.4}s` }}
+              >
+                <NightCow id={cow.id} size={64} glow={false} />
+                <i className={styles.zzz}>z</i>
+              </span>
+            ))}
+            <span className={styles.hero}>
+              <NightCow id="abaku" size={92} glow={false} />
+            </span>
+          </div>
+          <span className={styles.credits}>Et spill fra Webkom</span>
+          {muteButton}
         </div>
       );
     }
@@ -550,12 +464,7 @@ const Nattevakt = ({ onComplete }: Props) => {
     );
   })();
 
-  return (
-    <div className={styles.game}>
-      {devMenu}
-      {view}
-    </div>
-  );
+  return <div className={styles.game}>{view}</div>;
 };
 
 export default Nattevakt;

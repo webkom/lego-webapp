@@ -1,15 +1,17 @@
-import { useEffect, useRef } from 'react';
+import { createContext, useContext, useEffect, useRef } from 'react';
 import { drawFighter } from '~/pages/christmas-calendar/games/Bodegaen/pit';
 import {
   ABAKU_PALETTE,
   ABAKU_ROWS,
 } from '~/pages/christmas-calendar/games/IceTower/iceTowerSprites';
 import styles from './Julekroa.module.css';
-import { MAINS, SIDES } from './data';
+import { SIDES } from './data';
 import { COVER, MAIN_Y, onMain } from './game';
+import { DRAW_ORDER, outfitById } from './outfits';
 import { ICONS } from './sprites';
 import type { Guest, MainId, Order, SideId } from './data';
 import type { Dish } from './game';
+import type { Worn } from './outfits';
 import type { ReactNode, Ref } from 'react';
 
 // Kuene tegnes i 80x80 og skaleres opp med CSS, så de forblir like som i Bodegaen
@@ -50,9 +52,18 @@ export const Cow = ({
   );
 };
 
-// Abaku selv, akkurat som i IceTower, med blikket mot kundene
-export const Abaku = ({ size }: { size: number }) => {
+// Det Abaku har på seg. Settes én gang øverst i spillet, så slipper vi å
+// sende klærne ned til hvert eneste sted han dukker opp
+export const WornContext = createContext<Worn>({});
+
+// Abaku selv, akkurat som i IceTower, med blikket mot kundene.
+// worn lar butikken vise ham med andre klær enn de han har på seg
+export const Abaku = ({ size, worn }: { size: number; worn?: Worn }) => {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const current = useContext(WornContext);
+  const outfit = worn ?? current;
+  // En enkel tekst som bare endrer seg når klærne endrer seg
+  const key = DRAW_ORDER.map((slot) => outfit[slot] ?? '').join('|');
   useEffect(() => {
     const ctx = canvas.current?.getContext('2d');
     if (!ctx) return;
@@ -66,7 +77,29 @@ export const Abaku = ({ size }: { size: number }) => {
         ctx.fillRect(c * 4, r * 4, 4, 4);
       }
     });
-  }, []);
+    // Klærne tegnes oppå, i samme rutenett
+    for (const slot of DRAW_ORDER) {
+      const id = outfit[slot];
+      if (!id) continue;
+      const { top, rows, palette } = outfitById(id);
+      rows.forEach((row, i) => {
+        for (let c = 0; c < row.length; c++) {
+          const ch = row[c];
+          if (ch === '.') continue;
+          const x = c * 4;
+          const y = (top + i) * 4;
+          if (ch === '_') {
+            ctx.clearRect(x, y, 4, 4);
+          } else {
+            ctx.fillStyle = palette[ch];
+            ctx.fillRect(x, y, 4, 4);
+          }
+        }
+      });
+    }
+    // outfit leses gjennom key, så vi tegner bare på nytt når klærne endres
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
   return (
     <canvas
       ref={canvas}
@@ -114,33 +147,65 @@ export const Food = ({
   />
 );
 
+// Tilbehøret i en bestilling. Det flytende står alltid nederst
 export const sideEntries = (order: Order) =>
-  Object.entries(order.sides) as [SideId, number][];
-
-export const OrderLine = ({ order }: { order: Order }) => (
-  <span className={styles.orderLine}>
-    <Food id={order.main} />
-    {sideEntries(order).map(([side, n]) => (
-      <span key={side} className={styles.portion} title={SIDES[side].name}>
-        <Food id={side} size={22} />
-        {n > 1 && <small>×{n}</small>}
-      </span>
-    ))}
-  </span>
-);
-
-export const orderText = (order: Order) =>
-  [
-    MAINS[order.main].name,
-    ...sideEntries(order).map(
-      ([side, n]) => `${n > 1 ? `${n} ` : ''}${SIDES[side].name.toLowerCase()}`,
-    ),
-  ].join(', ');
+  (Object.entries(order.sides) as [SideId, number][]).sort(
+    ([a], [b]) =>
+      Number(SIDES[a].kind === 'pour') - Number(SIDES[b].kind === 'pour'),
+  );
 
 export const DROP_COLORS: Partial<Record<SideId, string>> = {
   saus: '#6b3f1f',
   ketchup: '#c81917',
+  smor: '#f2c94c',
+  tyttebaer: '#9c1530',
 };
+
+// Teskje med tyttebær. fill er hvor mye som er igjen (0 til 1)
+export const Teaspoon = ({ fill }: { fill: number }) => (
+  <svg viewBox="0 0 100 100" width={64} height={64} aria-hidden>
+    <path
+      d="M40 52 L94 20"
+      stroke="#2a1a10"
+      strokeWidth="8"
+      strokeLinecap="round"
+    />
+    <path
+      d="M40 52 L94 20"
+      stroke="#d9dee4"
+      strokeWidth="4"
+      strokeLinecap="round"
+    />
+    <ellipse
+      cx="26"
+      cy="58"
+      rx="20"
+      ry="12"
+      fill="#c7ced6"
+      stroke="#2a1a10"
+      strokeWidth="3"
+    />
+    {/* Bærene i skjeen blir færre etter hvert som du legger dem på */}
+    {[
+      [18, 56],
+      [28, 52],
+      [34, 60],
+      [22, 63],
+    ]
+      .slice(0, Math.ceil(fill * 4))
+      .map(([cx, cy]) => (
+        <circle
+          key={`${cx}-${cy}`}
+          cx={cx}
+          cy={cy}
+          r="5"
+          fill="#d8203a"
+          stroke="#2a1a10"
+          strokeWidth="1.2"
+        />
+      ))}
+  </svg>
+);
 
 // Øsa du heller sausen med. fill går fra 1 (full) til 0 (tom)
 export const Ladle = ({ fill, color }: { fill: number; color: string }) => (

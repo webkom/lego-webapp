@@ -272,15 +272,21 @@ const ART: Record<MainId | SideId, string> = {
   ${shine(44, 41, 9, 2, 0)}
 `),
 
-  // En liten klatt tyttebær
+  // Syltetøyglass med tyttebær og rutete stoff over lokket
   tyttebaer: svg(`
-  ${shadow(50, 84, 34, 6)}
-  <path d="M16 74 C14 60 30 52 50 52 C70 52 86 60 84 74 C70 82 30 82 16 74 Z" fill="#8e0f1c" ${LINE}/>
-  <g fill="#d8203a" stroke="${INK}" stroke-width="1.5">
-    <circle cx="30" cy="64" r="7"/><circle cx="46" cy="58" r="7"/><circle cx="62" cy="62" r="7"/>
-    <circle cx="74" cy="68" r="6"/><circle cx="40" cy="70" r="6"/><circle cx="56" cy="72" r="6"/>
+  ${shadow(50, 92, 30, 6)}
+  <path d="M24 30 L76 30 L78 40 C82 48 82 80 76 88 C66 94 34 94 24 88 C18 80 18 48 22 40 Z" fill="#cfe6ef" opacity=".55" ${LINE}/>
+  <path d="M24 50 C30 46 70 46 76 50 C80 62 80 80 74 86 C64 92 36 92 26 86 C20 80 20 62 24 50 Z" fill="#9c1530"/>
+  <g fill="#d8203a" stroke="${INK}" stroke-width="1.2">
+    <circle cx="34" cy="58" r="5"/><circle cx="50" cy="55" r="5"/><circle cx="66" cy="58" r="5"/>
+    <circle cx="42" cy="70" r="5"/><circle cx="58" cy="72" r="5"/><circle cx="36" cy="82" r="4"/><circle cx="64" cy="82" r="4"/>
   </g>
-  <g fill="#fff" opacity=".7"><circle cx="28" cy="61" r="2"/><circle cx="44" cy="55" r="2"/><circle cx="60" cy="59" r="2"/></g>
+  <rect x="30" y="62" width="40" height="14" rx="2" fill="#fffaf0" stroke="${INK}" stroke-width="2"/>
+  <path d="M36 69 H64" stroke="#9c1530" stroke-width="3"/>
+  <path d="M18 30 C18 18 82 18 82 30 L84 36 L16 36 Z" fill="#d8202a" ${LINE}/>
+  <g fill="#fff"><rect x="26" y="22" width="8" height="6"/><rect x="42" y="22" width="8" height="6"/><rect x="58" y="22" width="8" height="6"/><rect x="34" y="28" width="8" height="6"/><rect x="50" y="28" width="8" height="6"/><rect x="66" y="28" width="8" height="6"/></g>
+  <path d="M20 37 C34 42 66 42 80 37" stroke="${INK}" stroke-width="3" fill="none"/>
+  ${shine(30, 54, 3, 12, 0)}
 `),
 
   // Ketchupflaska (selve ketchupen helles som dråper)

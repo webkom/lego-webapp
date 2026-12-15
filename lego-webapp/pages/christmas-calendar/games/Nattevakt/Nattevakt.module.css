@@ -49,6 +49,46 @@
   color: #e9e9e9;
 }
 
+/* På mobil i høyformat blir 16:9 bare et smalt bånd, så der er alt høyere */
+@media (--small-viewport) {
+  .screenBox,
+  .cinema {
+    aspect-ratio: 4 / 5;
+  }
+
+  .victoryKro {
+    width: 80%;
+    height: 22%;
+  }
+
+  /* Kuene krymper og knappene står midt på, så alt får plass */
+  .sleepers {
+    gap: 0;
+    transform: scale(0.62);
+    transform-origin: 50% 100%;
+  }
+
+  .victoryContent {
+    gap: 6px;
+  }
+
+  .victoryContent .menuButtons {
+    justify-content: center;
+  }
+
+  .thanksBubble {
+    font-size: var(--font-size-sm);
+  }
+
+  .credits {
+    display: none;
+  }
+
+  .viewport {
+    aspect-ratio: 1;
+  }
+}
+
 .mute {
   position: absolute;
   right: 10px;
@@ -313,10 +353,15 @@
   background: #000;
 }
 
+/* Lampen sitter i dørkarmen, så lyset faller utover gulvet i gangen */
 .hall.lit {
   background:
-    radial-gradient(ellipse at 50% 0, rgb(255 230 170 / 85%), transparent 70%),
-    linear-gradient(transparent 70%, #5a5244 70%);
+    radial-gradient(
+      ellipse 90% 60% at 50% 100%,
+      rgb(255 230 170 / 85%),
+      transparent
+    ),
+    linear-gradient(transparent 70%, #5a5244 70%), #1e1a14;
 }
 
 /* Kua som står og venter i døra */
@@ -590,6 +635,7 @@
   color: #e9e9e9;
   font: inherit;
   font-weight: 700;
+  white-space: nowrap;
   cursor: pointer;
   transform: translateX(-50%);
 }
@@ -622,7 +668,22 @@
 @media (--small-viewport) {
   .monitor {
     grid-template-columns: 1fr;
-    grid-template-rows: 1.4fr 1fr;
+    grid-template-rows: 1fr 1fr;
+    padding-bottom: 50px;
+  }
+
+  /* Kartet er lite på mobil: bare kameranummeret, ikke romnavnet */
+  .mapRoom span,
+  .mapTitle {
+    display: none;
+  }
+
+  .mapRoom b {
+    font-size: 9px;
+  }
+
+  .mapYou {
+    font-size: 9px;
   }
 }
 
@@ -686,6 +747,28 @@
   bottom: 6%;
   width: 34%;
   filter: brightness(1.4);
+}
+
+/* Kameraet ved døra: rett utenfor vaktrommet, dørkarmen på begge sider */
+.roomDor {
+  background:
+    linear-gradient(transparent 70%, #3a342c 70%),
+    linear-gradient(
+      90deg,
+      #4a4238 0 10%,
+      #1a1612 10% 13%,
+      transparent 13% 87%,
+      #1a1612 87% 90%,
+      #4a4238 90%
+    ),
+    #221e18;
+}
+
+/* Står det en ku rett utenfor døra, er den stor og nær kameraet */
+.roomDor .camCow {
+  left: 22% !important;
+  bottom: -14%;
+  width: 56%;
 }
 
 .static {
@@ -873,50 +956,161 @@
 /* ================== Seier ================== */
 
 .victory {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--spacing-md);
-  padding: var(--spacing-lg);
-  background: linear-gradient(#ffd27a, #ff8a3a 45%, #6b2a8a);
+  /* Lys knapp med mørk tekst, så den synes mot morgenhimmelen */
+  --button-background: rgb(255 250 240 / 90%);
+  --button-background-hover: #fffaf0;
+  --button-color: #2a1a10;
+
+  background: linear-gradient(#24305e, #b5577a 45%, #ffb36b 80%, #ffd99a);
   color: #2a1a10;
   text-align: center;
 }
 
 .victory .title {
+  margin: 0;
   color: #fff;
   text-shadow: 3px 3px 0 #6b2a1f;
 }
 
-.victory p {
-  max-width: 520px;
-  margin: 0;
-  font-weight: 700;
-}
-
+/* Sola står opp bak kroa */
 .sunrise {
   position: absolute;
   left: 50%;
-  bottom: -40%;
-  width: 70%;
+  bottom: -30%;
+  width: 60%;
   aspect-ratio: 1;
   border-radius: 50%;
-  background: radial-gradient(#fff6c0, #ffd27a 60%, transparent 70%);
+  background: radial-gradient(#fff6c0, #ffd27a 55%, transparent 70%);
   transform: translateX(-50%);
   animation: rise 3s ease-out both;
 }
 
 @keyframes rise {
   from {
-    bottom: -80%;
+    bottom: -75%;
   }
 }
 
-.victoryCows {
+/* Kroa som en mørk silhuett mot morgenhimmelen */
+.victoryKro {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 44%;
+  height: 34%;
+  background: #3a1612;
+  clip-path: polygon(0 32%, 50% 0, 100% 32%, 100% 100%, 0 100%);
+  transform: translateX(-50%);
+}
+
+.victoryKro .kroSign {
+  position: absolute;
+  top: 30%;
+  left: 50%;
+  padding: 2px 10px;
+  border: 2px solid #ffcf6a;
+  color: #ffcf6a;
+  font-weight: 900;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.victoryContent {
   position: relative;
+  z-index: 2;
   display: flex;
-  gap: 4px;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--spacing-sm);
+  padding: 3% var(--spacing-md) 0;
+}
+
+/* Gamle-Geir takker deg */
+.thanks {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  max-width: 560px;
+}
+
+.thanksBubble {
+  margin: 0;
+  padding: 10px 14px;
+  border: 3px solid #2a1a10;
+  border-radius: 16px;
+  background: #fffaf0;
+  font-weight: 700;
+  text-align: left;
+  animation: fadeIn 0.8s ease 1s both;
+}
+
+.stats {
+  margin: 0;
+  color: #fff;
+  font-weight: 800;
+  text-shadow: 2px 2px 0 #6b2a1f;
+}
+
+/* Kuene sover foran kroa, med deg (Abaku) i midten */
+.sleepers {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 3%;
+  z-index: 3;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 6px;
+}
+
+.sleeper {
+  position: relative;
+  order: 1;
+  filter: brightness(0.85);
+  animation: breathe 1.6s ease-in-out infinite alternate;
+}
+
+.sleeper:nth-child(n + 3) {
+  order: 3;
+}
+
+@keyframes breathe {
+  to {
+    transform: scaleY(0.95);
+  }
+}
+
+.zzz {
+  position: absolute;
+  top: -8px;
+  right: 2px;
+  color: #fff;
+  font-weight: 900;
+  font-style: italic;
+  animation: snore 2s ease-out infinite;
+  animation-delay: inherit;
+}
+
+@keyframes snore {
+  from {
+    opacity: 0;
+    transform: translate(0, 6px) scale(0.7);
+  }
+
+  40% {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+    transform: translate(10px, -18px) scale(1.3);
+  }
+}
+
+.hero {
+  order: 2;
+  margin: 0 var(--spacing-sm);
   animation: bounce 0.6s ease-in-out infinite alternate;
 }
 
@@ -926,10 +1120,43 @@
   }
 }
 
-.victory h2,
-.victory p,
-.victory button {
-  position: relative;
+.credits {
+  position: absolute;
+  left: 12px;
+  bottom: 6px;
+  z-index: 4;
+  color: rgb(255 255 255 / 70%);
+  font-size: var(--font-size-xs);
+}
+
+/* ================== Navnet ditt ================== */
+
+.nameBox {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-md);
+  background: radial-gradient(circle at 50% 30%, #2a1210, #050505 70%);
+  color: #e9e9e9;
+}
+
+.nameLabel {
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.nameInput {
+  width: min(80%, 360px);
+  padding: var(--spacing-sm);
+  border: 2px solid #8a2a20;
+  border-radius: var(--border-radius-md);
+  background: #111;
+  color: #f2f2f2;
+  font: inherit;
+  font-size: var(--font-size-lg);
+  text-align: center;
 }
 
 /* ================== Introen ================== */
@@ -999,14 +1226,6 @@
   cursor: pointer;
 }
 
-.shadow {
-  display: block;
-}
-
-.dimRoom {
-  background: radial-gradient(circle at 50% 20%, #3a3020, #050505 60%);
-}
-
 .lamp {
   position: absolute;
   top: 8%;
@@ -1017,116 +1236,6 @@
   background: #222;
   transform: translateX(-50%);
   box-shadow: 0 30px 80px 30px rgb(255 210 120 / 25%);
-}
-
-.reader {
-  position: absolute;
-  left: 50%;
-  bottom: 6%;
-  transform: translateX(-50%);
-}
-
-.heldPaper {
-  position: absolute;
-  left: 50%;
-  bottom: 30%;
-  padding: 18px 26px;
-  border: 2px solid #111;
-  background: #d8d2c0;
-  color: #222;
-  font-family: Georgia, serif;
-  font-weight: 900;
-  transform: translateX(-50%) rotate(-3deg);
-  animation: rustle 1.4s ease-in-out infinite alternate;
-}
-
-@keyframes rustle {
-  to {
-    transform: translateX(-50%) rotate(-1deg);
-  }
-}
-
-.paperShot {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: #14100b;
-  animation: zoom 5.5s ease-out both;
-}
-
-@keyframes zoom {
-  from {
-    transform: scale(0.85);
-  }
-
-  to {
-    transform: scale(1.08);
-  }
-}
-
-.paper {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  width: min(520px, 86%);
-  padding: 16px;
-  background: #d8d2c0;
-  color: #222;
-  font-family: Georgia, serif;
-  transform: rotate(-2deg);
-  filter: brightness(0.85) sepia(0.2);
-}
-
-.masthead {
-  padding-bottom: 4px;
-  border-bottom: 3px double #222;
-  font-size: 1.6rem;
-  font-weight: 900;
-  text-align: center;
-}
-
-.paperLines {
-  height: 40px;
-  background: repeating-linear-gradient(transparent 0 6px, #aaa392 6px 8px);
-}
-
-.ads {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-}
-
-.ad {
-  position: relative;
-  padding: 6px;
-  border: 1px solid #777;
-  font-size: 11px;
-  line-height: 1.35;
-}
-
-.theAd {
-  grid-row: span 2;
-}
-
-.circle {
-  position: absolute;
-  inset: -14px -16px;
-  width: calc(100% + 32px);
-  height: calc(100% + 28px);
-  overflow: visible;
-  pointer-events: none;
-}
-
-.circle path {
-  stroke-dasharray: 640;
-  stroke-dashoffset: 640;
-  animation: draw 1.4s ease-in-out 1.8s forwards;
-}
-
-@keyframes draw {
-  to {
-    stroke-dashoffset: 0;
-  }
 }
 
 .nightStreet {
@@ -1207,17 +1316,191 @@
   background: #1a2230;
 }
 
-.walker {
-  position: absolute;
-  bottom: 18%;
-  left: -10%;
-  animation: walk 4.3s linear forwards;
+/* ---------- Hjemme i stua ---------- */
+
+.livingRoom {
+  background: radial-gradient(circle at 30% 30%, #4a3424, #140c06 70%);
 }
 
-@keyframes walk {
+.homeWindow {
+  position: absolute;
+  top: 16%;
+  right: 12%;
+  width: 22%;
+  height: 32%;
+  border: 6px solid #5a4030;
+  background:
+    radial-gradient(circle at 30% 40%, #fff 0 2px, transparent 3px) 0 0 / 22px
+      22px,
+    #0e1a2e;
+}
+
+.sofa {
+  position: absolute;
+  left: 14%;
+  bottom: 16%;
+  width: 46%;
+  height: 32%;
+}
+
+.sofaBack {
+  position: absolute;
+  inset: 0 0 40%;
+  border: 3px solid #000;
+  border-radius: 18px 18px 0 0;
+  background: #3f6a3a;
+}
+
+.sofaSeat {
+  position: absolute;
+  inset: 55% -4% 0;
+  border: 3px solid #000;
+  border-radius: 10px;
+  background: #4f7f48;
+}
+
+/* Abaku sitter midt i sofaen */
+.sofaCow {
+  position: absolute;
+  left: 30%;
+  bottom: 22%;
+}
+
+.coffeeTable {
+  position: absolute;
+  left: 58%;
+  bottom: 12%;
+  width: 24%;
+  height: 7%;
+  border: 3px solid #000;
+  background: #6b4426;
+}
+
+/* Telefonen på bordet vibrerer når den ringer */
+.phone {
+  position: absolute;
+  left: 66%;
+  bottom: 19%;
+  width: 40px;
+  height: 64px;
+  padding: 6px 4px;
+  border: 3px solid #000;
+  border-radius: 8px;
+  background: #222;
+  animation: vibrate 0.12s linear infinite alternate;
+}
+
+@keyframes vibrate {
   to {
-    left: 62%;
+    transform: translateX(3px) rotate(4deg);
   }
+}
+
+.phoneScreen {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  border-radius: 3px;
+  background: #3fae5a;
+  color: #fff;
+  font-size: 8px;
+  font-weight: 800;
+  text-align: center;
+}
+
+.ring {
+  position: absolute;
+  left: 63%;
+  bottom: 38%;
+  color: #ffe08a;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  animation: pulse 0.5s ease-in-out infinite alternate;
+}
+
+/* ---------- Samtalen med Gamle-Geir ---------- */
+
+.callShot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding: 0 6%;
+  background: radial-gradient(circle at 25% 50%, #2a3a2a, #070907 70%);
+}
+
+.caller {
+  flex: none;
+}
+
+.callBubble {
+  position: relative;
+  max-width: 360px;
+  margin: 0;
+  padding: 14px 18px;
+  border: 3px solid #000;
+  border-radius: 18px;
+  background: #fffaf0;
+  color: #1a1a1a;
+  line-height: 1.4;
+  animation: fadeIn 0.6s ease 0.3s both;
+}
+
+/* Den lille spissen på snakkeboblen, mot Geir */
+.callBubble::before {
+  content: '';
+  position: absolute;
+  top: 40%;
+  left: -16px;
+  border: 8px solid transparent;
+  border-right-color: #000;
+  border-right-width: 14px;
+}
+
+/* ---------- Kjøreturene ---------- */
+
+/* Huset hjemme, med lys i vinduet */
+.home {
+  position: absolute;
+  right: 10%;
+  bottom: 20%;
+  width: 28%;
+  height: 36%;
+  border: 3px solid #000;
+  background: #1f2838;
+  clip-path: polygon(0 30%, 50% 0, 100% 30%, 100% 100%, 0 100%);
+}
+
+.homeLight {
+  position: absolute;
+  left: 38%;
+  top: 50%;
+  width: 24%;
+  height: 24%;
+  background: #ffcf6a;
+  box-shadow: 0 0 20px #ffcf6a;
+}
+
+/* Varebilen fra Julekroa kjører på bakken (bilen har bottom: 44px) */
+.vanLane {
+  position: absolute;
+  left: -4%;
+  right: 0;
+  bottom: calc(20% - 52px);
+  height: 140px;
+}
+
+.doorPlate {
+  position: absolute;
+  top: 18%;
+  left: 50%;
+  padding: 2px 8px;
+  border: 2px solid #000;
+  background: #c9b27a;
+  color: #2a1a10;
+  font-weight: 800;
+  transform: translateX(-50%);
 }
 
 .doorShot {
@@ -1253,45 +1536,6 @@
   background: #8a7a4a;
 }
 
-/* ================== Testmenyen ================== */
-
-.devMenu {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--spacing-xs) var(--spacing-md);
-  padding: var(--spacing-xs) var(--spacing-sm);
-  border: 2px dashed var(--color-orange-6);
-  border-radius: var(--border-radius-md);
-  background: var(--lego-card-color);
-  color: var(--lego-font-color);
-  font-size: var(--font-size-sm);
-}
-
-.devGroup {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-}
-
-.devMenu button,
-.devMenu select {
-  padding: 2px 8px;
-  border: 1px solid var(--border-gray);
-  border-radius: var(--border-radius-sm);
-  background: var(--color-absolute-white);
-  color: var(--color-absolute-black);
-  font: inherit;
-  cursor: pointer;
-}
-
-.devMenu button.devActive {
-  border-color: var(--color-orange-6);
-  background: var(--color-orange-6);
-  font-weight: 700;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .menuCow,
   .blades,
@@ -1299,13 +1543,16 @@
   .scare,
   .sceneWrap,
   .caption,
-  .paperShot,
+  .phone,
+  .ring,
   .walker,
   .bigDoor,
-  .heldPaper,
   .kroWindow,
   .sunrise,
-  .victoryCows,
+  .sleeper,
+  .zzz,
+  .hero,
+  .thanksBubble,
   .rec,
   .monitor,
   .morning .cardTime {
@@ -1315,32 +1562,6 @@
   .scareCow {
     transform: scale(1.2);
   }
-
-  .walker {
-    left: 62%;
-  }
-
-  .circle path {
-    animation: none;
-    stroke-dashoffset: 0;
-  }
-}
-
-/* En ku langt ute i gangen: liten, mørk og halvveis i skyggen */
-.distant {
-  position: absolute;
-  left: 50%;
-  bottom: 26%;
-  width: 46%;
-  filter: brightness(0.55);
-  transform: translateX(-50%);
-}
-
-/* Testmeny: hvor kuene er akkurat nå */
-.devWhere {
-  flex-basis: 100%;
-  color: var(--secondary-font-color);
-  font-size: var(--font-size-xs);
 }
 
 /* Vinduene ved siden av dørene */
@@ -1370,25 +1591,38 @@
   background: #05070a;
 }
 
+/*
+ * Gjennom vinduet ser du lyset fra lampen ved døra, som ligger på siden
+ * mot døra: til venstre for venstre vindu og til høyre for høyre vindu
+ */
 .pane.lit {
   background:
-    radial-gradient(ellipse at 50% 0, rgb(255 230 170 / 80%), transparent 75%),
-    linear-gradient(transparent 72%, #5a5244 72%);
+    radial-gradient(
+      ellipse 80% 70% at 0% 75%,
+      rgb(255 230 170 / 80%),
+      transparent
+    ),
+    linear-gradient(transparent 72%, #5a5244 72%), #14110c;
 }
 
-/* Kua står rett ved døra, så vi ser bare halve henne gjennom vinduet */
-.peek {
+.windowRight .pane.lit {
+  background:
+    radial-gradient(
+      ellipse 80% 70% at 100% 75%,
+      rgb(255 230 170 / 80%),
+      transparent
+    ),
+    linear-gradient(transparent 72%, #5a5244 72%), #14110c;
+}
+
+/* Kua som går i gangen, litt unna vinduet */
+.walker {
   position: absolute;
-  bottom: -18%;
-  width: 120%;
-}
-
-.peekLeft {
-  left: -40%;
-}
-
-.peekRight {
-  right: -40%;
+  left: 50%;
+  bottom: 4%;
+  width: 78%;
+  filter: brightness(0.8);
+  transform: translateX(-50%);
 }
 
 /* Vindussprosser i kryss og et skrått gjenskinn i glasset */

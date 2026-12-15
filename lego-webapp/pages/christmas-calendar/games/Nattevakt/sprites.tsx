@@ -9,6 +9,19 @@ import styles from './Nattevakt.module.css';
 import { cowById } from './data';
 import type { CowId } from './data';
 
+/*
+ * Hvem som kan tegnes: kuene som går rundt om natta, pluss Abaku (det er deg,
+ * spilleren) og Gamle-Geir, som ringer deg i introen.
+ */
+export type Who = CowId | 'abaku' | 'geir';
+
+// null = Abaku, som tegnes rett fra pikselradene i IceTower
+const orgOf = (who: Who) => {
+  if (who === 'abaku') return null;
+  if (who === 'geir') return 'backup';
+  return cowById(who).org;
+};
+
 const CANVAS = 80;
 const PX = 4;
 
@@ -18,16 +31,16 @@ const PX = 4;
  */
 const drawCow = (
   ctx: CanvasRenderingContext2D,
-  id: CowId,
+  id: Who,
   facing: 1 | -1,
   scary: boolean,
   glow: boolean,
 ) => {
-  const spec = cowById(id);
+  const org = orgOf(id);
   ctx.save();
   ctx.translate(CANVAS / 2, 76);
-  if (spec.org) {
-    drawFighter(ctx, spec.org, PX, facing, { armsUp: scary });
+  if (org) {
+    drawFighter(ctx, org, PX, facing, { armsUp: scary });
   } else {
     // Abaku selv har ikke noe antrekk, så han tegnes rett fra pikselradene
     (scary ? ARMS_UP : ABAKU_ROWS).forEach((row, r) => {
@@ -38,6 +51,13 @@ const drawCow = (
         ctx.fillRect((c - 8) * PX, (r - 16) * PX, PX, PX);
       }
     });
+  }
+  if (!glow && !org) {
+    // Abaku sine pikselrader har bare hvite øyne, så han får svarte pupiller
+    ctx.fillStyle = '#1a1a1a';
+    for (const left of [3, 10]) {
+      ctx.fillRect((left + 1 - 8) * PX, (6 - 16) * PX, PX, PX * 2);
+    }
   }
   if (glow) {
     // Røde pupiller midt i øynene, med litt glød rundt
@@ -59,7 +79,7 @@ export const NightCow = ({
   glow = true,
   className,
 }: {
-  id: CowId;
+  id: Who;
   size: number | string;
   facing?: 1 | -1;
   scary?: boolean;
@@ -84,21 +104,3 @@ export const NightCow = ({
     />
   );
 };
-
-// Den ukjente personen i introen: bare en svart silhuett med hette
-export const Shadow = ({ size }: { size: number }) => (
-  <svg
-    viewBox="0 0 60 120"
-    width={size * 0.5}
-    height={size}
-    className={styles.shadow}
-    aria-hidden
-  >
-    <path
-      d="M30 4 C44 4 48 18 46 30 C52 34 56 44 56 60 L54 92 L46 92 L44 118 L34 118 L32 94 L28 94 L26 118 L16 118 L14 92 L6 92 L4 60 C4 44 8 34 14 30 C12 18 16 4 30 4 Z"
-      fill="#050505"
-    />
-    <circle cx="25" cy="24" r="1.4" fill="#cfd6dd" opacity=".7" />
-    <circle cx="35" cy="24" r="1.4" fill="#cfd6dd" opacity=".7" />
-  </svg>
-);

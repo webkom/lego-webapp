@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import styles from './Julekroa.module.css';
 import { MAINS, SIDES } from './data';
-import { LADLE, countPieces, findSpot, ladles, overPlate } from './game';
+import { LADLE, findSpot, overPlate } from './game';
 import {
   DROP_COLORS,
   Food,
   GameButton,
   Ladle,
+  Teaspoon,
   PlateView,
   sideEntries,
 } from './parts';
@@ -15,7 +16,8 @@ import type { Dish, Kitchen, Ticket } from './game';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 
 // Hvor ofte det renner ut en dråpe mens du heller (millisekunder)
-const POUR_EVERY = 35;
+// En full øse (45 dråper) helles på omtrent ett sekund
+const POUR_EVERY = 24;
 // Beveger du fingeren mindre enn dette, regnes det som et klikk
 const CLICK = 6;
 
@@ -25,6 +27,9 @@ type Drag =
   | { kind: 'pour'; side: SideId };
 
 type Point = { x: number; y: number };
+
+// Øsa brukes til det som øses. Resten helles rett fra skåla eller flaska
+const LADLED: SideId[] = ['saus', 'smor'];
 
 type Props = {
   kitchen: Kitchen;
@@ -171,7 +176,6 @@ const Toppings = ({
     },
   });
 
-  const counts = countPieces(dish.pieces);
   const at = pointer ? toPlate(pointer) : null;
   const hovering = !!at && overPlate(at.x, at.y);
 
@@ -193,23 +197,33 @@ const Toppings = ({
 
   return (
     <div className={styles.toppings}>
-      <div className={styles.bins}>
-        {sides.map((side) => {
-          const pour = SIDES[side].kind === 'pour';
+      {/* Fast tilbehør dras på én og én, flytende helles over tallerkenen */}
+      <div className={styles.binColumn}>
+        {(['piece', 'pour'] as const).map((kind) => {
+          const group = sides.filter((side) => SIDES[side].kind === kind);
+          if (!group.length) return null;
+          const pour = kind === 'pour';
           return (
-            <button
-              key={side}
-              type="button"
-              className={`${styles.bin} ${pour ? styles.pourBin : ''}`}
-              {...dragProps(
-                pour ? { kind: 'pour', side } : { kind: 'new', side },
-              )}
+            <div
+              key={kind}
+              className={`${styles.bins} ${pour ? styles.liquidBins : ''}`}
             >
-              <span className={styles.bowl}>
-                <Food id={side} size={44} />
-              </span>
-              <span>{SIDES[side].name}</span>
-            </button>
+              {group.map((side) => (
+                <button
+                  key={side}
+                  type="button"
+                  className={`${styles.bin} ${pour ? styles.pourBin : ''}`}
+                  {...dragProps(
+                    pour ? { kind: 'pour', side } : { kind: 'new', side },
+                  )}
+                >
+                  <span className={styles.bowl}>
+                    <Food id={side} size={40} />
+                  </span>
+                  <span>{SIDES[side].name}</span>
+                </button>
+              ))}
+            </div>
           );
         })}
       </div>
@@ -251,38 +265,14 @@ const Toppings = ({
               <Food id={ticket.order.main} size={32} />
               {MAINS[ticket.order.main].name}
             </span>
-            {[
-              ...new Set<SideId>([
-                ...sideEntries(ticket.order).map(([side]) => side),
-                ...dish.pieces.map((piece) => piece.side),
-              ]),
-            ].map((side) => {
-              const want = ticket.order.sides[side] ?? 0;
-              if (SIDES[side].kind === 'pour') {
-                const amount = ladles(dish.drops, side);
-                return (
-                  <span
-                    key={side}
-                    className={
-                      Math.abs(amount - want) < 0.1 ? styles.done : undefined
-                    }
-                  >
-                    <Food id={side} size={24} />
-                    {SIDES[side].name}
-                  </span>
-                );
-              }
-              const have = counts[side] ?? 0;
-              return (
-                <span
-                  key={side}
-                  className={have === want ? styles.done : styles.missing}
-                >
-                  <Food id={side} size={24} />
-                  {have}/{want}
-                </span>
-              );
-            })}
+            {/* Bare det gjesten vil ha. Du må selv telle det du har lagt på */}
+            {sideEntries(ticket.order).map(([side, n]) => (
+              <span key={side}>
+                <Food id={side} size={24} />
+                {SIDES[side].kind === 'piece' ? `${n} ` : ''}
+                {SIDES[side].name.toLowerCase()}
+              </span>
+            ))}
             <GameButton variant="primary" large onClick={() => onServe(dish)}>
               Server til {ticket.guest.name.split('-')[0]}
             </GameButton>
@@ -313,11 +303,14 @@ const Toppings = ({
           aria-hidden
         >
           {drag.kind === 'pour' ? (
-            drag.side === 'saus' ? (
+            LADLED.includes(drag.side) ? (
               <Ladle
                 fill={(dish.ladle?.left ?? 0) / LADLE}
-                color={DROP_COLORS.saus ?? '#6b3f1f'}
+                color={DROP_COLORS[drag.side] ?? '#6b3f1f'}
               />
+            ) : drag.side === 'tyttebaer' ? (
+              // Tyttebær tas fra glasset med en teskje
+              <Teaspoon fill={(dish.ladle?.left ?? 0) / LADLE} />
             ) : (
               <Food id={drag.side} size={64} />
             )

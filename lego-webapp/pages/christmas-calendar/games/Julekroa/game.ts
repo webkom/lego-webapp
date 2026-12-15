@@ -1,5 +1,6 @@
-import { BOSS_GUEST, DAYS, GUESTS, MAINS, SIDES, unlocked } from './data';
+import { BOSS_GUEST, GUESTS, MAINS, SIDES, dayConfig, unlocked } from './data';
 import type { Guest, MainId, Order, SideId } from './data';
+import type { Bonus } from './decor';
 
 export const OVENS = 3;
 // Hvor langt over perfekt maten kan gå før den er brent (1 = perfekt)
@@ -14,9 +15,14 @@ const FIRST_GUEST = 1.5;
  */
 export const PLATE_RADIUS = 0.44;
 // Hvor nær en sausdråpe må være en potet for at poteten har fått saus
-export const COVER = 0.09;
-// Så mange dråper er det i én full øse
-export const LADLE = 30;
+export const COVER = 0.11;
+// Så mange dråper er det i én full øse (eller teskje tyttebær)
+export const LADLE = 45;
+// Så mye du kan bomme på mengden flytende uten å miste poeng (0.25 = en kvart øse)
+const POUR_SLACK = 0.25;
+// Poeng du mister per potet uten saus, og maks totalt
+const UNSAUCED_PENALTY = 4;
+const UNSAUCED_MAX = 10;
 // Så mange ganger du må rive i esken før pizzaen er ute
 export const TEARS = 3;
 
@@ -77,8 +83,6 @@ export type State = {
   results: Result[];
 };
 
-const pick = <T>(list: T[]) => list[Math.floor(Math.random() * list.length)];
-
 const shuffle = <T>(list: T[]) => {
   const copy = [...list];
   for (let i = copy.length - 1; i > 0; i--) {
@@ -88,12 +92,45 @@ const shuffle = <T>(list: T[]) => {
   return copy;
 };
 
-const randomOrder = (day: number): Order => {
+// Retten som kommer på menyen i dag er litt ekstra populær
+const NEW_MAIN_WEIGHT = 2;
+
+// Trekker tilfeldig, men der hver ting har sin egen vekt
+const pickWeighted = <T>(list: T[], weight: (item: T) => number) => {
+  const total = list.reduce((sum, item) => sum + weight(item), 0);
+  let roll = Math.random() * total;
+  for (const item of list) {
+    roll -= weight(item);
+    if (roll < 0) return item;
+  }
+  return list[list.length - 1];
+};
+
+// first = dagens første gjest, som alltid bestiller det som er nytt i dag
+const randomOrder = (day: number, first = false): Order => {
   const { mains, sides } = unlocked(day);
-  const config = DAYS[day];
-  const main = pick(mains);
+  const config = dayConfig(day);
+  // Er det bare nytt tilbehør i dag, velges en rett som har det tilbehøret
+  const showsNew = (id: MainId) =>
+    config.mains.includes(id) ||
+    config.sides.some((side) => MAINS[id].sides.includes(side));
+  const firstMains = config.mains.length
+    ? config.mains
+    : mains.filter(showsNew);
+  const main =
+    first && firstMains.length
+      ? pickWeighted(firstMains, () => 1)
+      : pickWeighted(mains, (id) =>
+          config.mains.includes(id) ? NEW_MAIN_WEIGHT : 1,
+        );
   const options = MAINS[main].sides.filter((side) => sides.includes(side));
-  const always = (config.always ?? []).filter((side) => options.includes(side));
+  const always = [
+    ...new Set([
+      ...(config.always ?? []),
+      // Første gjest vil også ha alt det nye tilbehøret som passer
+      ...(first ? config.sides : []),
+    ]),
+  ].filter((side) => options.includes(side));
   const count = Math.max(
     1,
     always.length,
@@ -103,7 +140,8 @@ const randomOrder = (day: number): Order => {
   const chosen = [...new Set([...always, ...shuffle(options)])].slice(0, count);
   const order: Order = { main, sides: {} };
   for (const side of chosen) {
-    order.sides[side] = 1 + Math.floor(Math.random() * SIDES[side].max);
+    // Faste mengder: ber gjesten om poteter, er det alltid like mange
+    order.sides[side] = SIDES[side].amount;
   }
   return order;
 };
@@ -215,10 +253,12 @@ export const plateScore = (
   for (const side of sides) {
     const want = order.sides[side] ?? 0;
     if (SIDES[side].kind === 'pour') {
-      // Én full øse er riktig. En halv eller to hele er like galt
+      // Én øse er riktig, men det er greit å bomme litt. En halv eller to
+      // hele er fortsatt feil
       const amount = ladles(dish.drops, side);
+      const off = Math.max(0, Math.abs(amount - want) - POUR_SLACK);
       score -= want
-        ? Math.min(40, Math.round(40 * Math.abs(amount - want)))
+        ? Math.min(40, Math.round(40 * off))
         : amount > 0.1
           ? 25
           : 0;
@@ -229,10 +269,11 @@ export const plateScore = (
     score -= want === 0 ? 25 + 10 * (have - 1) : 20 * Math.abs(want - have);
   }
 
-  // Ba gjesten om saus, skal alle potetene ha fått saus
+  // Ba gjesten om saus, bør potetene ha fått saus. Det teller litt, ikke mye
   if (order.sides.saus) {
     const potatoes = counts.poteter ?? 0;
-    score -= 12 * (potatoes - saucedPotatoes(dish).length);
+    const dry = potatoes - saucedPotatoes(dish).length;
+    score -= Math.min(UNSAUCED_MAX, UNSAUCED_PENALTY * dry);
   }
   return Math.max(0, score);
 };
@@ -245,8 +286,13 @@ export const waitScore = (seconds: number, patience: number) => {
   );
 };
 
-export const createKitchen = (day: number) => {
-  const config = DAYS[day];
+// Pynten i kroa gir bonus: gjestene venter lenger og gir mer tips
+export const createKitchen = (
+  day: number,
+  bonus: Bonus = { patience: 0, tips: 0 },
+) => {
+  const config = dayConfig(day);
+  const patience = config.patience * (1 + bonus.patience);
   let nextId = 1;
   const guests = shuffle(GUESTS);
 
@@ -254,10 +300,17 @@ export const createKitchen = (day: number) => {
     const ticket: Ticket = {
       id: nextId++,
       guest: config.orders ? BOSS_GUEST : guests[i % guests.length],
-      order: config.orders ? config.orders[i] : randomOrder(day),
+      order: config.orders ? config.orders[i] : randomOrder(day, i === 0),
       arrived: 0,
     };
-    return { at: FIRST_GUEST + i * config.interval, ticket };
+    return { at: 0, ticket };
+  });
+  // Tiden mellom gjestene varierer, så noen ganger kommer to tett og
+  // noen ganger er det en pause. I snitt blir det config.interval
+  let arrival = FIRST_GUEST;
+  upcoming.forEach((guest, i) => {
+    if (i > 0) arrival += config.interval * (0.55 + Math.random() * 0.9);
+    guest.at = arrival;
   });
 
   const state: State = {
@@ -382,12 +435,15 @@ export const createKitchen = (day: number) => {
     dish.drops.push({ side: dish.ladle.side, x, y });
   };
 
-  const clearSides = (id: number) => {
+  // Tøm bare det faste tilbehøret, bare det flytende, eller alt
+  const clearSides = (id: number, kind?: 'piece' | 'pour') => {
     const dish = dishById(id);
     if (!dish) return;
-    dish.pieces = [];
-    dish.drops = [];
-    dish.ladle = null;
+    if (kind !== 'pour') dish.pieces = [];
+    if (kind !== 'piece') {
+      dish.drops = [];
+      dish.ladle = null;
+    }
   };
 
   const serve = (ticketId: number, dishId: number): Result | null => {
@@ -396,7 +452,7 @@ export const createKitchen = (day: number) => {
     if (!ticket || !dish) return null;
     const wrongMain = dish.main !== ticket.order.main;
     const dead = !wrongMain && isDeadly(dish);
-    const wait = waitScore(state.time - ticket.arrived, config.patience);
+    const wait = waitScore(state.time - ticket.arrived, patience);
     const cook = wrongMain ? 0 : cookScore(dish.progress);
     const plate = Math.round(
       plateScore(ticket.order, dish) * (wrongMain ? 0.5 : 1),
@@ -406,7 +462,9 @@ export const createKitchen = (day: number) => {
       : Math.round(
           wait * WEIGHTS.wait + cook * WEIGHTS.cook + plate * WEIGHTS.plate,
         );
-    const tip = Math.round(total / 4);
+    // Null i én av delene betyr null tips, samme hvor bra resten var
+    const zero = wait === 0 || cook === 0 || plate === 0;
+    const tip = zero ? 0 : Math.round((total / 4) * (1 + bonus.tips));
     const result = {
       ticket,
       dish,
@@ -428,6 +486,7 @@ export const createKitchen = (day: number) => {
   return {
     state,
     config,
+    patience,
     step,
     takeOrder,
     bake,

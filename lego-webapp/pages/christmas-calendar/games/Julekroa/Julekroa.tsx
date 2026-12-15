@@ -1,28 +1,37 @@
 import { Button } from '@webkom/lego-bricks';
 import { useEffect, useRef, useState } from 'react';
-import { useFeatureFlag } from '~/utils/useFeatureFlag';
 import Counter from './Counter';
+import Decorate from './Decorate';
 import Intro from './Intro';
 import styles from './Julekroa.module.css';
 import Ovens from './Ovens';
 import Review from './Review';
+import Shop from './Shop';
 import Toppings from './Toppings';
-import { DAYS, MAINS, SIDES, unlocked } from './data';
+import { DAYS, MAINS, SIDES, dayConfig, isExtraDay, unlocked } from './data';
+import { EMPTY_SHOP, bonusOf, loadShop, percent, saveShop } from './decor';
 import { average, createKitchen, stars } from './game';
-import { Cow, Food } from './parts';
+import { Cow, Food, WornContext } from './parts';
 import { Coin, Slip, StationIcon } from './ui';
 import type { MainId, SideId } from './data';
+import type { Shop as ShopState } from './decor';
 import type { Dish, Kitchen, Result, Ticket } from './game';
 
 const MAX_DT = 0.05;
-// Farter du kan velge i testmenyen
-const SPEEDS = [1, 2, 4];
 const RENDER_EVERY = 1 / 20;
 const SAVE_KEY = 'abakus-julekro-dag';
 const INTRO_KEY = 'abakus-julekro-intro';
+const NAME_KEY = 'abakus-julekro-navn';
 
 type Station = 'disk' | 'kjokken' | 'tilbehor';
-type Screen = 'cinematic' | 'intro' | 'playing' | 'summary' | 'done';
+type Screen =
+  | 'cinematic'
+  | 'intro'
+  | 'shop'
+  | 'decorate'
+  | 'playing'
+  | 'summary'
+  | 'done';
 
 const STATIONS: { id: Station; label: string }[] = [
   { id: 'disk', label: 'Disk' },
@@ -34,7 +43,8 @@ const STATIONS: { id: Station; label: string }[] = [
 const loadDay = () => {
   try {
     const day = Number(window.localStorage.getItem(SAVE_KEY));
-    return Number.isInteger(day) && day > 0 && day < DAYS.length ? day : 0;
+    // Etter uka kan dagen bli høyere enn 6: da er du på ekstradager
+    return Number.isInteger(day) && day > 0 ? day : 0;
   } catch {
     return 0;
   }
@@ -57,6 +67,23 @@ const markIntroSeen = () => {
   }
 };
 
+// Navnet du skrev inn i introen står på parkeringsplassen og på lappen
+const loadName = () => {
+  try {
+    return window.localStorage.getItem(NAME_KEY) ?? '';
+  } catch {
+    return '';
+  }
+};
+
+const saveName = (name: string) => {
+  try {
+    window.localStorage.setItem(NAME_KEY, name);
+  } catch {
+    // Ingen lagring, da må du skrive navnet igjen neste gang
+  }
+};
+
 const saveDay = (day: number) => {
   try {
     window.localStorage.setItem(SAVE_KEY, String(day));
@@ -76,12 +103,6 @@ const Julekroa = ({ onComplete }: Props) => {
   const [day, setDay] = useState(0);
   const [screen, setScreen] = useState<Screen>('intro');
   const [attempt, setAttempt] = useState(0);
-  // Testmenyen: synlig lokalt og for dem med forhåndsvisningsflagget
-  const override = useFeatureFlag('webkom-calendar-override');
-  const testing = import.meta.env.DEV || override;
-  const [speed, setSpeed] = useState(1);
-  const speedRef = useRef(1);
-  speedRef.current = speed;
   const [station, setStation] = useState<Station>('disk');
   const [selected, setSelected] = useState<number | null>(null);
   // Mens gjesten smaker på maten står tiden stille
@@ -93,6 +114,11 @@ const Julekroa = ({ onComplete }: Props) => {
     at: number;
   } | null>(null);
   const [, setFrame] = useState(0);
+  // Pengene og pynten fra julebutikken
+  const [shop, setShop] = useState<ShopState>(EMPTY_SHOP);
+  const shopRef = useRef(shop);
+  shopRef.current = shop;
+  const [name, setName] = useState('');
   const kitchen = useRef<Kitchen>();
   const onCompleteRef = useRef(onComplete);
   onCompleteRef.current = onComplete;
@@ -100,12 +126,14 @@ const Julekroa = ({ onComplete }: Props) => {
   useEffect(() => {
     const saved = loadDay();
     setDay(saved);
+    setShop(loadShop());
+    setName(loadName());
     if (saved === 0 && !introSeen()) setScreen('cinematic');
   }, []);
 
   useEffect(() => {
     if (screen !== 'playing') return;
-    const current = createKitchen(day);
+    const current = createKitchen(day, bonusOf(shopRef.current.placed));
     kitchen.current = current;
     setSelected(null);
     setLastOrder(null);
@@ -116,7 +144,7 @@ const Julekroa = ({ onComplete }: Props) => {
     let pending = 0;
 
     const loop = (now: number) => {
-      const dt = Math.min((now - last) / 1000, MAX_DT) * speedRef.current;
+      const dt = Math.min((now - last) / 1000, MAX_DT);
       last = now;
       if (!reviewRef.current) current.step(dt);
       // React trenger ikke tegne 60 ganger i sekundet for en meny
@@ -137,10 +165,16 @@ const Julekroa = ({ onComplete }: Props) => {
 
   const current = kitchen.current;
   const state = current?.state;
-  const config = DAYS[day];
+  const config = dayConfig(day);
   const isBossDay = !!config.pass;
   const time = state?.time ?? 0;
   const ticket = state?.rail.find((t) => t.id === selected) ?? null;
+
+  const updateShop = (next: ShopState) => {
+    shopRef.current = next;
+    setShop(next);
+    saveShop(next);
+  };
 
   const takeOrder = () => {
     const taken = current?.takeOrder();
@@ -159,6 +193,9 @@ const Julekroa = ({ onComplete }: Props) => {
 
   const finishDay = () => {
     const results = state?.results ?? [];
+    // Tipsen fra dagen går rett i lommeboka, også om julebordet gikk dårlig
+    const tips = results.reduce((sum, r) => sum + r.tip, 0);
+    updateShop({ ...shopRef.current, money: shopRef.current.money + tips });
     const passed = !config.pass || average(results) >= config.pass;
     if (!passed) {
       setAttempt((previous) => previous + 1);
@@ -166,7 +203,9 @@ const Julekroa = ({ onComplete }: Props) => {
       return;
     }
     if (day + 1 === DAYS.length) {
-      saveDay(0);
+      // Uka er ferdig. Neste gang fortsetter du med ekstradager
+      saveDay(DAYS.length);
+      setDay(DAYS.length);
       setScreen('done');
       onCompleteRef.current?.();
       return;
@@ -182,67 +221,17 @@ const Julekroa = ({ onComplete }: Props) => {
     setScreen('intro');
   };
 
-  // Testmenyen: hopp rett inn i en dag (teller ikke som fullført luke)
-  const jumpTo = (target: number) => {
-    saveDay(target);
-    setDay(target);
-    setReview(null);
-    setAttempt((previous) => previous + 1);
-    setScreen('playing');
-  };
-
-  const devMenu = testing && (
-    <div className={styles.devMenu}>
-      <strong>Testmeny</strong>
-      <span className={styles.devGroup}>
-        {DAYS.map((d, i) => (
-          <button
-            key={d.name}
-            type="button"
-            className={
-              i === day && screen === 'playing' ? styles.devActive : ''
-            }
-            onClick={() => jumpTo(i)}
-          >
-            {i + 1}. {d.name}
-          </button>
-        ))}
-      </span>
-      <span className={styles.devGroup}>
-        <button type="button" onClick={() => setScreen('cinematic')}>
-          Intro
-        </button>
-        <button type="button" onClick={() => setScreen('intro')}>
-          Tavle
-        </button>
-        <button type="button" onClick={() => setScreen('done')}>
-          Sluttskjerm
-        </button>
-      </span>
-      <span className={styles.devGroup}>
-        Fart:
-        {SPEEDS.map((value) => (
-          <button
-            key={value}
-            type="button"
-            className={value === speed ? styles.devActive : ''}
-            onClick={() => setSpeed(value)}
-          >
-            {value}×
-          </button>
-        ))}
-      </span>
-    </div>
-  );
-
-  // Alle skjermene lages her, og testmenyen legges over dem
+  // Alle skjermene lages her
   const view = (() => {
     // ---------- Skjermer utenfor selve kroa ----------
 
     if (screen === 'cinematic') {
       return (
         <Intro
-          onDone={() => {
+          name={name}
+          onDone={(chosen) => {
+            setName(chosen);
+            saveName(chosen);
             markIntroSeen();
             setScreen('intro');
           }}
@@ -250,7 +239,30 @@ const Julekroa = ({ onComplete }: Props) => {
       );
     }
 
+    if (screen === 'shop') {
+      return (
+        <Shop
+          shop={shop}
+          onChange={updateShop}
+          onDecorate={() => setScreen('decorate')}
+          onBack={() => setScreen('intro')}
+        />
+      );
+    }
+
+    if (screen === 'decorate') {
+      return (
+        <Decorate
+          shop={shop}
+          onChange={updateShop}
+          onShop={() => setScreen('shop')}
+          onDone={() => setScreen('intro')}
+        />
+      );
+    }
+
     if (screen === 'intro') {
+      const bonus = bonusOf(shop.placed);
       const before = day > 0 ? unlocked(day - 1) : { mains: [], sides: [] };
       const now = unlocked(day);
       const fresh = [
@@ -262,7 +274,9 @@ const Julekroa = ({ onComplete }: Props) => {
           {/* Tavla ved døra med dagens meny */}
           <div className={styles.chalkboard}>
             <span className={styles.chalkDay}>
-              Dag {day + 1} av {DAYS.length}
+              {isExtraDay(day)
+                ? `Ekstradag ${day - DAYS.length + 1}`
+                : `Dag ${day + 1} av ${DAYS.length}`}
             </span>
             <h3 className={styles.chalkTitle}>
               {config.name}
@@ -283,18 +297,19 @@ const Julekroa = ({ onComplete }: Props) => {
               </div>
             )}
             <p className={styles.chalkSmall}>{config.guests} gjester i dag</p>
-            <Button dark size="large" onPress={() => setScreen('playing')}>
-              Åpne kroa
-            </Button>
-            {day > 0 ? (
-              <button
-                type="button"
-                className={styles.chalkLink}
-                onClick={restartWeek}
-              >
-                Start uka på nytt
-              </button>
-            ) : (
+            <div className={styles.chalkButtons}>
+              <Button size="large" onPress={() => setScreen('shop')}>
+                Julebutikken
+              </Button>
+              <Button dark size="large" onPress={() => setScreen('playing')}>
+                Åpne kroa
+              </Button>
+            </div>
+            <p className={styles.chalkSmall}>
+              Lommebok: {shop.money} kr · Pynten gir {percent(bonus.patience)}{' '}
+              ventetid og {percent(bonus.tips)} tips
+            </p>
+            <div className={styles.chalkButtons}>
               <button
                 type="button"
                 className={styles.chalkLink}
@@ -302,7 +317,16 @@ const Julekroa = ({ onComplete }: Props) => {
               >
                 Se introen igjen
               </button>
-            )}
+              {day > 0 && (
+                <button
+                  type="button"
+                  className={styles.chalkLink}
+                  onClick={restartWeek}
+                >
+                  Start uka på nytt
+                </button>
+              )}
+            </div>
           </div>
         </div>
       );
@@ -317,9 +341,18 @@ const Julekroa = ({ onComplete }: Props) => {
               Styreleder-Sverre lener seg tilbake og løsner beltet. Julekroa har
               overlevd uka, og luken er fullført.
             </p>
-            <Button dark size="large" onPress={restartWeek}>
-              Spill uka igjen
-            </Button>
+            <p>
+              Men kyrne slutter ikke å komme. Vil du fortsette, blir det flere
+              gjester og mindre tid for hver dag som går.
+            </p>
+            <div className={styles.chalkButtons}>
+              <Button size="large" onPress={restartWeek}>
+                Spill uka igjen
+              </Button>
+              <Button dark size="large" onPress={() => setScreen('intro')}>
+                Fortsett å drive kroa
+              </Button>
+            </div>
           </div>
         </div>
       );
@@ -362,11 +395,10 @@ const Julekroa = ({ onComplete }: Props) => {
                   <Coin size={28} /> <b>{tips} kr</b>
                 </span>
               </div>
-              {config.pass && (
-                <p className={failed ? styles.missing : styles.done}>
-                  {failed
-                    ? `Sverre er ikke fornøyd. Du trenger minst ${config.pass} i snitt.`
-                    : 'Sverre nikker anerkjennende. Saken er avgjort!'}
+              {failed && (
+                <p className={styles.missing}>
+                  Sverre er ikke fornøyd. Du trenger minst {config.pass} i
+                  snitt.
                 </p>
               )}
               <Button dark size="large" onPress={finishDay}>
@@ -412,7 +444,7 @@ const Julekroa = ({ onComplete }: Props) => {
               key={t.id}
               ticket={t}
               selected={t.id === selected}
-              waited={(time - t.arrived) / config.patience}
+              waited={(time - t.arrived) / current.patience}
               onClick={() => setSelected(t.id)}
             />
           ))}
@@ -428,6 +460,7 @@ const Julekroa = ({ onComplete }: Props) => {
               waiting={state.rail}
               lastOrder={lastOrder}
               time={time}
+              placed={shop.placed}
               onTakeOrder={takeOrder}
             />
           )}
@@ -484,12 +517,7 @@ const Julekroa = ({ onComplete }: Props) => {
     );
   })();
 
-  return (
-    <>
-      {devMenu}
-      {view}
-    </>
-  );
+  return <WornContext.Provider value={shop.worn}>{view}</WornContext.Provider>;
 };
 
 export default Julekroa;

@@ -14,6 +14,8 @@ const MAP: Record<string, { x: number; y: number; w: number; h: number }> = {
   kjol: { x: 2, y: 4, w: 26, h: 18 },
   gangV: { x: 20, y: 56, w: 16, h: 30 },
   gangH: { x: 64, y: 56, w: 16, h: 30 },
+  dorV: { x: 22, y: 88, w: 17, h: 10 },
+  dorH: { x: 61, y: 88, w: 17, h: 10 },
 };
 
 const ROOM_CLASS: Record<string, string> = {
@@ -23,6 +25,8 @@ const ROOM_CLASS: Record<string, string> = {
   kjol: styles.roomKjol,
   gangV: styles.roomGang,
   gangH: styles.roomGang,
+  dorV: styles.roomDor,
+  dorH: styles.roomDor,
 };
 
 // Kornete bildestøy, tegnet på en liten canvas og skalert opp

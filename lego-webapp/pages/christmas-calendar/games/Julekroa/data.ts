@@ -1,7 +1,11 @@
 import { BOSS, ROSTER } from '~/pages/christmas-calendar/games/Bodegaen/roster';
 
 export type MainId =
-  'ribbe' | 'pinnekjott' | 'torsk' | 'grandiosa' | 'lutefisk';
+  | 'ribbe'
+  | 'pinnekjott'
+  | 'torsk'
+  | 'grandiosa'
+  | 'lutefisk';
 export type SideId =
   | 'poteter'
   | 'saus'
@@ -32,9 +36,10 @@ export type Main = {
 export type Side = {
   id: SideId;
   name: string;
-  // Hvor mange porsjoner en gjest maks ber om
-  max: number;
-  // 'piece' dras på tallerkenen én og én, 'pour' helles over den
+  // Så mange en gjest alltid skal ha når den ber om dette (flytende: 1 øse)
+  amount: number;
+  // 'piece' dras på tallerkenen én og én (fast tilbehør),
+  // 'pour' helles over den (flytende). En tallerken kan ha flere flytende
   kind: 'piece' | 'pour';
 };
 
@@ -74,18 +79,23 @@ export const MAINS: Record<MainId, Main> = {
 };
 
 export const SIDES: Record<SideId, Side> = {
-  poteter: { id: 'poteter', name: 'Poteter', max: 3, kind: 'piece' },
-  saus: { id: 'saus', name: 'Saus', max: 1, kind: 'pour' },
-  surkal: { id: 'surkal', name: 'Surkål', max: 2, kind: 'piece' },
-  rodkal: { id: 'rodkal', name: 'Rødkål', max: 2, kind: 'piece' },
-  medister: { id: 'medister', name: 'Medisterkaker', max: 3, kind: 'piece' },
-  kalrabi: { id: 'kalrabi', name: 'Kålrabistappe', max: 2, kind: 'piece' },
-  gulrot: { id: 'gulrot', name: 'Gulrøtter', max: 2, kind: 'piece' },
-  smor: { id: 'smor', name: 'Smør', max: 2, kind: 'piece' },
-  tyttebaer: { id: 'tyttebaer', name: 'Tyttebær', max: 1, kind: 'piece' },
-  ketchup: { id: 'ketchup', name: 'Ketchup', max: 1, kind: 'pour' },
-  bacon: { id: 'bacon', name: 'Bacon', max: 2, kind: 'piece' },
-  ertestuing: { id: 'ertestuing', name: 'Ertestuing', max: 2, kind: 'piece' },
+  poteter: { id: 'poteter', name: 'Poteter', amount: 3, kind: 'piece' },
+  saus: { id: 'saus', name: 'Saus', amount: 1, kind: 'pour' },
+  surkal: { id: 'surkal', name: 'Surkål', amount: 2, kind: 'piece' },
+  rodkal: { id: 'rodkal', name: 'Rødkål', amount: 2, kind: 'piece' },
+  medister: { id: 'medister', name: 'Medisterkaker', amount: 2, kind: 'piece' },
+  kalrabi: { id: 'kalrabi', name: 'Kålrabistappe', amount: 2, kind: 'piece' },
+  gulrot: { id: 'gulrot', name: 'Gulrøtter', amount: 3, kind: 'piece' },
+  smor: { id: 'smor', name: 'Smeltet smør', amount: 1, kind: 'pour' },
+  tyttebaer: { id: 'tyttebaer', name: 'Tyttebær', amount: 1, kind: 'pour' },
+  ketchup: { id: 'ketchup', name: 'Ketchup', amount: 1, kind: 'pour' },
+  bacon: { id: 'bacon', name: 'Bacon', amount: 2, kind: 'piece' },
+  ertestuing: {
+    id: 'ertestuing',
+    name: 'Ertestuing',
+    amount: 2,
+    kind: 'piece',
+  },
 };
 
 export type Order = {
@@ -152,7 +162,7 @@ export const DAYS: Day[] = [
     mains: ['torsk'],
     sides: ['gulrot', 'smor'],
     guests: 5,
-    interval: 15,
+    interval: 19.5,
     patience: 75,
     maxSides: 3,
   },
@@ -162,7 +172,7 @@ export const DAYS: Day[] = [
     mains: ['grandiosa'],
     sides: ['tyttebaer', 'ketchup'],
     guests: 5,
-    interval: 14,
+    interval: 18.5,
     patience: 70,
     maxSides: 4,
   },
@@ -173,34 +183,43 @@ export const DAYS: Day[] = [
     mains: ['lutefisk'],
     sides: ['bacon', 'ertestuing'],
     guests: 6,
-    interval: 11,
+    interval: 15.5,
     patience: 65,
     maxSides: 4,
   },
   {
     name: 'Søndag',
     intro:
-      'Styreleder-Sverre har bestilt julebord. Tre retter, høye krav. Du må ha snitt på minst 75.',
+      'Styreleder-Sverre har bestilt julebord. Fem retter med alt tilbehør, og høye krav. Du må ha snitt på minst 75.',
     mains: [],
     sides: [],
-    guests: 3,
-    interval: 4,
-    patience: 60,
+    guests: 5,
+    interval: 10,
+    patience: 80,
     maxSides: 6,
     pass: 75,
+    // Hele menyen, med alt som hører til hver rett
     orders: [
       {
         main: 'ribbe',
         sides: {
           poteter: 3,
-          saus: 1,
-          surkal: 1,
-          rodkal: 1,
+          surkal: 2,
+          rodkal: 2,
           medister: 2,
+          saus: 1,
           tyttebaer: 1,
         },
       },
-      { main: 'pinnekjott', sides: { poteter: 2, kalrabi: 2, medister: 1 } },
+      {
+        main: 'pinnekjott',
+        sides: { poteter: 3, kalrabi: 2, medister: 2, saus: 1 },
+      },
+      { main: 'torsk', sides: { poteter: 3, gulrot: 3, smor: 1 } },
+      {
+        main: 'lutefisk',
+        sides: { poteter: 3, bacon: 2, ertestuing: 2, smor: 1 },
+      },
       { main: 'grandiosa', sides: { ketchup: 1 } },
     ],
   },
@@ -217,6 +236,37 @@ export const GUESTS: Guest[] = ROSTER.map((fighter) => ({
 export const BOSS_GUEST: Guest = { name: BOSS.name, org: BOSS.org, boss: true };
 
 // Alt som er låst opp til og med en dag
+/*
+ * Etter uka fortsetter kroa så lenge du vil. Hver ekstra dag kommer det
+ * flere gjester, oftere, og de er mindre tålmodige.
+ */
+const WEEKDAYS = DAYS.map((d) => d.name);
+
+const EXTRA_INTROS = [
+  'Ryktet om julekroa har spredt seg. Kyrne står i kø helt ned til Gløshaugen!',
+  'Hele linjeforeningen vil ha julemat før eksamen. Nå gjelder det å holde tempoet.',
+  'Noen har delt kroa på Snapchat. Det kommer flere enn noensinne.',
+  'Kjøkkenet er varmt, kyrne er sultne og ventetiden er kort. Lykke til!',
+];
+
+// Konfigurasjonen for en dag. Dag 0 til 6 er uka, alt etter er ekstradager
+export const dayConfig = (day: number): Day => {
+  if (day < DAYS.length) return DAYS[day];
+  const extra = day - DAYS.length + 1;
+  return {
+    name: WEEKDAYS[day % WEEKDAYS.length],
+    intro: EXTRA_INTROS[(extra - 1) % EXTRA_INTROS.length],
+    mains: [],
+    sides: [],
+    guests: Math.min(14, 6 + extra),
+    interval: Math.max(7, 15 - extra * 0.8),
+    patience: Math.max(35, 62 - extra * 2.5),
+    maxSides: Math.min(6, 4 + Math.floor(extra / 3)),
+  };
+};
+
+export const isExtraDay = (day: number) => day >= DAYS.length;
+
 export const unlocked = (day: number) => {
   const mains = DAYS.slice(0, day + 1).flatMap((d) => d.mains);
   const sides = DAYS.slice(0, day + 1).flatMap((d) => d.sides);

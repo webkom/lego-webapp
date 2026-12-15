@@ -1,6 +1,6 @@
+import { FROZEN, PizzaBox, Scraps } from './Box';
 import styles from './Julekroa.module.css';
 import { MAINS } from './data';
-import { FROZEN, PizzaBox, Scraps } from './Box';
 import { BURNT, TEARS } from './game';
 import { Food, GameButton } from './parts';
 import type { MainId } from './data';
