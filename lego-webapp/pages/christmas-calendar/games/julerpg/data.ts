@@ -436,7 +436,7 @@ export const BASE_HP: Record<Cls, number> = {
 export const SPEED = 220;
 export const BLOCK_SPEED = 90;
 /** Bump when deploying, so players still on older code are asked to reload */
-export const GAME_VERSION = 4;
+export const GAME_VERSION = 5;
 
 export const INVENTORY_SIZE = 32;
 export const BANK_SIZE = 64;

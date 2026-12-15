@@ -166,6 +166,7 @@ export type Mod =
   | 'weakHeal'
   | 'debuffTime'
   | 'blessTime'
+  | 'blessUptime'
   | 'blessPower'
   | 'blessArmor'
   | 'blessRadius'
@@ -1019,9 +1020,9 @@ export const TALENT_TREES: Record<Cls, Talent[][]> = {
           's3',
           'samlingsrop',
           'Samlingsrop',
-          'Gruppen gjør 20% mer skade og tar 20% mindre skade i 8 s, og fiender rundt deg går etter deg.',
+          'Gruppen gjør 20% mer skade, tar 20% mindre skade og får 10% angrepshastighet i 15 s, og fiender rundt deg går etter deg.',
           Megaphone,
-          60,
+          20,
         ),
       ],
       [
@@ -1419,9 +1420,9 @@ export const TALENT_TREES: Record<Cls, Talent[][]> = {
         t(
           'seierssang',
           'Seierssang',
-          'Velsignelse gir 10% mer skade og varer 3 s lenger',
+          'Velsignelse gir 10% mer skade og varer mye lenger',
           Music,
-          { blessPower: 0.1, blessTime: 3 },
+          { blessPower: 0.1, blessUptime: 0.85 },
         ),
         t(
           'smitte',

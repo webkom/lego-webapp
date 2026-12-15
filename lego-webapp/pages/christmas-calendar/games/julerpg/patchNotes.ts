@@ -10,6 +10,18 @@ export type PatchNote = {
 /** Newest first */
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: 5,
+    date: '15. desember 2026',
+    title: 'Healer og tank',
+    items: [
+      'Velsignelse gir også +5 % kritisk sjanse og +10 % kritisk skade.',
+      'Seierssang: Velsignelse varer mye lenger.',
+      'Samlingsrop varer 15 s, lades på 20 s (før 8 s og 60 s) og gir også gruppen 10 % angrepshastighet.',
+      'Lysånd: allierte i sirkelen tar 15 % mindre skade.',
+      'Tank: hvert slag du blokkerer lader skjoldet, og en perfekt blokk lader dobbelt. Skjoldstøt slipper ut ladningen for +50 % skade per ladning, og fulladet (5) sender det ut en sjokkbølge rundt deg.',
+    ],
+  },
+  {
     version: 4,
     date: '15. desember 2026',
     title: 'Ekspert-raids',

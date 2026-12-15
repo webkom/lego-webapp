@@ -266,9 +266,20 @@ const BLESS_DURATION = 10;
 const BLESS_RADIUS = 300;
 const BLESS_BONUS = 1.15;
 const BLESS_HASTE = 15;
+const BLESS_CRIT = 5;
+const BLESS_CRIT_DMG = 0.1;
+/** Hidden aura: teammates of a living healer deal a little more damage */
+const HEALER_AURA = 0.03;
+/** Blocked hits charge the tank's shield; Skjoldstøt releases it */
+const CHARGE_MAX = 5;
+const CHARGE_STEP = 0.5;
+const CHARGE_TIME = 12;
 const THRALL_DURATION = 15;
 const THRALL_SPEED = 160;
 const THRALL_RADIUS = 250;
+/** Standing in a Lysånd: less damage, and Ekspert cover hits become survivable without a tank */
+const THRALL_DR = 0.15;
+const THRALL_COVER = 0.5;
 const COMBO_DECAY_AFTER = 6;
 const MOB_RESPAWN = 35;
 const MOB_CHASE = 0.9;
@@ -465,6 +476,8 @@ export type Telegraph = {
   /** Hard mode: damage as a share of max health */
   pct?: number;
   noBlock?: boolean;
+  /** Survived behind a blocking tank or inside a Lysånd */
+  cover?: boolean;
 };
 
 type Projectile = {
@@ -1314,6 +1327,8 @@ export class Game {
   slowFactor = 1;
   iframesUntil = 0;
   blessUntil = 0;
+  charge = 0;
+  chargeUntil = 0;
   blessPower = BLESS_BONUS - 1;
   blessArmor = 0;
   ultBuffUntil = 0;
@@ -2496,6 +2511,16 @@ export class Game {
 
   get allies() {
     return this.raidPlayers.filter((p) => this.isAlly(p.id));
+  }
+
+  get healerNearby() {
+    return [...this.remotes.values()].some(
+      (r) =>
+        r.cls === 'healer' &&
+        !r.dead &&
+        r.zone === this.zone &&
+        this.isAlly(r.id),
+    );
   }
 
   /** Team members still standing: you, or remotes that are here and fresh */
@@ -4345,7 +4370,7 @@ export class Game {
     attackerLevel = this.raid?.boss.lvl ?? this.c.level,
     ignoreMitigation = false,
     lethal = false,
-    hard?: { pct: number; noBlock?: boolean },
+    hard?: { pct: number; noBlock?: boolean; cover?: boolean },
   ) {
     if (this.dead) return;
     if (!unavoidable && now < this.iframesUntil) {
@@ -4410,6 +4435,9 @@ export class Game {
         } else if (!perfect) {
           this.blockEnergy = Math.max(0, this.blockEnergy - BLOCK_HIT_COST);
         }
+        const held = now < this.chargeUntil ? this.charge : 0;
+        this.charge = Math.min(CHARGE_MAX, held + (perfect ? 2 : 1));
+        this.chargeUntil = now + CHARGE_TIME;
         if (perfect) {
           this.lastPerfectAt = now;
           this.fire('perfectBlock', now);
@@ -4435,7 +4463,7 @@ export class Game {
           : undefined;
         if (attacker) this.strike(attacker, thorns, now);
         this.popup = {
-          text: `${perfect ? 'PERFEKT BLOKK!' : 'BLOKK'}${covering ? ` ×${covering + 1}` : ''}`,
+          text: `${perfect ? 'PERFEKT BLOKK!' : 'BLOKK'}${covering ? ` ×${covering + 1}` : ''}${this.charge === CHARGE_MAX ? ' · FULLADET' : ''}`,
           kind: perfect ? 'perfect' : 'block',
           until: now + 1.3,
         };
@@ -4450,6 +4478,10 @@ export class Game {
             at: now,
           });
         }
+      }
+      if (this.inThrall) {
+        taken *= 1 - THRALL_DR;
+        if (hard?.cover) taken *= THRALL_COVER;
       }
       const dp = this.protectedByDp(now);
       if (dp > 0) {
@@ -4536,6 +4568,15 @@ export class Game {
         !r.dead &&
         inCone(r.x, r.y, this.x, this.y, this.ang + Math.PI, reach, rad(100)),
     ).length;
+  }
+
+  get inThrall() {
+    return [
+      this.thrall?.zone === this.zone ? this.thrall : null,
+      ...[...this.remotes.values()]
+        .filter((r) => r.zone === this.zone && this.isAlly(r.id))
+        .map((r) => r.thrall),
+    ].some((t) => !!t && dist(t.x, t.y, this.x, this.y) < THRALL_RADIUS);
   }
 
   private shieldedBy(sx: number, sy: number, attackerLevel: number) {
@@ -4703,6 +4744,7 @@ export class Game {
     if (this.c.cls === 'tank') dmg *= TANK_DAMAGE;
     if (!this.raid && this.c.cls !== 'damage') dmg *= SOLO_BONUS;
     if (now < this.blessUntil) dmg *= 1 + this.blessPower;
+    if (this.healerNearby) dmg *= 1 + HEALER_AURA;
     if (now < this.ultBuffUntil) dmg *= 1 + this.mod('ultBuff');
     if (now < this.weakUntil) dmg *= 0.75;
     dmg *= 1 + this.mod('dmg');
@@ -4712,15 +4754,21 @@ export class Game {
     const back =
       this.backstabbing &&
       isBackAttack(this.x, this.y, enemy.x, enemy.y, enemy.ang);
+    const blessed = now < this.blessUntil;
     const crit =
       forceCrit ||
       (this.nextCrit && !dot) ||
       Math.random() * 100 <
-        critChance(this.c, this.buff('crit')) + (back ? BACK_CRIT_CHANCE : 0);
+        critChance(this.c, this.buff('crit')) +
+          (back ? BACK_CRIT_CHANCE : 0) +
+          (blessed ? BLESS_CRIT : 0);
     if (!dot) this.nextCrit = false;
     if (crit) {
       if (!dot) this.fire('crit', now);
-      dmg *= (back ? BACK_CRIT_MULT : 1.6) + this.mod('critDmg');
+      dmg *=
+        (back ? BACK_CRIT_MULT : 1.6) +
+        this.mod('critDmg') +
+        (blessed ? BLESS_CRIT_DMG : 0);
       if (this.mod('critHeal') && !this.dead) {
         this.hp = Math.min(
           this.maxHp,
@@ -5483,9 +5531,13 @@ export class Game {
         );
       case 'tank:e':
         return info(
-          'Støt skjoldet fremover uten å flytte deg, lam fiendene du treffer og svekk dem så de tar mer skade fra alle, også bosser.',
+          'Støt skjoldet fremover uten å flytte deg, lam fiendene du treffer og svekk dem så de tar mer skade fra alle, også bosser. Hvert slag du blokkerer lader skjoldet (perfekt blokk lader dobbelt), og Skjoldstøt slipper ut ladningen. Fulladet gir det også en sjokkbølge rundt deg.',
           [
             ['Skade', hit(1.8 * this.power('e'))],
+            [
+              'Ladning',
+              `${now < this.chargeUntil ? this.charge : 0}/${CHARGE_MAX} · +${pct(CHARGE_STEP)} skade per ladning`,
+            ],
             ['Lammelse', secs(1.5)],
             ['Svekket', `+${pct(EXPOSE_BONUS)} skade i ${secs(EXPOSE_TIME)}`],
             cd,
@@ -5544,10 +5596,12 @@ export class Game {
         );
       case 'healer:q':
         return info(
-          'Gi deg selv og allierte rundt deg mer skade og angrepshastighet.',
+          'Gi deg selv og allierte rundt deg mer skade, angrepshastighet og kritiske treff.',
           [
             ['Skade', `+${pct(BLESS_BONUS - 1 + this.mod('blessPower'))}`],
             ['Angrepshastighet', `+${BLESS_HASTE}%`],
+            ['Kritisk sjanse', `+${BLESS_CRIT}%`],
+            ['Kritisk skade', `+${pct(BLESS_CRIT_DMG)}`],
             ['Varighet', secs(BLESS_DURATION + this.mod('blessTime'))],
             cd,
           ],
@@ -5559,7 +5613,7 @@ export class Game {
         ]);
       case 'lysand':
         return info(
-          'Sett ut en lysånd som helbreder allierte rundt seg og skyter isbolter.',
+          'Sett ut en lysånd som helbreder allierte rundt seg og skyter isbolter. Allierte i sirkelen tar 15 % mindre skade.',
           [
             [
               'Helbreder',
@@ -6654,7 +6708,7 @@ export class Game {
         this.showFx({ kind: 'rage', x: this.x, y: this.y, at: now });
         return;
       case 'samlingsrop':
-        this.teamBuff('samlingsrop', { dmg: 0.2, dr: 0.2 }, 8, now);
+        this.teamBuff('samlingsrop', { dmg: 0.2, dr: 0.2, haste: 10 }, 15, now);
         this.taunt(450, 8, now);
         this.showFx({ kind: 'rally', x: this.x, y: this.y, at: now, r: 300 });
         return;
@@ -6946,7 +7000,27 @@ export class Game {
             ) < 50,
         );
         hit.forEach((e) => (e.exposedUntil = now + EXPOSE_TIME));
-        this.dashHit(ang, 150, 1.8 * this.power('e'), now, 0, false);
+        const charged = now < this.chargeUntil ? this.charge : 0;
+        this.charge = 0;
+        this.dashHit(
+          ang,
+          150,
+          1.8 * this.power('e') * (1 + CHARGE_STEP * charged),
+          now,
+          0,
+          false,
+        );
+        if (charged === CHARGE_MAX) {
+          this.popup = { text: 'MOTSTØT!', kind: 'perfect', until: now + 1.3 };
+          this.fx.push({
+            kind: 'impact',
+            x: this.x,
+            y: this.y,
+            at: now,
+            r: 140,
+          });
+          this.coneHit(ang, 140, Math.PI * 2, 1.5 * this.power('e'), now);
+        }
         this.debuff(hit, 'stun', 1.5 + this.mod('eStun'), now);
         if (this.mod('eWeak'))
           this.debuff(hit, 'weak', 6, now, this.mod('eWeak'));
@@ -7059,7 +7133,10 @@ export class Game {
           this.x,
           this.y,
           BLESS_RADIUS + this.mod('blessRadius'),
-          BLESS_DURATION + this.mod('blessTime'),
+          Math.max(
+            BLESS_DURATION + this.mod('blessTime'),
+            this.mod('blessUptime') * this.cooldown('q', now),
+          ),
           now,
         );
         return;
@@ -7783,7 +7860,11 @@ export class Game {
           false,
           false,
           raidHit
-            ? { pct: (t.pct ?? HARD.hit) * weak, noBlock: t.noBlock }
+            ? {
+                pct: (t.pct ?? HARD.hit) * weak,
+                noBlock: t.noBlock,
+                cover: t.cover,
+              }
             : undefined,
         );
         if (
@@ -7867,6 +7948,7 @@ export class Game {
       unavoidable?: boolean;
       pct?: number;
       noBlock?: boolean;
+      cover?: boolean;
     } = {},
   ) {
     const dragonRaid = this.raid && isDragonRaid(this.raid.kind);
@@ -7915,6 +7997,7 @@ export class Game {
       unavoidable: options.unavoidable,
       pct: options.pct,
       noBlock: options.noBlock,
+      cover: options.cover,
       r2: 0,
       ang: 0,
       arc: 0,
@@ -8675,6 +8758,15 @@ export class Game {
         tip: '+5 % skade og +5 % fart fra et bål i Villmarka.',
         left: this.fireUntil - now,
       });
+    if (id === this.uid && this.c.cls === 'tank' && now < this.chargeUntil)
+      out.push({
+        key: 'ladning',
+        color: '#f2c94c',
+        label: 'Oppladet skjold',
+        tip: `Skjoldstøt gjør +${Math.round(CHARGE_STEP * this.charge * 100)} % skade${this.charge === CHARGE_MAX ? ' og sender ut en sjokkbølge' : ''}.`,
+        stacks: this.charge,
+        left: this.chargeUntil - now,
+      });
     if (!raid) return out;
     const ft = this.ft(now);
     const hjort = raid.hjort;
@@ -9070,8 +9162,8 @@ export class Game {
   /** A hit over the whole arena that only those behind a blocking tank survive */
   private hmCover(raid: Raid, name: string, now: number, windup = 3) {
     const b = raid.boss;
-    this.raidShout(`${name} Stå bak tanken!`, now);
-    this.hmGoal(raid, 'Stå bak tanken!', windup, now);
+    this.raidShout(`${name} Stå bak tanken eller i Lysånden!`, now);
+    this.hmGoal(raid, 'Stå bak tanken eller i Lysånden!', windup, now);
     b.busyUntil = now + windup + 0.5;
     this.addTelegraph(
       'circle',
@@ -9081,7 +9173,7 @@ export class Game {
       b.id,
       { x: ARENA.x, y: ARENA.y, r: ARENA.r + 200 },
       0,
-      { pct: HARD.cover, unavoidable: true },
+      { pct: HARD.cover, unavoidable: true, cover: true },
     );
   }
 
