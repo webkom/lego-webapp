@@ -2736,7 +2736,7 @@ export const HARD = {
   oneshot: 1.5,
   cover: 1.1,
   wall: 0.33,
-  addHp: 5,
+  addHp: 2,
   berserkEvery: 20,
   berserkStep: 0.25,
   pause: 10,

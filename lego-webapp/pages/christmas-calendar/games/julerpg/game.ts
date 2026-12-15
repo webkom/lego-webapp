@@ -778,8 +778,8 @@ const HM_SHRINK = [440, 360, 300];
 const BOND_NEAR = 150;
 const BOND_BREAK = 450;
 const SPARK_R = 150;
-const LYSBRUDD_HP = 900_000;
-const ICE_PRISON_HP = 1_200_000;
+const LYSBRUDD_HP = 360_000;
+const ICE_PRISON_HP = 480_000;
 const GRID = 4;
 const LEDGE_R = 420;
 const PILLAR_R = 45;
@@ -790,7 +790,7 @@ const OVERLOAD_R = 220;
 const ROOM_PAUSE = 6;
 const SOAK_R = 80;
 const PATH_PAUSE = 5;
-const CUB_HP = 2_500_000;
+const CUB_HP = 1_000_000;
 /** Debuffs that last until something replaces them */
 const FOREVER = 1e9;
 const CLAW_ARC = (80 * Math.PI) / 180;
@@ -9987,7 +9987,7 @@ export class Game {
           'frostvarg',
           p.x + off,
           p.y,
-          400_000,
+          160_000,
           raid.boss.lvl - 2,
         );
         cub.displayName = 'Ørneunge';
@@ -12089,7 +12089,7 @@ export class Game {
         'soldat',
         ARENA.x + Math.cos(a) * spread,
         ARENA.y + Math.sin(a) * spread,
-        MECHA.turretHp * (raid.hard ? 60 : 1),
+        raid.hard ? 100_000 : MECHA.turretHp,
         MECHA.level,
       );
       turret.variant = 'turret';
@@ -12257,7 +12257,7 @@ export class Game {
         'soldat',
         ARENA.x + Math.cos(a) * spread,
         ARENA.y + Math.sin(a) * spread,
-        raid.hard ? 1_400_000 : MECHA.coreHp,
+        raid.hard ? 300_000 : MECHA.coreHp,
         MECHA.level,
       );
       core.variant = 'core';
@@ -12284,7 +12284,7 @@ export class Game {
         'soldat',
         ARENA.x + Math.cos(a) * 260,
         ARENA.y + Math.sin(a) * 260,
-        raid.hard ? 2_000_000 : MECHA.splitHp,
+        raid.hard ? 800_000 : MECHA.splitHp,
         MECHA.level,
       );
       bot.hm = raid.hard;
