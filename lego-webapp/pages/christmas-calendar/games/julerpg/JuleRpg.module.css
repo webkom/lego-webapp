@@ -1,3 +1,19 @@
+@font-face {
+  font-family: Silkscreen;
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('./assets/silkscreen.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: Silkscreen;
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('./assets/silkscreen-bold.woff2') format('woff2');
+}
+
 .game {
   display: flex;
   flex-direction: column;
@@ -12,7 +28,7 @@
   width: 100%;
   overflow: hidden;
   border: 4px solid #2b3a4a;
-  border-radius: 6px;
+  border-radius: 0;
   background: #0d1426;
   user-select: none;
 }
@@ -32,8 +48,7 @@
 }
 
 .controlsBar {
-  position: sticky;
-  bottom: 0;
+  position: relative;
   z-index: 6;
   display: flex;
   flex-wrap: wrap;
@@ -41,7 +56,7 @@
   gap: 4px 14px;
   padding: 6px 10px;
   border: 1px solid var(--border-gray);
-  border-radius: 8px;
+  border-radius: 0;
   background: var(--lego-card-color);
   box-shadow: 0 -4px 14px rgba(0, 0, 0, 0.08);
 }
@@ -75,7 +90,7 @@
 .helpKeys kbd {
   padding: 0 5px;
   border: 1px solid var(--border-gray);
-  border-radius: 4px;
+  border-radius: 0;
   background: var(--lego-card-color);
   color: var(--lego-font-color);
   font-family: inherit;
@@ -116,7 +131,7 @@
   width: 190px;
   padding: 5px 6px 6px;
   border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 6px;
+  border-radius: 0;
   background: rgba(13, 20, 38, 0.78);
   color: #fff;
   font-size: 11px;
@@ -149,7 +164,7 @@
   margin-top: 2px;
   padding: 0 5px;
   overflow: hidden;
-  border-radius: 3px;
+  border-radius: 0;
   background: rgba(255, 255, 255, 0.06);
 }
 
@@ -270,7 +285,7 @@
 .toast {
   padding: 6px 14px;
   border: 3px solid;
-  border-radius: 8px;
+  border-radius: 0;
   background: rgba(13, 20, 38, 0.9);
   font-size: 16px;
   font-weight: bold;
@@ -304,7 +319,7 @@
 .equipped,
 .setTag {
   padding: 1px 8px;
-  border-radius: 999px;
+  border-radius: 0;
   background: color-mix(in srgb, currentColor 14%, transparent);
   font-size: 11px;
   font-weight: bold;
@@ -344,7 +359,7 @@
   min-width: 0;
   padding: 2px 6px;
   border: none;
-  border-radius: 4px;
+  border-radius: 0;
   background: rgba(255, 255, 255, 0.12);
   color: #fff;
   font-size: 12px;
@@ -357,7 +372,7 @@
 .channel {
   padding: 2px 8px;
   border: none;
-  border-radius: 4px;
+  border-radius: 0;
   background: rgba(255, 255, 255, 0.18);
   color: #fff;
   font-size: 11px;
@@ -458,6 +473,33 @@
   }
 }
 
+.raidHard {
+  border-color: #ffe27a;
+  background:
+    linear-gradient(
+      120deg,
+      color-mix(in srgb, #ffe27a 10%, transparent),
+      transparent 60%
+    ),
+    var(--additive-background);
+}
+
+.hmBadge {
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: var(--border-radius-md);
+  background: #b3261e;
+  color: #fff;
+  font-size: var(--font-size-sm);
+  vertical-align: middle;
+}
+
+.raidModes {
+  display: flex;
+  gap: 4px;
+  margin-top: 4px;
+}
+
 .tag.tagGood {
   background: color-mix(in srgb, var(--success-color) 16%, transparent);
   color: var(--success-color);
@@ -511,7 +553,7 @@
   height: 22px;
   padding: 0 3px;
   border: 2px solid #111;
-  border-radius: 3px;
+  border-radius: 0;
   background: #ffd54f;
   color: #3a2a00;
   font-size: 11px;
@@ -524,7 +566,7 @@
   height: 22px;
   overflow: hidden;
   border: 2px solid #111;
-  border-radius: 4px;
+  border-radius: 0;
   box-shadow: 0 0 8px rgba(142, 68, 173, 0.6);
 }
 
@@ -562,7 +604,7 @@
   height: 16px;
   overflow: hidden;
   border: 1px solid #111;
-  border-radius: 3px;
+  border-radius: 0;
   background: #1a1a1a;
 }
 
@@ -588,7 +630,7 @@
   height: 14px;
   overflow: hidden;
   border: 2px solid #111;
-  border-radius: 4px;
+  border-radius: 0;
   background: #1a1a1a;
 }
 
@@ -643,7 +685,7 @@
   left: 50%;
   padding: 8px 16px;
   transform: translateX(-50%);
-  border-radius: 8px;
+  border-radius: 0;
   background: rgba(13, 20, 38, 0.85);
   color: #fff;
   font-size: 18px;
@@ -659,7 +701,7 @@
   display: flex;
   flex-direction: column;
   width: min(360px, 46%);
-  border-radius: 8px;
+  border-radius: 0;
   background: rgba(13, 20, 38, 0.45);
   color: #fff;
   font-size: 12px;
@@ -681,6 +723,43 @@
 
 .logLine {
   color: #f2c94c;
+}
+
+.chatTabs {
+  display: flex;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+.chatTabs button {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 10px;
+  border: none;
+  background: none;
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 11px;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+.chatTabs .chatTabOn {
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+}
+
+.chatUnread {
+  min-width: 14px;
+  padding: 0 3px;
+  background: #d1201b;
+  color: #fff;
+  font-size: 9px;
+  text-align: center;
+}
+
+.chatTime {
+  color: rgba(255, 255, 255, 0.45);
+  font-size: 10px;
 }
 
 .panelBody {
@@ -728,15 +807,15 @@
 
 .tag {
   padding: 1px 8px;
-  border-radius: 999px;
+  border-radius: 0;
   background: var(--additive-background);
   color: var(--secondary-font-color);
   font-size: var(--font-size-sm);
 }
 
 .danger {
-  background: rgba(209, 32, 27, 0.12);
-  color: #c62828;
+  background: rgba(209, 32, 27, 0.18);
+  color: #ff6b6b;
 }
 
 .count {
@@ -750,12 +829,75 @@
   align-items: center;
   gap: var(--spacing-sm);
   padding: 4px var(--spacing-sm);
-  border-radius: 8px;
-  background: var(--additive-background);
+  border-radius: 0;
+  background: var(--lego-card-color);
 }
 
 .banner > span {
   flex: 1;
+}
+
+.inviteLayer {
+  position: absolute;
+  top: 18%;
+  left: 50%;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(460px, 92%);
+  transform: translateX(-50%);
+}
+
+.invite {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  background: var(--lego-card-color);
+  color: #ffe066;
+  box-shadow:
+    0 0 0 3px #ffe066,
+    0 0 24px rgba(255, 224, 102, 0.55);
+  animation:
+    invitePop 0.35s ease-out,
+    invitePulse 1.4s ease-in-out infinite;
+}
+
+.invite > div {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.invite > div span {
+  font-family: var(--px-font);
+  font-size: 10px;
+  text-transform: uppercase;
+}
+
+.invite strong {
+  overflow: hidden;
+  color: var(--lego-font-color);
+  font-size: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@keyframes invitePop {
+  from {
+    transform: scale(0.7);
+    opacity: 0;
+  }
+}
+
+@keyframes invitePulse {
+  50% {
+    box-shadow:
+      0 0 0 3px #ffe066,
+      0 0 40px rgba(255, 224, 102, 0.85);
+  }
 }
 
 .itemBody {
@@ -828,7 +970,7 @@
   height: 52px;
   padding: 0;
   border: 2px solid var(--border-gray);
-  border-radius: 8px;
+  border-radius: 0;
   background: var(--additive-background);
   cursor: pointer;
   touch-action: manipulation;
@@ -837,6 +979,27 @@
 .pixelSprite {
   display: block;
   image-rendering: pixelated;
+}
+
+.itemIcon {
+  position: relative;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.itemStars {
+  position: absolute;
+  top: -1px;
+  left: 1px;
+  color: #ffd54f;
+  line-height: 1;
+  letter-spacing: -1px;
+  text-shadow:
+    1px 0 0 #121318,
+    -1px 0 0 #121318,
+    0 1px 0 #121318,
+    0 -1px 0 #121318;
+  pointer-events: none;
 }
 
 .itemSpriteGhost {
@@ -923,9 +1086,49 @@
 }
 
 .frameGear {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 1px;
+  white-space: nowrap;
   color: var(--secondary-font-color);
   font-size: 10px;
   font-weight: 700;
+}
+
+.inspectGrid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: var(--spacing-sm);
+}
+
+.inspectSlot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.bankLayout {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: var(--spacing-md);
+}
+
+.renameForm {
+  display: flex;
+  gap: var(--spacing-sm);
+  align-items: center;
+}
+
+.renameForm input {
+  flex: 1;
+  min-width: 0;
+}
+
+.renameForm button {
+  flex: none;
+  white-space: nowrap;
 }
 
 .nameField {
@@ -959,7 +1162,7 @@
   gap: 3px;
   padding: 4px 6px 5px;
   border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 6px;
+  border-radius: 0;
   background: rgba(13, 20, 38, 0.72);
 }
 
@@ -1020,7 +1223,7 @@
 .frameBar {
   height: 6px;
   overflow: hidden;
-  border-radius: 2px;
+  border-radius: 0;
   background: rgba(0, 0, 0, 0.55);
 }
 
@@ -1078,8 +1281,15 @@
   background: color-mix(in srgb, var(--cls) 18%, transparent);
 }
 
+.memberGear > span {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
 .memberInfo {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 1px;
   min-width: 0;
@@ -1105,7 +1315,15 @@
   color: #e0a800;
 }
 
+.sectionAction {
+  margin-left: auto;
+}
+
 .memberGear {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
   margin-left: auto;
   flex-shrink: 0;
   color: var(--secondary-font-color);
@@ -1140,6 +1358,93 @@
   display: flex;
   flex-direction: column;
   gap: var(--spacing-sm);
+}
+
+.arenaShop {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-sm) var(--spacing-md);
+  background: var(--additive-background);
+}
+
+.arenaBonuses {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  font-size: var(--font-size-sm);
+  list-style: none;
+}
+
+.arenaOffers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: var(--spacing-md);
+}
+
+.arenaOffer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-sm);
+  background: color-mix(in srgb, var(--rarity) 8%, var(--lego-card-color));
+  box-shadow:
+    0 -2px 0 0 var(--rarity),
+    0 2px 0 0 var(--rarity),
+    -2px 0 0 0 var(--rarity),
+    2px 0 0 0 var(--rarity);
+}
+
+.arenaOfferHead {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+}
+
+.arenaOfferHead > div {
+  display: flex;
+  flex-direction: column;
+}
+
+.arenaOfferHead strong {
+  color: var(--rarity);
+}
+
+.arenaOffer button {
+  margin-top: auto;
+}
+
+.arenaOffer button,
+.arenaPiece button {
+  width: 100%;
+  min-height: 44px;
+}
+
+.honor {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: #f2c94c;
+  font-family: var(--px-font);
+  font-size: 16px;
+  -webkit-font-smoothing: none;
+}
+
+.arenaPiece {
+  display: grid;
+  grid-template-columns: auto 1fr auto minmax(140px, auto);
+  align-items: center;
+  gap: var(--spacing-sm);
+
+  @media (--small-viewport) {
+    grid-template-columns: auto 1fr auto;
+
+    button {
+      grid-column: 1 / -1;
+    }
+  }
 }
 
 .helpKeys {
@@ -1335,7 +1640,7 @@
   gap: var(--spacing-sm);
   padding: 6px 8px;
   border: 2px solid;
-  border-radius: 8px;
+  border-radius: 0;
   background: var(--additive-background);
 }
 
@@ -1350,7 +1655,7 @@
   justify-content: center;
   width: 56px;
   height: 56px;
-  border-radius: 8px;
+  border-radius: 0;
   background: rgba(0, 0, 0, 0.18);
 }
 
@@ -1373,7 +1678,7 @@
   align-items: baseline;
   gap: 5px;
   padding: 1px 7px;
-  border-radius: 5px;
+  border-radius: 0;
   background: var(--lego-card-color);
   font-size: var(--font-size-sm);
 }
@@ -1400,7 +1705,7 @@
   top: 0;
   padding: var(--spacing-sm);
   border: 1px solid var(--border-gray);
-  border-radius: 10px;
+  border-radius: 0;
   background: var(--additive-background);
 }
 
@@ -1512,7 +1817,7 @@
   padding: 4px 14px;
   transform: translate(-50%, -50%);
   border: 2px solid;
-  border-radius: 8px;
+  border-radius: 0;
   background: rgba(13, 20, 38, 0.8);
   font-size: 20px;
   font-weight: 900;
@@ -1599,7 +1904,7 @@
   width: 190px;
   padding: 6px 8px;
   border: 2px solid #4a5868;
-  border-radius: 8px;
+  border-radius: 0;
   background: rgba(13, 20, 38, 0.82);
   color: #fff;
 }
@@ -1612,7 +1917,7 @@
   padding: 5px 10px;
   transform: translateX(-50%);
   border: 1px solid #4a5868;
-  border-radius: 7px;
+  border-radius: 0;
   background: rgba(13, 20, 38, 0.72);
   color: #fff;
   font-size: 13px;
@@ -1624,7 +1929,7 @@
 
 .villagerHint kbd {
   padding: 0 4px;
-  border-radius: 3px;
+  border-radius: 0;
   background: rgba(255, 255, 255, 0.16);
   color: #ffe082;
 }
@@ -1666,7 +1971,7 @@
   width: 150px;
   padding: 3px;
   border: 2px solid #4a5868;
-  border-radius: 8px;
+  border-radius: 0;
   background: rgba(13, 20, 38, 0.82);
   cursor: pointer;
 }
@@ -1682,9 +1987,9 @@
   position: relative;
   width: 100%;
   min-height: 120px;
-  aspect-ratio: 10800 / 7900;
+  aspect-ratio: 13800 / 7900;
   overflow: hidden;
-  border-radius: 5px;
+  border-radius: 0;
   background: #0d1426;
 }
 
@@ -1800,7 +2105,7 @@
   z-index: 2;
   padding: 1px 6px;
   transform: translate(-50%, -50%);
-  border-radius: 999px;
+  border-radius: 0;
   background: rgba(255, 255, 255, 0.75);
   color: #1d2a38;
   font-size: 10px;
@@ -1819,6 +2124,17 @@
   border-radius: 50%;
   background: #fff;
   box-shadow: 0 0 6px #fff;
+}
+
+.mapParty {
+  position: absolute;
+  z-index: 3;
+  width: 8px;
+  height: 8px;
+  transform: translate(-50%, -50%);
+  border: 2px solid #0d1426;
+  border-radius: 50%;
+  background: #4fc3f7;
 }
 
 .mapBam {
@@ -1861,7 +2177,7 @@
   padding: 0;
   overflow: hidden;
   border: 2px solid var(--border-gray);
-  border-radius: 8px;
+  border-radius: 0;
   background: var(--additive-background);
 }
 
@@ -1924,7 +2240,7 @@
 .combo i {
   width: 6px;
   height: 6px;
-  border-radius: 1px;
+  border-radius: 0;
   background: color-mix(in srgb, currentColor 25%, transparent);
 }
 
@@ -1972,9 +2288,9 @@
   place-items: center;
   width: 120px;
   height: 120px;
-  border: 4px solid #1a2028;
+  border: 2px solid rgba(255, 255, 255, 0.25);
   border-radius: 50%;
-  background: radial-gradient(circle, #46556a, #252d3a);
+  background: rgba(80, 82, 92, 0.6);
   touch-action: none;
 }
 
@@ -1982,7 +2298,7 @@
   width: 48px;
   height: 48px;
   border-radius: 50%;
-  background: radial-gradient(circle at 35% 35%, #ff7a6a, #c62a22);
+  background: var(--lego-red-color);
   pointer-events: none;
 }
 
@@ -2095,7 +2411,7 @@
 
 .countNew {
   padding: 0 5px;
-  border-radius: 8px;
+  border-radius: 0;
   background: #f2c94c;
   color: #1a1a1a;
   animation: ultPulse 1.2s ease-in-out infinite;
@@ -2115,7 +2431,7 @@
 
 .lanes {
   display: grid;
-  gap: 14px var(--spacing-sm);
+  gap: var(--spacing-sm);
   align-items: stretch;
 }
 
@@ -2151,50 +2467,90 @@
   font-weight: normal;
 }
 
-.sharedRow {
+.treeScroll {
+  padding: 3px 4px;
+  overflow-x: auto;
+}
+
+.treeScroll > div {
+  min-width: 660px;
+}
+
+.treeBody {
+  display: grid;
+  grid-template-columns: 52px 1fr;
+  gap: var(--spacing-sm);
+}
+
+.treeLabels {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  grid-column: 2 / -1;
-  padding: 8px;
-  border: 1px dashed var(--border-gray);
-  border-radius: var(--border-radius-md);
-  background: var(--additive-background);
 }
 
-.sharedLabel {
-  color: var(--secondary-font-color);
-  font-size: 10px;
-  font-weight: bold;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+.treeLabels > span {
+  padding-top: 10px;
+  align-items: flex-start;
 }
 
-.sharedCards {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: var(--spacing-sm);
+.treeRows {
+  position: relative;
+}
 
-  @media (--small-viewport) {
-    grid-template-columns: 1fr;
+.treeEdges {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.edge {
+  stroke: var(--border-gray);
+  stroke-width: 2px;
+  vector-effect: non-scaling-stroke;
+}
+
+.edgeOn {
+  stroke: var(--success-color);
+  stroke-width: 3px;
+}
+
+.edgeOpen {
+  stroke: var(--lego-red-color);
+  stroke-dasharray: 6 4;
+  animation: edgeFlow 0.8s linear infinite;
+}
+
+@keyframes edgeFlow {
+  to {
+    stroke-dashoffset: -10;
   }
 }
 
-.talent {
+.treeRow {
   position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  min-height: 64px;
-  padding: 8px 10px;
-  border: 1px solid var(--border-gray);
+  display: grid;
+  gap: var(--spacing-sm);
+  box-sizing: border-box;
+}
+
+.node {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-rows: auto 1fr auto;
+  align-content: start;
+  gap: 2px 8px;
+  height: 100%;
+  padding: 8px;
+  overflow: hidden;
+  border: 2px solid var(--border-gray);
   border-radius: var(--border-radius-md);
   background: var(--lego-card-color);
   color: var(--lego-font-color);
   font: inherit;
-  font-size: var(--font-size-sm);
-  line-height: 1.25;
   text-align: left;
   cursor: pointer;
   transition:
@@ -2202,44 +2558,56 @@
     box-shadow 0.15s;
 }
 
-.talent strong {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.talent span {
-  color: var(--secondary-font-color);
-  font-size: 12px;
-}
-
-.talent:disabled {
+.node:disabled,
+.hubCard:disabled {
   cursor: default;
 }
 
-.talent.linked::before {
-  content: '';
-  position: absolute;
-  bottom: 100%;
-  left: 50%;
-  width: 2px;
-  height: 14px;
-  background: var(--border-gray);
+.nodeIcon {
+  display: grid;
+  grid-row: span 3;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 0;
+  background: var(--additive-background);
+  color: var(--secondary-font-color);
 }
 
-.talent.available {
-  border: 2px solid var(--lego-red-color);
+.nodeName {
+  font-size: 12px;
+  line-height: 1.2;
+}
+
+.nodeText {
+  color: var(--secondary-font-color);
+  font-size: 11px;
+  line-height: 1.25;
+}
+
+.nodeNeeds {
+  color: #b8860b;
+  font-size: 10px;
+  font-weight: bold;
+}
+
+.nodeOpen {
+  border-color: var(--lego-red-color);
   box-shadow: 0 0 0 3px
     color-mix(in srgb, var(--lego-red-color) 15%, transparent);
 }
 
-.talent.available:hover {
+.nodeOpen .nodeIcon {
+  color: var(--lego-red-color);
+}
+
+.nodeOpen:hover {
   box-shadow: 0 0 0 4px
     color-mix(in srgb, var(--lego-red-color) 25%, transparent);
 }
 
-.talent.learned {
-  border: 2px solid var(--success-color);
+.nodeOn {
+  border-color: var(--success-color);
   background: color-mix(
     in srgb,
     var(--success-color) 10%,
@@ -2247,16 +2615,74 @@
   );
 }
 
-.talent.learned strong {
+.nodeOn .nodeIcon {
+  background: color-mix(in srgb, var(--success-color) 22%, transparent);
   color: var(--success-color);
 }
 
-.talent.learned.linked::before {
-  background: var(--success-color);
+.nodeOn .nodeName {
+  color: var(--success-color);
 }
 
-.talent.closed {
-  opacity: 0.4;
+.nodeShut {
+  opacity: 0.35;
+}
+
+.nodeOff {
+  border-style: dashed;
+}
+
+.hub {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border: 1px solid #d4a72c;
+  border-radius: var(--border-radius-md);
+  background: color-mix(in srgb, #f2c94c 14%, var(--lego-card-color));
+  box-sizing: border-box;
+}
+
+.hubCards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: var(--spacing-sm);
+}
+
+.hubCard {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 2px 8px;
+  padding: 6px 10px;
+  border: 2px solid var(--border-gray);
+  border-radius: var(--border-radius-md);
+  background: var(--lego-card-color);
+  color: var(--lego-font-color);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.hubCard > canvas {
+  grid-row: span 3;
+}
+
+.hubCard > span,
+.hubCard > em {
+  color: var(--secondary-font-color);
+  font-size: 11px;
+  font-style: normal;
+}
+
+.hubKey {
+  padding: 0 5px;
+  border: 1px solid var(--border-gray);
+  border-radius: 0;
+  font-size: 10px;
 }
 
 .invModal {
@@ -2492,7 +2918,7 @@
   width: 84px;
   height: 84px;
   border: 2px solid var(--rarity);
-  border-radius: 14px;
+  border-radius: 0;
   background: var(--lego-card-color);
   box-shadow: 0 0 0 4px var(--additive-background);
 }
@@ -2770,7 +3196,7 @@
   display: flex;
   height: 10px;
   overflow: hidden;
-  border-radius: 5px;
+  border-radius: 0;
   background: var(--additive-background);
 }
 
@@ -2909,11 +3335,6 @@
   display: none;
 }
 
-.autoOn {
-  outline: 2px solid #69f0ae;
-  background: rgba(105, 240, 174, 0.25);
-}
-
 .touch .tools {
   gap: 0;
 }
@@ -2923,31 +3344,11 @@
   left: 10px;
   width: 96px;
   height: 96px;
-  border-width: 3px;
-  opacity: 0.85;
 }
 
 .touch .knob {
   width: 38px;
   height: 38px;
-}
-
-.touch .skills {
-  right: 8px;
-  bottom: 8px;
-  left: auto;
-  display: grid;
-  grid-template-columns: repeat(4, 46px);
-  gap: 5px;
-  padding: 5px;
-  transform: none;
-  border-width: 1px;
-  background: rgba(13, 20, 38, 0.55);
-}
-
-.touch .skill {
-  width: 46px;
-  height: 46px;
 }
 
 .touch .skill svg {
@@ -2956,16 +3357,17 @@
 }
 
 .touch .combo {
-  right: 8px;
-  bottom: 120px;
-  left: auto;
-  transform: none;
+  right: auto;
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
 }
 
 .touch .minimap {
   top: 8px;
-  right: 8px;
+  right: auto;
   bottom: auto;
+  left: 172px;
   width: 84px;
   padding: 2px;
 }
@@ -2975,7 +3377,8 @@
 }
 
 .touch .hudRight {
-  top: 100px;
+  top: 8px;
+  right: 8px;
 }
 
 .touch .card {
@@ -2986,8 +3389,12 @@
 .touch .chatOverlay {
   top: 78px;
   bottom: auto;
-  width: 58%;
+  width: 34%;
   font-size: 11px;
+}
+
+.touch .gearTag {
+  display: none;
 }
 
 .touch .chatLines {
@@ -2996,6 +3403,166 @@
 
 .touch .partyFrames {
   display: none;
+}
+
+.touch .partyFrames.auroraFrames {
+  display: flex;
+  width: 120px;
+}
+
+.frameAura {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin-top: 2px;
+}
+
+.frameDebuff {
+  position: relative;
+  display: inline-flex;
+}
+
+.frameDebuff b {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  color: #fff;
+  font-size: 9px;
+  text-shadow: 0 0 2px #000;
+}
+
+.debuffDot {
+  display: inline-block;
+  outline: 1px solid rgba(255, 255, 255, 0.5);
+}
+
+.combo.debuffBar,
+.debuffBar {
+  position: absolute;
+  bottom: 112px;
+  left: 50%;
+  display: flex;
+  gap: 6px;
+  transform: translateX(-50%);
+  pointer-events: auto;
+}
+
+.debuff {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 44px;
+  padding: 3px 4px 2px;
+  border: 2px solid;
+  border-radius: var(--border-radius-md);
+  background: rgba(10, 12, 20, 0.82);
+  color: #f4f7fb;
+  font-size: 10px;
+  line-height: 1.1;
+}
+
+.debuff b {
+  position: absolute;
+  top: 1px;
+  right: 3px;
+  font-size: 12px;
+  text-shadow: 0 0 2px #000;
+}
+
+.debuff em {
+  position: absolute;
+  top: 1px;
+  left: 3px;
+  color: #f2c94c;
+  font-style: normal;
+  font-size: 11px;
+  text-shadow: 0 0 2px #000;
+}
+
+.debuffNote {
+  align-self: center;
+  color: #efe8ff;
+  font-weight: 700;
+}
+
+.touch .debuffBar {
+  bottom: 36px;
+}
+
+.tempWrap {
+  display: grid;
+  gap: 2px;
+}
+
+.tempBar {
+  position: relative;
+  height: 12px;
+  border: 1px solid #000;
+  background: linear-gradient(
+    90deg,
+    #2c7be5,
+    #9fd8f3 30%,
+    #e8e8f0 50%,
+    #ffb38a 70%,
+    #e53935
+  );
+}
+
+.tempBar i {
+  position: absolute;
+  top: -4px;
+  width: 4px;
+  height: 18px;
+  margin-left: -2px;
+  background: #fff;
+  box-shadow: 0 0 4px #000;
+}
+
+.tempEdge {
+  animation: tempFlash 0.4s steps(2) infinite;
+}
+
+@keyframes tempFlash {
+  50% {
+    filter: brightness(1.8);
+  }
+}
+
+.tempInfo {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: var(--font-size-sm);
+}
+
+.hmFloat {
+  position: absolute;
+  top: 120px;
+  left: 50%;
+  display: flex;
+  gap: 10px;
+  transform: translateX(-50%);
+  color: #fff;
+  font-size: var(--font-size-sm);
+  text-shadow: 0 1px 2px #000;
+  pointer-events: none;
+}
+
+.hmGoal {
+  position: absolute;
+  top: 34%;
+  left: 50%;
+  max-width: 80%;
+  transform: translateX(-50%);
+  color: #ffe27a;
+  font-size: 30px;
+  font-weight: 800;
+  text-align: center;
+  text-shadow:
+    0 0 6px #000,
+    0 2px 0 #000;
+  pointer-events: none;
 }
 
 .touch .minimap .worldMap,
@@ -3016,7 +3583,7 @@
   gap: 4px;
   align-items: center;
   padding: 4px 8px;
-  border-radius: 999px;
+  border-radius: 0;
   background: var(--danger-color);
   color: #fff;
   font-size: 13px;
@@ -3345,7 +3912,7 @@
   gap: 10px;
   padding: 14px 44px;
   border: 3px solid #3b1d00;
-  border-radius: 14px;
+  border-radius: 0;
   background: linear-gradient(180deg, #ffe58a, #f2b630 55%, #c97c0c);
   box-shadow:
     0 5px 0 #5a2d00,
@@ -3379,7 +3946,7 @@
 
 .splashStatus {
   padding: 3px 12px;
-  border-radius: 999px;
+  border-radius: 0;
   background: rgb(7 11 36 / 0.6);
   color: #e3ecff;
   font-size: var(--font-size-sm);
@@ -3440,7 +4007,7 @@
 .skillTipKey {
   padding: 0 5px;
   border: 1px solid currentColor;
-  border-radius: 4px;
+  border-radius: 0;
   font-size: 10px;
   opacity: 0.7;
 }
@@ -3473,7 +4040,7 @@
   width: 110px;
   height: 6px;
   overflow: hidden;
-  border-radius: 3px;
+  border-radius: 0;
   background: var(--additive-background);
 }
 
@@ -3627,4 +4194,513 @@
 .raidsModal {
   width: min(680px, 94vw);
   max-width: none;
+}
+
+.game.touch,
+.game.full {
+  position: fixed;
+  inset: 0;
+  z-index: 301;
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  gap: 0;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right)
+    env(safe-area-inset-bottom) env(safe-area-inset-left);
+  background: #0d1426;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.touch input,
+.touch textarea {
+  user-select: text;
+}
+
+.touch button {
+  touch-action: manipulation;
+}
+
+.touch .topbar {
+  flex: none;
+  padding: 2px 6px;
+  background: #6e7078;
+}
+
+.touch .tools button {
+  color: #fff;
+}
+
+.touch .who,
+.touch .gameHint {
+  display: none;
+}
+
+.touch .tools {
+  flex: 1;
+  justify-content: space-between;
+}
+
+.touch .stage,
+.full .stage {
+  flex: 1;
+  min-height: 0;
+  border: none;
+  border-radius: 0;
+}
+
+.pad {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: auto;
+  display: block;
+  width: 0;
+  height: 0;
+  padding: 0;
+  transform: none;
+  border: none;
+  background: none;
+}
+
+.pad .skill {
+  position: absolute;
+  width: 50px;
+  min-width: 0;
+  height: 50px;
+  padding: 0;
+  overflow: hidden;
+  transform: translate(50%, 50%);
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  border-radius: 50%;
+  background: rgba(80, 82, 92, 0.8);
+}
+
+.pad .skill svg {
+  width: 22px;
+  height: 22px;
+}
+
+.pad .padMain {
+  width: 78px;
+  height: 78px;
+}
+
+.pad .padMain svg {
+  width: 34px;
+  height: 34px;
+}
+
+.rotateHint {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px;
+  background: #0d1426;
+  color: #e8eef5;
+  font-size: 15px;
+  text-align: center;
+}
+
+.rotateHint strong {
+  font-size: 22px;
+}
+
+.rotateHint svg {
+  animation: rotatePhone 1.6s ease-in-out infinite;
+}
+
+@keyframes rotatePhone {
+  50% {
+    transform: rotate(-90deg);
+  }
+}
+
+@media (orientation: portrait) {
+  .rotateHint {
+    display: flex;
+  }
+}
+
+.touchModal {
+  width: 100vw !important;
+  max-width: none !important;
+  height: 100dvh !important;
+  max-height: 100dvh !important;
+  margin: 0 !important;
+  padding-right: max(12px, env(safe-area-inset-right)) !important;
+  padding-left: max(12px, env(safe-area-inset-left)) !important;
+  box-sizing: border-box;
+  overflow-x: hidden;
+  overflow-y: auto;
+  border-radius: 0 !important;
+}
+
+/* Pixel UI: the game and its menus share one dark gray theme */
+.game,
+.pxModal {
+  --px-edge: #121318;
+  --px-hi: rgba(255, 255, 255, 0.08);
+  --px-font: Silkscreen, monospace;
+  --lego-card-color: rgba(46, 48, 56, 0.92);
+  --lego-card-transparent: rgba(46, 48, 56, 0.9);
+  --additive-background: rgba(255, 255, 255, 0.07);
+  --border-gray: #4a4d58;
+  --lego-font-color: #eef0f4;
+  --secondary-font-color: #a9afbd;
+  --placeholder-color: #8c8c8c;
+  --inverted-font-color: #0d0d0d;
+  --color-white: #2e3038;
+  --color-black: #fff;
+  --rgb-max: 0;
+  --rgb-min: 255;
+  --low-alpha: 10%;
+  --color-gray-1: #0d0d0d;
+  --color-gray-2: #3a3d47;
+  --color-gray-3: #595959;
+  --color-gray-4: #757575;
+  --color-gray-5: #8c8c8c;
+  --color-gray-6: #b6b6b6;
+  --color-gray-7: #d9d9d9;
+  --color-gray-8: #e7e7e7;
+  --success-color: #3ddc84;
+  --border-radius-sm: 0;
+  --border-radius-md: 0;
+  --border-radius-lg: 0;
+  --button-color: var(--lego-font-color);
+  --button-color-white: var(--lego-font-color);
+  --button-background: rgba(255, 255, 255, 0.08);
+  --button-background-hover: #4a4d58;
+  --button-success-background: #1e8a4c;
+  --button-success-background-hover: #24a35a;
+  --button-success-background-active: #3ddc84;
+
+  color: var(--lego-font-color);
+}
+
+.game button,
+.pxModal button,
+.pxModal input,
+.pxModal select {
+  border-radius: 0 !important;
+}
+
+.pad .skill,
+.joystick {
+  border-radius: 50% !important;
+}
+
+.pxModal {
+  --lego-card-color: #2e3038;
+}
+
+/* Hard 2px edge with notched corners */
+.card,
+.skills,
+.combo,
+.banner,
+.minimap,
+.chatOverlay,
+.toast,
+.controlsBar,
+.hub,
+.hubCard,
+.node,
+.pxModal {
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow:
+    0 -2px 0 0 var(--px-edge),
+    0 2px 0 0 var(--px-edge),
+    -2px 0 0 0 var(--px-edge),
+    2px 0 0 0 var(--px-edge),
+    inset 0 2px 0 0 var(--px-hi) !important;
+}
+
+.card {
+  background: var(--lego-card-color);
+}
+
+.nodeOpen,
+.hubCard.nodeOpen {
+  box-shadow:
+    0 -2px 0 0 var(--lego-red-color),
+    0 2px 0 0 var(--lego-red-color),
+    -2px 0 0 0 var(--lego-red-color),
+    2px 0 0 0 var(--lego-red-color) !important;
+}
+
+.nodeOn,
+.hubCard.nodeOn {
+  box-shadow:
+    0 -2px 0 0 var(--success-color),
+    0 2px 0 0 var(--success-color),
+    -2px 0 0 0 var(--success-color),
+    2px 0 0 0 var(--success-color) !important;
+}
+
+.hub {
+  --px-edge: #8a6d1c;
+}
+
+.pxModal h1,
+.pxModal h2,
+.pxModal h3,
+.laneHead strong,
+.bossTitle,
+.cd {
+  font-family: var(--px-font);
+  font-size: 16px;
+  font-weight: 400;
+  letter-spacing: 0;
+  -webkit-font-smoothing: none;
+}
+
+.key,
+.count,
+.charges,
+.hubKey,
+.laneLevel,
+.combo > span {
+  font-family: var(--px-font);
+  font-size: 8px;
+  font-weight: 400;
+  letter-spacing: 0;
+  -webkit-font-smoothing: none;
+}
+
+.topbar {
+  padding: 4px 8px;
+  background: #3a3d46;
+  box-shadow:
+    0 -2px 0 0 var(--px-edge),
+    0 2px 0 0 var(--px-edge),
+    -2px 0 0 0 var(--px-edge),
+    2px 0 0 0 var(--px-edge);
+}
+
+.tools button {
+  color: var(--lego-font-color);
+}
+
+.stage {
+  border-color: var(--px-edge);
+  border-radius: 0;
+}
+
+.teamRed {
+  color: #ff6b6b;
+  font-weight: bold;
+}
+
+.teamBlue {
+  color: #6aa8ff;
+  font-weight: bold;
+}
+
+.statCompare {
+  display: grid;
+  grid-template-columns: auto repeat(3, minmax(3.2em, auto));
+  gap: 1px 10px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.statCompare > span {
+  text-align: right;
+}
+
+.statCompare > span:nth-child(4n + 1) {
+  text-align: left;
+}
+
+.statCompareHead {
+  color: var(--secondary-font-color);
+  font-size: 10px;
+}
+
+/* Tooltips inside game menus must sit above the modal */
+.tipLayer {
+  z-index: 400 !important;
+
+  --tooltip-background: #2e3038;
+  --inverted-font-color: #eef0f4;
+  --lego-font-color: #eef0f4;
+  --secondary-font-color: #a9afbd;
+  --border-gray: #4a4d58;
+  --border-radius-md: 0;
+  --font-size-md: 12px;
+  --success-color: #3ddc84;
+  --danger-color: #ff6b6b;
+}
+
+.tipLayer .tip {
+  gap: 1px;
+  font-size: 12px;
+}
+
+.select {
+  position: relative;
+  height: clamp(440px, 72vh, 680px);
+  overflow: hidden;
+  border: 4px solid #2b3a4a;
+  background: #0b1430;
+  user-select: none;
+}
+
+.selectScene {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.selectList {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: min(240px, 40%);
+}
+
+.selectList > strong {
+  padding: 4px 8px;
+  background: rgba(16, 32, 60, 0.85);
+  color: #cfe7f5;
+  font-family: var(--px-font);
+  font-size: 11px;
+  text-transform: uppercase;
+}
+
+.selectList button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border: 1px solid rgba(143, 212, 255, 0.35);
+  background: rgba(30, 58, 100, 0.8);
+  color: #fff;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.selectList button:hover {
+  border-color: #8fd4ff;
+  background: rgba(50, 90, 140, 0.9);
+}
+
+.selectList button span {
+  color: #8fd4ff;
+  font-size: 11px;
+}
+
+.selectFree {
+  padding: 2px 8px;
+  color: rgba(255, 255, 255, 0.7);
+  font-size: 11px;
+}
+
+.podiums {
+  position: absolute;
+  right: 0;
+  bottom: 6%;
+  left: 0;
+  display: flex;
+  justify-content: center;
+  gap: clamp(16px, 6vw, 90px);
+}
+
+.podium {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: clamp(120px, 18vw, 190px);
+  padding: 0;
+  border: none;
+  background: none;
+  color: #fff;
+  text-shadow: 0 1px 3px #000;
+  cursor: pointer;
+}
+
+.podiumHero {
+  display: grid;
+  place-items: center;
+  height: clamp(110px, 16vw, 170px);
+  animation: podiumBob 2.4s ease-in-out infinite;
+}
+
+.podiumHero canvas {
+  width: clamp(110px, 16vw, 170px);
+  height: auto;
+  image-rendering: pixelated;
+}
+
+.podiumStone {
+  width: 100%;
+  height: 34px;
+  margin-top: -18px;
+  border-radius: 50%;
+  background: radial-gradient(
+    ellipse at 50% 35%,
+    #f4f8fc 0 30%,
+    #9aa8b8 31% 60%,
+    #5d6b7c 61%
+  );
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--class) 60%, transparent),
+    0 10px 18px rgba(0, 0, 0, 0.35);
+}
+
+.podium:hover .podiumStone {
+  box-shadow:
+    0 0 0 3px var(--class),
+    0 0 24px var(--class);
+}
+
+.podium strong,
+.podium > span:last-child {
+  padding: 1px 8px;
+  background: rgba(10, 20, 40, 0.78);
+}
+
+.podium strong {
+  margin-top: 6px;
+  font-size: 15px;
+}
+
+.podium > span:last-child {
+  color: #cfe7f5;
+  font-size: 12px;
+}
+
+.podiumEmpty .podiumHero {
+  width: clamp(90px, 12vw, 130px);
+  margin: 0 auto;
+  border: 3px dashed rgba(255, 255, 255, 0.55);
+  border-radius: 50%;
+  color: rgba(255, 255, 255, 0.8);
+  animation: none;
+}
+
+.podiumEmpty:hover .podiumHero {
+  border-color: var(--class);
+  color: var(--class);
+}
+
+@keyframes podiumBob {
+  50% {
+    transform: translateY(-6px);
+  }
 }

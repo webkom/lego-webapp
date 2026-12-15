@@ -1,39 +1,38 @@
-import { Button, Icon, Modal, Tooltip } from '@webkom/lego-bricks';
+import {
+  Button,
+  ConfirmModal,
+  Icon,
+  Modal,
+  Tooltip,
+} from '@webkom/lego-bricks';
 import cx from 'classnames';
 import {
   Backpack,
-  ChevronsRight,
+  ChevronUp,
   CircleHelp,
   Coins,
   Crown,
-  HeartPulse,
   Keyboard,
-  Megaphone,
   MessageSquare,
   Move,
   Shield,
-  ShieldHalf,
-  Snowflake,
+  Smartphone,
   Sparkles,
   Sword,
   Wind,
-  Zap,
   Gavel,
-  Ghost,
   Hourglass,
   GitFork,
   Lock,
   Pencil,
-  Orbit,
-  ShieldPlus,
+  Plus,
   Skull,
-  Sparkle,
   Star,
-  Tornado,
   LogOut,
   Map as MapIcon,
+  Maximize,
+  Minimize,
   Palette,
-  Repeat,
   Store,
   Swords,
   Trophy,
@@ -59,17 +58,24 @@ import {
   PartyPanel,
   RaidMap,
   RaidsPanel,
+  ArenaPanel,
+  RenamePanel,
+  BankPanel,
+  InspectPanel,
   ShopPanel,
   WorldMap,
 } from './Panels';
-import { ItemSprite } from './PixelIcon';
+import { ItemSprite, PxIcon } from './PixelIcon';
 import { Splash } from './Splash';
 import { TalentTree } from './TalentTree';
 import {
+  activate,
   createCharacter,
   gearScore,
+  looksOf,
   maxHp,
   normalizeCharacter,
+  roster,
 } from './character';
 import {
   BLOCK_ENERGY,
@@ -82,24 +88,38 @@ import {
   DRAGONS,
   MAX_COMBO,
   MAX_LEVEL,
+  HARD,
+  HJORT,
+  pathOf,
   RAID_DEFS,
   TROLL,
   RARITY_COLORS,
-  SKILLS,
   ULT_LEVEL,
   ULT_MIN_COMBO,
   cleanName,
   VILLAGERS,
+  isShopRole,
   isDragonRaid,
   makeWeapon,
   xpNext,
 } from './data';
-import { Game, partyGroups } from './game';
-import { draw, previewSprite } from './render';
+import { Game, partyGroups, rageFrom } from './game';
+import { isCoreIcon } from './pixelIcons';
+import { draw, drawSelectScene, previewSprite } from './render';
 import type { Character } from './character';
-import type { Cls, Item, Looks, RaidKind, SkillKey } from './data';
-import type { ChatLine, LeaderboardEntry } from './game';
+import type {
+  BaseSkill,
+  Cls,
+  Item,
+  Looks,
+  RaidKind,
+  SkillKey,
+  VillagerRole,
+} from './data';
+import type { ChatLine, DebuffView, LeaderboardEntry } from './game';
+import type { CoreIcon } from './pixelIcons';
 import type { View } from './render';
+import type { LucideIcon } from 'lucide-react';
 import type {
   CSSProperties,
   MouseEvent as ReactMouseEvent,
@@ -122,17 +142,31 @@ type Panel =
   | 'shop'
   | 'talents'
   | 'leaderboard'
+  | 'arena'
+  | 'rename'
+  | 'bank'
+  | 'inspect'
   | null;
 
-const MENU: [Exclude<Panel, null>, ReactNode, string, string][] = [
-  ['inventory', <Backpack key="inventory" />, 'Ryggsekk', 'I'],
-  ['shop', <Store key="shop" />, 'Handel', 'B'],
-  ['auction', <Gavel key="auction" />, 'Auksjonshus', 'U'],
-  ['party', <Users key="party" />, 'Gruppe', 'G'],
-  ['raids', <Swords key="raids" />, 'Raids', 'H'],
-  ['leaderboard', <Trophy key="leaderboard" />, 'Toppliste', 'V'],
-  ['customize', <Palette key="customize" />, 'Min karakter', 'C'],
-  ['help', <CircleHelp key="help" />, 'Hjelp', '?'],
+const villagerPanel = (role: VillagerRole): Panel =>
+  role === 'names'
+    ? 'rename'
+    : role === 'bank'
+      ? 'bank'
+      : role === 'arena'
+        ? 'arena'
+        : 'raids';
+
+const MENU: [Exclude<Panel, null>, LucideIcon, string, string][] = [
+  ['inventory', Backpack, 'Ryggsekk', 'I'],
+  ['shop', Store, 'Handel', 'B'],
+  ['auction', Gavel, 'Auksjonshus', 'U'],
+  ['party', Users, 'Gruppe', 'G'],
+  ['raids', Swords, 'Raids', 'H'],
+  ['arena', Sword, 'Arena', 'P'],
+  ['leaderboard', Trophy, 'Toppliste', 'V'],
+  ['customize', Palette, 'Min karakter', 'C'],
+  ['help', CircleHelp, 'Hjelp', '?'],
 ];
 
 const CONTROLS: { keys: string; what: string; icon: ReactNode }[] = [
@@ -140,7 +174,8 @@ const CONTROLS: { keys: string; what: string; icon: ReactNode }[] = [
   { keys: 'Venstreklikk', what: 'Angrep', icon: <Sword /> },
   { keys: 'Høyreklikk', what: 'Spesial / blokk', icon: <Shield /> },
   { keys: 'Q / E', what: 'Evner', icon: <Sparkles /> },
-  { keys: 'R', what: 'Ultimate', icon: <Star /> },
+  { keys: 'R', what: 'Sterkeste evne', icon: <Star /> },
+  { keys: '1 / 2 / 3', what: 'Evner fra talenttreet', icon: <Sparkles /> },
   { keys: 'Mellomrom', what: 'Unnvik', icon: <Wind /> },
   { keys: 'J / K', what: 'Tastatur', icon: <Keyboard /> },
   { keys: 'Enter', what: 'Chat', icon: <MessageSquare /> },
@@ -300,9 +335,15 @@ const memberName = (game: Game, id: number) =>
 
 const DpsMeter = ({ game, now }: { game: Game; now: number }) => {
   const raid = game.raid;
-  if (!raid) return null;
-  const elapsed = Math.max(1, now - raid.started);
-  const entries = Object.entries(raid.damage)
+  const bam = raid ? null : game.bamFight;
+  const source = raid
+    ? { damage: raid.damage, started: raid.started }
+    : bam
+      ? { damage: bam.damage ?? {}, started: bam.engagedAt ?? now }
+      : null;
+  if (!source) return null;
+  const elapsed = Math.max(1, now - source.started);
+  const entries = Object.entries(source.damage)
     .map(([id, damage]) => ({ id: Number(id), damage }))
     .sort((a, b) => b.damage - a.damage);
   const total = entries.reduce((sum, entry) => sum + entry.damage, 0) || 1;
@@ -313,7 +354,7 @@ const DpsMeter = ({ game, now }: { game: Game; now: number }) => {
   return (
     <div className={styles.dpsMeter}>
       <div className={styles.dpsHead}>
-        <strong>DPS</strong>
+        <strong>{bam ? `DPS · ${bam.bam?.name}` : 'DPS'}</strong>
         <span>
           {Math.floor(elapsed / 60)}:
           {String(Math.floor(elapsed % 60)).padStart(2, '0')}
@@ -349,9 +390,27 @@ const DpsMeter = ({ game, now }: { game: Game; now: number }) => {
   );
 };
 
-const PartyFrames = ({ game }: { game: Game }) => {
-  const party = game.party;
+const raidParty = (game: Game) => {
+  const raid = game.raid;
+  if (!raid?.hjort) return game.party;
+  return {
+    leader: game.party?.leader ?? raid.host,
+    members: raid.members.map((id) => ({
+      id,
+      name:
+        id === game.uid ? game.name : (game.remotes.get(id)?.name ?? 'Spiller'),
+      cls:
+        id === game.uid
+          ? game.c.cls
+          : (game.remotes.get(id)?.cls ?? ('damage' as const)),
+    })),
+  };
+};
+
+const PartyFrames = ({ game, now }: { game: Game; now: number }) => {
+  const party = raidParty(game);
   if (!party) return null;
+  const aurora = Boolean(game.raid?.hjort || game.raid?.hm);
   const raidSize = party.members.length > 6;
   const groups = raidSize
     ? partyGroups(party.members)
@@ -359,7 +418,13 @@ const PartyFrames = ({ game }: { game: Game }) => {
   if (!groups[0].length) return null;
   const mine = game.groupIds;
   return (
-    <div className={cx(styles.partyFrames, raidSize && styles.raidFrames)}>
+    <div
+      className={cx(
+        styles.partyFrames,
+        raidSize && styles.raidFrames,
+        aurora && styles.auroraFrames,
+      )}
+    >
       {groups.map((group, i) => (
         <div
           key={i}
@@ -381,6 +446,7 @@ const PartyFrames = ({ game }: { game: Game }) => {
             const hp = self ? game.hp : (remote?.hp ?? 0);
             const max = self ? game.maxHp : (remote?.maxHp ?? 1);
             const frac = away || dead ? 0 : Math.max(0, Math.min(1, hp / max));
+            const debuffs = away ? [] : game.playerDebuffs(member.id, now);
             return (
               <div
                 key={member.id}
@@ -391,8 +457,15 @@ const PartyFrames = ({ game }: { game: Game }) => {
                   <span className={styles.frameName}>
                     {self ? 'Deg' : member.name}
                   </span>
+                  {(self ? game.c.level : remote?.lvl) !== undefined && (
+                    <span className={styles.frameGear}>
+                      <ChevronUp size={10} />
+                      {self ? game.c.level : remote?.lvl}
+                    </span>
+                  )}
                   {(self ? gearScore(game.c) : remote?.gl) !== undefined && (
                     <span className={styles.frameGear}>
+                      <Shield size={10} />
                       {self ? gearScore(game.c) : remote?.gl}
                     </span>
                   )}
@@ -419,12 +492,147 @@ const PartyFrames = ({ game }: { game: Game }) => {
                     }}
                   />
                 </div>
+                {debuffs.length > 0 && (
+                  <div className={styles.frameAura}>
+                    {debuffs.map((debuff) => (
+                      <span
+                        key={debuff.key}
+                        className={styles.frameDebuff}
+                        title={`${debuff.label}: ${debuff.tip}`}
+                      >
+                        <DebuffIcon debuff={debuff} size={14} />
+                        {(debuff.stacks ?? 0) > 1 && <b>{debuff.stacks}</b>}
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
             );
           })}
         </div>
       ))}
     </div>
+  );
+};
+
+const DebuffIcon = ({ debuff, size }: { debuff: DebuffView; size: number }) =>
+  debuff.icon ? (
+    <PxIcon core={debuff.icon} size={size} />
+  ) : (
+    <i
+      className={styles.debuffDot}
+      style={{ background: debuff.color, width: size, height: size }}
+    />
+  );
+
+/** Your own debuffs over the skill bar, each saying what to do */
+const DebuffBar = ({ game, now }: { game: Game; now: number }) => {
+  const debuffs = game.playerDebuffs(game.uid, now);
+  const channel = (game.raid?.hjort?.channelUntil ?? 0) > now;
+  if (!debuffs.length && !channel) return null;
+  return (
+    <div className={styles.debuffBar}>
+      {debuffs.map((debuff) => (
+        <Tooltip
+          key={debuff.key}
+          content={`${debuff.label}: ${debuff.tip}`}
+          containerClassName={styles.tipLayer}
+        >
+          <span className={styles.debuff} style={{ borderColor: debuff.color }}>
+            <DebuffIcon debuff={debuff} size={26} />
+            {(debuff.stacks ?? 0) > 1 && <b>{debuff.stacks}</b>}
+            {debuff.left !== undefined && debuff.left > 0 && (
+              <em>{Math.ceil(debuff.left)}</em>
+            )}
+            <span>{debuff.label}</span>
+          </span>
+        </Tooltip>
+      ))}
+      {channel && <span className={styles.debuffNote}>Nordlys!</span>}
+    </div>
+  );
+};
+
+/** Tindeørnen's temperature: Glød pushes it up, Frost pulls it down */
+const TempBar = ({ game, now }: { game: Game; now: number }) => {
+  const raid = game.raid;
+  const r = raid?.hm?.redet;
+  if (!raid || !r || raid.hm?.room !== 'main') return null;
+  const ft = now - raid.started;
+  const alive = game.raidPlayers.filter((p) => !p.dead);
+  const glod = alive.filter((p) => game.elementOf(p.id) === 'glod').length;
+  const frost = alive.filter((p) => game.elementOf(p.id) === 'frost').length;
+  return (
+    <div className={styles.tempWrap}>
+      <div className={cx(styles.tempBar, r.edgeAt > 0 && styles.tempEdge)}>
+        <i style={{ left: `${r.temp}%` }} />
+      </div>
+      <div className={styles.tempInfo}>
+        <span style={{ color: '#7fd8ff' }}>Frost {frost}</span>
+        <strong>
+          Temperatur {Math.round(r.temp)}
+          {glod !== frost &&
+            ` (${glod > frost ? '+' : '−'}${Math.abs(glod - frost)}/s)`}
+        </strong>
+        <span style={{ color: '#ff7043' }}>Glød {glod}</span>
+      </div>
+      <div className={styles.tempInfo}>
+        {r.hardened > 0 && <span>Herdet ×{r.hardened}</span>}
+        {ft < r.rageUntil && <span className={styles.warning}>Rasende</span>}
+        {ft < r.wrathUntil && (
+          <span className={styles.warning}>+50 % skade</span>
+        )}
+        {r.phase === 'collapse' && (
+          <span className={styles.warning}>
+            Sammenbrudd {Math.max(0, Math.ceil(r.collapseAt - ft))} s
+          </span>
+        )}
+      </div>
+    </div>
+  );
+};
+
+/** Hard mode health lock, deadline and enrage timer, under the boss bar */
+const HmStatus = ({ game, now }: { game: Game; now: number }) => {
+  const raid = game.raid;
+  const hm = raid?.hm;
+  if (!raid || !hm || raid.state !== 'fight') return null;
+  const ft = now - raid.started;
+  const limit = RAID_DEFS[raid.kind].hard?.timeLimit ?? 0;
+  const from = rageFrom(raid);
+  const rageIn = from === undefined ? undefined : from + limit - ft;
+  return (
+    <>
+      {hm.room === 'mini' && <span>Forrommet</span>}
+      {hm.room === 'main' && ft < hm.pauseUntil && (
+        <span>Neste rom om {Math.ceil(hm.pauseUntil - ft)} s</span>
+      )}
+      {hm.floor > 0 && (
+        <span className={styles.warning}>
+          Låst ved {Math.round(hm.floor * 100)} %: løs mekanikken!
+        </span>
+      )}
+      {hm.wipeAt > 0 && (
+        <span className={styles.warning}>
+          Frist: {Math.max(0, Math.ceil(hm.wipeAt - ft))} s
+        </span>
+      )}
+      {hm.room === 'main' &&
+        ft >= hm.pauseUntil &&
+        (hm.berserk > 0 ? (
+          <span className={styles.warning}>
+            Raseri ×{hm.berserk}: bossen gjør +
+            {Math.round(hm.berserk * HARD.berserkStep * 100)} % skade
+          </span>
+        ) : (
+          rageIn !== undefined && (
+            <span>
+              Bossen blir sterkere om {Math.floor(rageIn / 60)}:
+              {String(Math.max(0, Math.floor(rageIn % 60))).padStart(2, '0')}
+            </span>
+          )
+        ))}
+    </>
   );
 };
 
@@ -445,35 +653,89 @@ const SKILL_KEYS: [SkillKey, string, string][] = [
   ['q', 'Q', 'Q'],
   ['e', 'E', 'E'],
   ['ult', 'R', 'R'],
+  ['s1', '1', '1'],
+  ['s2', '2', '2'],
+  ['s3', '3', '3'],
   ['dodge', 'Space', 'mellomrom'],
 ];
 
-const SKILL_ICONS: Record<
-  Cls,
-  Record<Exclude<SkillKey, 'dodge'>, ReactNode>
-> = {
+const SKILL_ICONS: Record<Cls, Record<BaseSkill, CoreIcon>> = {
   damage: {
-    primary: <Sword />,
-    secondary: <Swords />,
-    q: <ChevronsRight />,
-    e: <Ghost />,
-    ult: <Tornado />,
+    primary: 'hugg',
+    secondary: 'motangrep',
+    q: 'stormlop',
+    e: 'bakhold',
+    ult: 'sverdstorm',
   },
   tank: {
-    primary: <Shield />,
-    secondary: <ShieldHalf />,
-    q: <Megaphone />,
-    e: <Zap />,
-    ult: <ShieldPlus />,
+    primary: 'skjoldslag',
+    secondary: 'blokk',
+    q: 'han',
+    e: 'skjoldstot',
+    ult: 'vern',
   },
   healer: {
-    primary: <Snowflake />,
-    secondary: <Orbit />,
-    q: <Star />,
-    e: <HeartPulse />,
-    ult: <Sparkle />,
+    primary: 'isbolt',
+    secondary: 'frostring',
+    q: 'velsignelse',
+    e: 'gjenoppliv',
+    ult: 'lysand',
   },
 };
+
+/** Tooltips pop up on stray taps on phones, so touch skips them */
+const Hint = ({
+  touch,
+  content,
+  children,
+}: {
+  touch: boolean;
+  content: ReactNode;
+  children: ReactNode;
+}) => (touch ? children : <Tooltip content={content}>{children}</Tooltip>);
+
+const PAD_X = 64;
+const PAD_Y = 62;
+/** Touch layout: [angle in degrees, distance] from the attack button */
+const PAD: Record<string, [number, number]> = {
+  primary: [0, 0],
+  dodge: [180, 138],
+  secondary: [157.5, 138],
+  q: [135, 138],
+  e: [112.5, 138],
+  ult: [90, 138],
+  s1: [172, 214],
+  s2: [148, 214],
+  s3: [124, 214],
+};
+
+const padStyle = (slot: string): CSSProperties => {
+  const [deg, r] = PAD[slot];
+  const a = (deg * Math.PI) / 180;
+  return {
+    right: PAD_X - Math.cos(a) * r,
+    bottom: PAD_Y + Math.sin(a) * r,
+  };
+};
+
+const IDLE_KICK = 60;
+const IDLE_WARN = 15;
+
+const LeaveRaid = ({ game, flat }: { game: Game; flat?: boolean }) => (
+  <ConfirmModal
+    title="Forlate raidet?"
+    message="Du kommer ikke tilbake til denne raiden."
+    confirmText="Forlat raid"
+    onConfirm={() => game.leaveRaid()}
+  >
+    {({ openConfirmModal }) => (
+      <Button flat={flat} danger onPress={openConfirmModal}>
+        <Icon iconNode={<LogOut />} size={18} />
+        Forlat raid
+      </Button>
+    )}
+  </ConfirmModal>
+);
 
 const Preview = ({ looks }: { looks: Looks }) => {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -538,20 +800,26 @@ const CLASS_ROLES: Record<Cls, string> = {
 const CreateCharacter = ({
   defaultName,
   onCreate,
+  fixedCls,
+  onBack,
 }: {
   defaultName: string;
   onCreate: (character: Character) => void;
+  fixedCls?: Cls;
+  onBack?: () => void;
 }) => {
-  const [cls, setCls] = useState<Cls>('damage');
+  const [cls, setCls] = useState<Cls>(fixedCls ?? 'damage');
   const [looks, setLooks] = useState<Looks>(DEFAULT_LOOKS);
   const [name, setName] = useState(cleanName(defaultName));
 
   return (
     <div className={styles.create}>
       <h3>Lag din abaku</h3>
-      <p className={styles.createHint}>
-        Når du har laget abakuen din, er luken godkjent!
-      </p>
+      {!fixedCls && (
+        <p className={styles.createHint}>
+          Når du har laget abakuen din, er luken godkjent!
+        </p>
+      )}
       <Preview looks={looks} />
       <label className={styles.nameField}>
         <input
@@ -566,22 +834,24 @@ const CreateCharacter = ({
       </label>
       <LooksPicker looks={looks} onChange={setLooks} />
       <div className={styles.classes}>
-        {(Object.keys(CLASS_NAMES) as Cls[]).map((key) => (
-          <button
-            key={key}
-            type="button"
-            className={styles.classCard}
-            style={{ '--class': CLASS_COLORS[key] } as CSSProperties}
-            onClick={() => setCls(key)}
-            aria-pressed={key === cls}
-          >
-            <span className={styles.classArt}>
-              <ItemSprite item={CLASS_PICKS[key]} size={56} />
-            </span>
-            <strong>{CLASS_NAMES[key]}</strong>
-            <span className={styles.classRole}>{CLASS_ROLES[key]}</span>
-          </button>
-        ))}
+        {(Object.keys(CLASS_NAMES) as Cls[])
+          .filter((key) => !fixedCls || key === fixedCls)
+          .map((key) => (
+            <button
+              key={key}
+              type="button"
+              className={styles.classCard}
+              style={{ '--class': CLASS_COLORS[key] } as CSSProperties}
+              onClick={() => setCls(key)}
+              aria-pressed={key === cls}
+            >
+              <span className={styles.classArt}>
+                <ItemSprite item={CLASS_PICKS[key]} size={56} />
+              </span>
+              <strong>{CLASS_NAMES[key]}</strong>
+              <span className={styles.classRole}>{CLASS_ROLES[key]}</span>
+            </button>
+          ))}
       </div>
       <Button
         onPress={() =>
@@ -590,9 +860,89 @@ const CreateCharacter = ({
       >
         Start eventyret
       </Button>
+      {onBack && (
+        <Button flat onPress={onBack}>
+          Tilbake
+        </Button>
+      )}
     </div>
   );
 };
+
+const SLOTS: Cls[] = ['damage', 'tank', 'healer'];
+
+const SelectScene = () => {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const canvas = ref.current;
+    if (!canvas) return;
+    const paint = () => {
+      canvas.width = canvas.clientWidth;
+      canvas.height = canvas.clientHeight;
+      drawSelectScene(canvas);
+    };
+    paint();
+    const observer = new ResizeObserver(paint);
+    observer.observe(canvas);
+    return () => observer.disconnect();
+  }, []);
+  return <canvas ref={ref} className={styles.selectScene} aria-hidden />;
+};
+
+const CharacterSelect = ({
+  list,
+  fallbackName,
+  onPick,
+  onCreate,
+}: {
+  list: Character[];
+  fallbackName: string;
+  onPick: (index: number) => void;
+  onCreate: (cls: Cls) => void;
+}) => (
+  <div className={styles.select}>
+    <SelectScene />
+    <div className={styles.selectList}>
+      <strong>Karakterer</strong>
+      {list.map((c, i) => (
+        <button key={c.cls} type="button" onClick={() => onPick(i)}>
+          <ClassIcon cls={c.cls} size={14} />
+          <span>Nv {c.level}</span>
+          {c.name ?? fallbackName}
+        </button>
+      ))}
+      <span className={styles.selectFree}>
+        {SLOTS.length - list.length} ledige plasser
+      </span>
+    </div>
+    <div className={styles.podiums}>
+      {SLOTS.map((cls) => {
+        const index = list.findIndex((c) => c.cls === cls);
+        const c = list[index];
+        return (
+          <button
+            key={cls}
+            type="button"
+            className={cx(styles.podium, !c && styles.podiumEmpty)}
+            style={{ '--class': CLASS_COLORS[cls] } as CSSProperties}
+            onClick={() => (c ? onPick(index) : onCreate(cls))}
+          >
+            <span className={styles.podiumHero}>
+              {c ? <Preview looks={looksOf(c)} /> : <Plus size={56} />}
+            </span>
+            <span className={styles.podiumStone} />
+            <strong>
+              {c ? (c.name ?? fallbackName) : `Ny ${CLASS_NAMES[cls]}`}
+            </strong>
+            <span>
+              {c ? `Nv ${c.level} · ${CLASS_NAMES[cls]}` : CLASS_ROLES[cls]}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  </div>
+);
 
 const Joystick = ({ game }: { game: Game }) => {
   const [knob, setKnob] = useState({ x: 0, y: 0 });
@@ -642,6 +992,8 @@ const GameView = ({
   chatHistory,
   leaderboard,
   onDelete,
+  onIdle,
+  onSwitch,
 }: {
   uid: number;
   name: string;
@@ -649,7 +1001,9 @@ const GameView = ({
   character: Character;
   chatHistory: ChatLine[];
   leaderboard: LeaderboardEntry[];
-  onDelete: () => void;
+  onDelete: (next: Character | null, chat: ChatLine[]) => void;
+  onIdle: () => void;
+  onSwitch: (chat: ChatLine[]) => void;
 }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const chatRef = useRef<HTMLInputElement>(null);
@@ -658,10 +1012,63 @@ const GameView = ({
   const [game, setGame] = useState<Game | null>(null);
   const [panel, setPanel] = useState<Panel>(null);
   const [shopVillager, setShopVillager] = useState<string | null>(null);
+  const [lbKind, setLbKind] = useState<RaidKind>('abakua');
   const [touch, setTouch] = useState(false);
+  const [full, setFull] = useState(false);
+  const fullRef = useRef(false);
+  fullRef.current = full;
   const [, setTick] = useState(0);
   const shiftHeld = useRef(false);
   const lastPointer = useRef<{ x: number; y: number } | null>(null);
+  const lastInput = useRef(performance.now() / 1000);
+
+  useEffect(() => {
+    const onChange = () => {
+      if (!document.fullscreenElement) setFull(false);
+    };
+    document.addEventListener('fullscreenchange', onChange);
+    return () => document.removeEventListener('fullscreenchange', onChange);
+  }, []);
+
+  const toggleFull = () => {
+    if (full) {
+      if (document.fullscreenElement) void document.exitFullscreen();
+      setFull(false);
+    } else {
+      void document.documentElement.requestFullscreen?.().catch(() => {});
+      setFull(true);
+    }
+  };
+
+  useEffect(() => {
+    if (!touch && !full) return;
+    const html = document.documentElement;
+    const previous = html.style.overflow;
+    html.style.overflow = 'hidden';
+    return () => {
+      html.style.overflow = previous;
+    };
+  }, [touch, full]);
+  const onIdleRef = useRef(onIdle);
+  onIdleRef.current = onIdle;
+
+  useEffect(() => {
+    if (!game) return;
+    const active = () => (lastInput.current = performance.now() / 1000);
+    const events = ['keydown', 'pointerdown', 'pointermove', 'wheel'];
+    events.forEach((event) => window.addEventListener(event, active));
+    const id = window.setInterval(() => {
+      if (game.myQueue || (game.dead && (game.raid || game.duel)))
+        lastInput.current = performance.now() / 1000;
+      if (performance.now() / 1000 - lastInput.current < IDLE_KICK) return;
+      game.goodbye();
+      onIdleRef.current();
+    }, 1000);
+    return () => {
+      events.forEach((event) => window.removeEventListener(event, active));
+      window.clearInterval(id);
+    };
+  }, [game]);
 
   useEffect(() => {
     const onShift = (e: KeyboardEvent) => (shiftHeld.current = e.shiftKey);
@@ -695,8 +1102,11 @@ const GameView = ({
     const resize = () => {
       const ratio = Math.min(window.devicePixelRatio || 1, 1.5);
       const width = wrap.clientWidth;
-      const height =
-        width < 600
+      const fill =
+        fullRef.current || window.matchMedia('(pointer: coarse)').matches;
+      const height = fill
+        ? wrap.clientHeight
+        : width < 600
           ? Math.max(
               width * 1.1,
               Math.min(window.innerHeight * 0.74, width * 1.6),
@@ -746,9 +1156,11 @@ const GameView = ({
       } else if (key === ' ') {
         e.preventDefault();
         game.useSkill('dodge', now);
-      } else if (key === 'q' || key === 'e' || key === 'r') {
+      } else if (['q', 'e', 'r', '1', '2', '3'].includes(key)) {
         game.keyboardAim = true;
-        const skill: SkillKey = key === 'r' ? 'ult' : key;
+        const skill = (
+          { q: 'q', e: 'e', r: 'ult', '1': 's1', '2': 's2', '3': 's3' } as const
+        )[key as 'q' | 'e' | 'r' | '1' | '2' | '3'];
         game.autoAim(skill);
         game.useSkill(skill, now);
       } else if (key === 'j') {
@@ -781,17 +1193,23 @@ const GameView = ({
       } else if (key === 'm') {
         setPanel((p) => (p === 'map' ? null : 'map'));
       } else if (key === 'b') {
-        if (game.nearbyAuction) {
+        const folk = game.nearbyFolk;
+        if (folk && !game.nearbyVillager && !game.nearbyAuction) {
+          game.talkTo(folk.i);
+        } else if (game.nearbyAuction) {
           setPanel((p) => (p === 'auction' ? null : 'auction'));
         } else {
           const villager = game.nearbyVillager ?? VILLAGERS[0];
-          if (villager.role === 'raids') {
-            setPanel((p) => (p === 'raids' ? null : 'raids'));
+          if (!isShopRole(villager.role)) {
+            const target = villagerPanel(villager.role);
+            setPanel((p) => (p === target ? null : target));
           } else {
             setShopVillager(villager.id);
             setPanel((p) => (p === 'shop' ? null : 'shop'));
           }
         }
+      } else if (key === 'p') {
+        setPanel((p) => (p === 'arena' ? null : 'arena'));
       } else if (key === 'v') {
         setPanel((p) => (p === 'leaderboard' ? null : 'leaderboard'));
       } else if (key === 'y') {
@@ -832,6 +1250,13 @@ const GameView = ({
     };
   }, [game]);
 
+  const wonKind = game?.raid?.state === 'won' ? game.raid.kind : null;
+  useEffect(() => {
+    if (!wonKind) return;
+    setLbKind(wonKind);
+    setPanel('leaderboard');
+  }, [wonKind]);
+
   if (!game) return null;
 
   const now = performance.now() / 1000;
@@ -869,6 +1294,7 @@ const GameView = ({
   const bam = game.currentBam;
   const villager = game.nearbyVillager;
   const auction = game.nearbyAuction;
+  const folk = game.nearbyFolk;
   const duelTarget = game.duelTarget;
   const hint =
     game.dead && !raid
@@ -878,15 +1304,13 @@ const GameView = ({
           ? 'Trykk B for å åpne auksjonshuset.'
           : duelTarget
             ? `Trykk Y for å utfordre ${duelTarget.name} til duell.`
-            : wild
-              ? game.region.levels
-                ? `PvP-sone · fiender på nivå ${game.region.levels[0]}–${game.region.levels[1]}.`
-                : 'PvP-sone · andre spillere kan angripe deg.'
-              : 'Julebyen er trygg · gå mot høyre for å utforske.'
+            : null
         : null;
 
   return (
-    <div className={cx(styles.game, touch && styles.touch)}>
+    <div
+      className={cx(styles.game, touch && styles.touch, full && styles.full)}
+    >
       <div className={styles.topbar}>
         <div className={styles.who}>
           <strong>{game.name}</strong>
@@ -903,6 +1327,16 @@ const GameView = ({
           <span className={cx(styles.tag, wild && styles.danger)}>
             {raid ? 'Raid' : wild ? 'PvP-sone' : 'Trygg sone'}
           </span>
+          <span
+            className={styles.tag}
+            title="Pålogget"
+            aria-label={`${game.onlineCount ?? '??'} pålogget`}
+          >
+            <Users size={12} /> {game.onlineCount ?? '??'}
+          </span>
+          {game.ping !== null && (
+            <span className={styles.tag}>{Math.round(game.ping)} ms</span>
+          )}
           {!game.connected && (
             <span className={cx(styles.tag, styles.danger)}>
               {now - game.disconnectedSince > 4 ? 'Frakoblet' : 'Kobler til…'}
@@ -910,28 +1344,28 @@ const GameView = ({
           )}
         </div>
         <div className={styles.tools}>
-          <Tooltip content="Talenter (T)">
+          <Hint touch={touch} content="Talenter (T)">
             <Button
               flat
               aria-label="Talenter"
               onPress={() => setPanel('talents')}
             >
-              <Icon iconNode={<GitFork />} size={20} />
+              <PxIcon icon={GitFork} />
               {game.talentPoints > 0 && (
                 <span className={cx(styles.count, styles.countNew)}>
                   {game.talentPoints}
                 </span>
               )}
             </Button>
-          </Tooltip>
-          <Tooltip content="Kart (M)">
+          </Hint>
+          <Hint touch={touch} content="Kart (M)">
             <Button flat aria-label="Kart" onPress={() => setPanel('map')}>
-              <Icon iconNode={<MapIcon />} size={20} />
+              <PxIcon icon={MapIcon} />
             </Button>
-          </Tooltip>
+          </Hint>
           {MENU.filter(([key]) => !raid || key !== 'raids').map(
             ([key, icon, label, hotkey]) => (
-              <Tooltip key={key} content={`${label} (${hotkey})`}>
+              <Hint key={key} touch={touch} content={`${label} (${hotkey})`}>
                 <Button
                   flat
                   aria-label={label}
@@ -939,7 +1373,7 @@ const GameView = ({
                     if (key === 'shop') {
                       const nearby = game.nearbyVillager;
                       const villager =
-                        nearby && nearby.role !== 'raids'
+                        nearby && isShopRole(nearby.role)
                           ? nearby
                           : VILLAGERS[0];
                       setShopVillager(villager.id);
@@ -947,32 +1381,70 @@ const GameView = ({
                     setPanel(key);
                   }}
                 >
-                  <Icon iconNode={icon} size={20} />
+                  <PxIcon icon={icon} />
                   {key === 'party' && game.party && (
                     <span className={styles.count}>
                       {game.party.members.length}
                     </span>
                   )}
                 </Button>
-              </Tooltip>
+              </Hint>
             ),
           )}
-          {raid && (
-            <Button danger onPress={() => game.leaveRaid()}>
-              <Icon iconNode={<LogOut />} size={18} />
-              Forlat raid
-            </Button>
+          {!touch && (
+            <Hint
+              touch={touch}
+              content={full ? 'Avslutt fullskjerm' : 'Fullskjerm'}
+            >
+              <Button
+                flat
+                aria-label={full ? 'Avslutt fullskjerm' : 'Fullskjerm'}
+                onPress={toggleFull}
+              >
+                <PxIcon icon={full ? Minimize : Maximize} />
+              </Button>
+            </Hint>
           )}
+          {raid && <LeaveRaid game={game} />}
         </div>
       </div>
 
+      {game.outdated && (
+        <div className={styles.banner}>
+          <Icon iconNode={<Sparkles />} size={18} />
+          <span>Det er kommet en ny versjon av spillet.</span>
+          <Button success onPress={() => window.location.reload()}>
+            Last inn på nytt
+          </Button>
+        </div>
+      )}
+      {now - lastInput.current > IDLE_KICK - IDLE_WARN && (
+        <div className={styles.banner}>
+          <Icon iconNode={<Hourglass />} size={18} />
+          <span>
+            Er du der? Du sendes til menyen om{' '}
+            {Math.max(0, Math.ceil(IDLE_KICK - (now - lastInput.current)))} s.
+          </span>
+        </div>
+      )}
+      {raid && game.dead && (
+        <div className={styles.banner}>
+          <Icon iconNode={<Skull />} size={18} />
+          <span>Du er slått ut. En helbreder kan gjenopplive deg.</span>
+          <LeaveRaid game={game} flat />
+        </div>
+      )}
       {game.myQueue && (
         <div className={styles.banner}>
           <Icon iconNode={<Hourglass />} size={18} />
           <span>
-            I kø for <strong>{RAID_DEFS[game.myQueue.kind].name}</strong> ·{' '}
-            {game.queueCount(game.myQueue.kind)}/
-            {RAID_DEFS[game.myQueue.kind].maxPlayers} spillere ·{' '}
+            I kø for{' '}
+            <strong>
+              {game.queueName(game.myQueue.kind)}
+              {game.myQueue.hard ? ' (Ekspert)' : ''}
+            </strong>{' '}
+            · {game.queueCount(game.myQueue.kind, game.myQueue.hard)}/
+            {game.queueTotal(game.myQueue.kind, game.myQueue.hard)} spillere ·{' '}
             {clockTime(Date.now() / 1000 - game.myQueue.since)}
           </span>
           <Button flat danger onPress={() => game.leaveQueue()}>
@@ -984,8 +1456,24 @@ const GameView = ({
         <div className={styles.banner}>
           <Icon iconNode={<Swords />} size={18} />
           <span>
-            Duell mot <strong>{game.duel.opponent.name}</strong> ·{' '}
-            {Math.round(game.duelElo)} Elo
+            {game.duel.mode === '1v1' ? (
+              <>
+                Duell mot <strong>{game.duel.opponent.name}</strong> ·{' '}
+                {Math.round(game.duelElo)} Elo
+              </>
+            ) : (
+              <>
+                <strong>{game.duelName(game.duel.mode)}</strong> ·{' '}
+                <span className={styles.teamRed}>
+                  Rød {game.aliveIn(game.duel.teams[0], now).length}
+                </span>{' '}
+                ·{' '}
+                <span className={styles.teamBlue}>
+                  Blå {game.aliveIn(game.duel.teams[1], now).length}
+                </span>{' '}
+                i live · {clockTime(Math.max(0, game.duel.endAt - now))}
+              </>
+            )}
             {game.duel.state === 'countdown' &&
               ` · starter om ${Math.max(0, Math.ceil(game.duel.startsAt - now))} s`}
           </span>
@@ -994,32 +1482,41 @@ const GameView = ({
           </Button>
         </div>
       )}
-      {game.duelInvites.map((invite) => (
-        <div key={invite.from} className={styles.banner}>
-          <Icon iconNode={<Swords />} size={18} />
-          <span>
-            <strong>{invite.name}</strong> utfordrer deg til duell
-          </span>
-          <Button onPress={() => game.acceptDuel(invite)}>Godta</Button>
-          <Button flat onPress={() => game.declineDuel(invite)}>
-            Avslå
-          </Button>
-        </div>
-      ))}
-      {game.invites.map((invite) => (
-        <div key={invite.from} className={styles.banner}>
-          <Icon iconNode={<Users />} size={18} />
-          <span>
-            <strong>{invite.name}</strong> inviterer deg til gruppe
-          </span>
-          <Button onPress={() => game.acceptInvite(invite)}>Bli med</Button>
-          <Button flat onPress={() => game.declineInvite(invite)}>
-            Avslå
-          </Button>
-        </div>
-      ))}
-
       <div ref={wrapRef} className={styles.stage}>
+        {(game.duelInvites.length > 0 || game.invites.length > 0) && (
+          <div className={styles.inviteLayer}>
+            {game.duelInvites.map((invite) => (
+              <div key={`duel-${invite.from}`} className={styles.invite}>
+                <Icon iconNode={<Swords />} size={28} />
+                <div>
+                  <span>Duell</span>
+                  <strong>{invite.name} utfordrer deg!</strong>
+                </div>
+                <Button success onPress={() => game.acceptDuel(invite)}>
+                  Godta
+                </Button>
+                <Button flat onPress={() => game.declineDuel(invite)}>
+                  Avslå
+                </Button>
+              </div>
+            ))}
+            {game.invites.map((invite) => (
+              <div key={`party-${invite.from}`} className={styles.invite}>
+                <Icon iconNode={<Users />} size={28} />
+                <div>
+                  <span>Gruppe</span>
+                  <strong>{invite.name} inviterer deg!</strong>
+                </div>
+                <Button success onPress={() => game.acceptInvite(invite)}>
+                  Bli med
+                </Button>
+                <Button flat onPress={() => game.declineInvite(invite)}>
+                  Avslå
+                </Button>
+              </div>
+            ))}
+          </div>
+        )}
         <canvas
           ref={canvasRef}
           className={styles.canvas}
@@ -1053,7 +1550,9 @@ const GameView = ({
               <ClassIcon cls={game.c.cls} />
               <strong>{game.name}</strong>
               <span className={styles.tag}>Nv {game.c.level}</span>
-              <span className={styles.tag}>Utstyr {gearScore(game.c)}</span>
+              <span className={cx(styles.tag, styles.gearTag)}>
+                Utstyr {gearScore(game.c)}
+              </span>
             </span>
             <div className={styles.bar}>
               <div
@@ -1076,7 +1575,7 @@ const GameView = ({
               />
             </div>
           </div>
-          <PartyFrames game={game} />
+          <PartyFrames game={game} now={now} />
         </div>
 
         <div className={styles.hudRight}>
@@ -1086,7 +1585,8 @@ const GameView = ({
         {raid &&
           boss &&
           raidDef &&
-          !isDragonRaid(raid.kind) &&
+          (!isDragonRaid(raid.kind) || raid.hm?.room === 'mini') &&
+          raid.hm?.room !== 'path' &&
           (() => {
             const perBar = boss.maxHp / BOSS_BARS;
             const barsLeft = Math.max(0, Math.ceil(boss.hp / perBar));
@@ -1110,7 +1610,8 @@ const GameView = ({
               <div className={styles.bossFrame}>
                 <div className={styles.bossTitle}>
                   <strong>{boss.displayName ?? raidDef.name}</strong>
-                  <span>Nivå {raidDef.level}</span>
+                  <span>Nivå {boss.lvl}</span>
+                  {raid.hard && <span className={styles.hmBadge}>Ekspert</span>}
                   {raid.bakeri && <span>Boss {raid.bakeri.stage + 1}/3</span>}
                   {troll && troll.greed > 0 && (
                     <span
@@ -1118,6 +1619,14 @@ const GameView = ({
                       title={`Grådighet: +${Math.round(troll.greed * TROLL.greedDmg * 100)} % skade og +${Math.round(troll.greed * TROLL.greedSpeed * 100)} % angrepsfart`}
                     >
                       {troll.greed}x
+                    </span>
+                  )}
+                  {raid.hjort && raid.hjort.stacks > 0 && (
+                    <span
+                      className={styles.greed}
+                      title={`Nordlysmakt: +${Math.round(raid.hjort.stacks * HJORT.stackDmg * 100)} % skade og +${Math.round(raid.hjort.stacks * HJORT.stackSpeed * 100)} % fart`}
+                    >
+                      {raid.hjort.stacks}x
                     </span>
                   )}
                 </div>
@@ -1132,7 +1641,9 @@ const GameView = ({
                   </span>
                   <span className={styles.bossCount}>×{barsLeft}</span>
                 </div>
+                <TempBar game={game} now={now} />
                 <div className={styles.bossStatus}>
+                  <HmStatus game={game} now={now} />
                   {raid.state === 'countdown' &&
                     `Starter om ${Math.max(0, Math.ceil(raid.countdownUntil - now))} s`}
                   {boss.mechanic && raid.kind === 'abakua' && (
@@ -1209,6 +1720,7 @@ const GameView = ({
                     </span>
                   )}
                   {raid.state === 'fight' &&
+                    !raid.hard &&
                     !boss.mechanic &&
                     !mecha?.turretsUntil &&
                     !mecha?.coresUntil &&
@@ -1234,7 +1746,27 @@ const GameView = ({
               </div>
             );
           })()}
-        {raid?.fimbul && <FimbulHud game={game} now={now} />}
+        {raid?.fimbul && (!raid.hm || raid.hm.room === 'main') && (
+          <FimbulHud game={game} now={now} />
+        )}
+        {raid?.hm?.goal && <div className={styles.hmGoal}>{raid.hm.goal}</div>}
+        {raid?.hm?.room === 'path' && raid.state === 'fight' && (
+          <div className={styles.hmFloat}>
+            <strong>{pathOf(raid.kind, raid.bakeri?.stage)?.name}</strong>
+            <span>
+              {raid.hm.wave === 0
+                ? 'Fiendene kommer…'
+                : `Bølge ${raid.hm.wave}/${pathOf(raid.kind, raid.bakeri?.stage)?.waves.length ?? 3} · ${
+                    raid.adds.filter((add) => !add.dead).length
+                  } fiender igjen`}
+            </span>
+          </div>
+        )}
+        {raid?.fimbul && raid.hm?.room === 'main' && (
+          <div className={styles.hmFloat}>
+            <HmStatus game={game} now={now} />
+          </div>
+        )}
         {game.shout && <div className={styles.shout}>{game.shout.text}</div>}
         <div className={styles.toasts}>
           {game.toasts.map((toast) => {
@@ -1291,6 +1823,15 @@ const GameView = ({
             )}
           </div>
         )}
+        {!panel && !villager && !auction && folk && (
+          <button
+            type="button"
+            className={styles.villagerHint}
+            onClick={() => game.talkTo(folk.i)}
+          >
+            Trykk <kbd>B</kbd> for å snakke med {folk.name}
+          </button>
+        )}
         {!panel && !villager && auction && (
           <button
             type="button"
@@ -1321,8 +1862,8 @@ const GameView = ({
             type="button"
             className={styles.villagerHint}
             onClick={() => {
-              if (villager.role === 'raids') {
-                setPanel('raids');
+              if (!isShopRole(villager.role)) {
+                setPanel(villagerPanel(villager.role));
               } else {
                 setShopVillager(villager.id);
                 setPanel('shop');
@@ -1332,6 +1873,18 @@ const GameView = ({
             {villager.role === 'raids' ? (
               <>
                 Trykk <kbd>B</kbd> for å åpne raids
+              </>
+            ) : villager.role === 'arena' ? (
+              <>
+                Trykk <kbd>B</kbd> for å åpne arenaen
+              </>
+            ) : villager.role === 'names' ? (
+              <>
+                Trykk <kbd>B</kbd> for å bytte navn
+              </>
+            ) : villager.role === 'bank' ? (
+              <>
+                Trykk <kbd>B</kbd> for å åpne banken
               </>
             ) : (
               <>
@@ -1378,8 +1931,18 @@ const GameView = ({
         <ChatBox game={game} inputRef={chatRef} touch={touch} />
 
         {touch && <Joystick game={game} />}
-        {game.c.cls === 'damage' && (
-          <div className={styles.combo} aria-label={`Combo ${game.combo}`}>
+        {touch && (
+          <div className={styles.rotateHint}>
+            <Smartphone size={56} />
+            <strong>Snu telefonen</strong>
+            <span>Spillet kan bare spilles liggende eller på PC.</span>
+          </div>
+        )}
+        {game.hasCombo && (
+          <div
+            className={styles.combo}
+            aria-label={`Combo ${Math.floor(game.combo)}`}
+          >
             <span>Combo</span>
             {Array.from({ length: MAX_COMBO }, (_, i) => (
               <i key={i} className={cx(i < game.combo && styles.comboOn)} />
@@ -1399,28 +1962,19 @@ const GameView = ({
             </b>
           </div>
         )}
-        <div className={styles.skills}>
-          {touch && (
-            <Button
-              className={cx(styles.skill, game.autoAttack && styles.autoOn)}
-              aria-label="Slå autoangrep av eller på"
-              aria-pressed={game.autoAttack}
-              onPress={() => {
-                game.autoAttack = !game.autoAttack;
-              }}
-            >
-              <Repeat />
-              <kbd className={styles.key}>Auto</kbd>
-            </Button>
-          )}
-          {SKILL_KEYS.map(([skill, key, keyName]) => {
+        <DebuffBar game={game} now={now} />
+        <div className={cx(styles.skills, touch && styles.pad)}>
+          {SKILL_KEYS.filter(
+            ([skill]) =>
+              !['s1', 's2', 's3'].includes(skill) || game.activeTalent(skill),
+          ).map(([skill, key, keyName]) => {
+            const talent = game.activeTalent(skill);
             const charges = skill === 'dodge' ? game.dodgeCharges(now) : 0;
             const left =
               skill === 'dodge' && charges > 0
                 ? 0
                 : Math.max(0, (game.cds[skill] ?? 0) - now);
-            const label =
-              skill === 'dodge' ? 'Unnvik' : SKILLS[game.c.cls][skill][0];
+            const label = game.skillName(skill);
             const total =
               skill === 'dodge'
                 ? game.dodgeCooldown
@@ -1428,9 +1982,7 @@ const GameView = ({
             const frac = total > 0 ? Math.min(1, left / total) : 0;
             const locked = skill === 'ult' && !game.ultUnlocked;
             const starved =
-              skill === 'ult' &&
-              game.c.cls === 'damage' &&
-              game.combo < ULT_MIN_COMBO;
+              skill === 'ult' && game.hasCombo && game.combo < ULT_MIN_COMBO;
             const chain =
               skill === 'primary' &&
               game.c.cls === 'damage' &&
@@ -1438,8 +1990,9 @@ const GameView = ({
                 ? game.chain
                 : 0;
             return (
-              <Tooltip
+              <Hint
                 key={skill}
+                touch={touch}
                 content={
                   shiftHeld.current ? (
                     <SkillTip
@@ -1458,6 +2011,7 @@ const GameView = ({
                 <Button
                   className={cx(
                     styles.skill,
+                    touch && skill === 'primary' && styles.padMain,
                     skill === 'ult' && styles.ult,
                     skill === 'ult' &&
                       !locked &&
@@ -1466,17 +2020,30 @@ const GameView = ({
                       styles.ultReady,
                     (locked || starved) && styles.skillDim,
                   )}
-                  style={{ color: CLASS_COLORS[game.c.cls] }}
+                  style={{
+                    color: CLASS_COLORS[game.c.cls],
+                    ...(touch ? padStyle(skill) : {}),
+                  }}
                   aria-label={label}
                   onPressStart={() => !locked && pressSkill(skill, true)}
                   onPressEnd={() => !locked && pressSkill(skill, false)}
                 >
                   {locked ? (
-                    <Lock />
+                    <PxIcon icon={Lock} />
                   ) : skill === 'dodge' ? (
-                    <Wind />
+                    <PxIcon core="dodge" />
+                  ) : talent && isCoreIcon(talent.id) ? (
+                    <PxIcon
+                      core={talent.id}
+                      scale={touch && skill === 'primary' ? 2 : 1}
+                    />
+                  ) : talent ? (
+                    <PxIcon icon={talent.icon} />
                   ) : (
-                    SKILL_ICONS[game.c.cls][skill]
+                    <PxIcon
+                      core={SKILL_ICONS[game.c.cls][skill as BaseSkill]}
+                      scale={touch && skill === 'primary' ? 2 : 1}
+                    />
                   )}
                   {!touch && <kbd className={styles.key}>{key}</kbd>}
                   {skill === 'dodge' && (
@@ -1503,14 +2070,14 @@ const GameView = ({
                     </em>
                   )}
                 </Button>
-              </Tooltip>
+              </Hint>
             );
           })}
         </div>
       </div>
 
       {hint && <p className={styles.gameHint}>{hint}</p>}
-      <div className={cx(styles.controlsBar, touch && styles.hidden)}>
+      <div className={cx(styles.controlsBar, (touch || full) && styles.hidden)}>
         <span className={styles.controlsTitle}>Kontroller</span>
         {CONTROLS.map(({ keys, what, icon }) => (
           <span key={keys} className={styles.control}>
@@ -1533,17 +2100,19 @@ const GameView = ({
         onOpenChange={(open) => {
           if (!open) setPanel(null);
         }}
-        contentClassName={
+        contentClassName={cx(
+          styles.pxModal,
+          touch && styles.touchModal,
           panel === 'auction' || panel === 'talents' || panel === 'leaderboard'
             ? styles.auctionModal
-            : panel === 'inventory'
+            : panel === 'inventory' || panel === 'bank'
               ? styles.invModal
               : panel === 'customize'
                 ? styles.characterModal
-                : panel === 'raids'
+                : panel === 'raids' || panel === 'arena'
                   ? styles.raidsModal
-                  : undefined
-        }
+                  : undefined,
+        )}
         title={
           {
             inventory: 'Ryggsekk',
@@ -1555,6 +2124,10 @@ const GameView = ({
             map: 'Kart over Juleverdenen',
             talents: `Talenter for ${CLASS_NAMES[game.c.cls]}`,
             leaderboard: 'Toppliste',
+            arena: 'PvP-arena',
+            rename: 'Bytt navn',
+            bank: 'Bank',
+            inspect: 'Inspiser',
             shop: `Handel med ${
               VILLAGERS.find((villager) => villager.id === shopVillager)
                 ?.name ?? VILLAGERS[0].name
@@ -1563,7 +2136,9 @@ const GameView = ({
         }
       >
         {panel === 'inventory' && <InventoryPanel game={game} />}
-        {panel === 'leaderboard' && <LeaderboardPanel game={game} />}
+        {panel === 'leaderboard' && (
+          <LeaderboardPanel key={lbKind} game={game} initialKind={lbKind} />
+        )}
         {panel === 'talents' && <TalentTree game={game} />}
         {panel === 'shop' && (
           <ShopPanel game={game} villagerId={shopVillager ?? VILLAGERS[0].id} />
@@ -1573,13 +2148,28 @@ const GameView = ({
           <CustomizePanel
             game={game}
             onDelete={() => {
-              game.deleteCharacter();
+              const next = game.deleteCharacter();
+              game.goodbye();
               setPanel(null);
-              onDelete();
+              onDelete(next, game.chat);
+            }}
+            onSwitch={() => {
+              game.goodbye();
+              setPanel(null);
+              onSwitch(game.chat);
             }}
           />
         )}
-        {panel === 'party' && <PartyPanel game={game} />}
+        {panel === 'party' && (
+          <PartyPanel
+            game={game}
+            onInspect={(uid) => {
+              game.inspect(uid);
+              setPanel('inspect');
+            }}
+          />
+        )}
+        {panel === 'inspect' && <InspectPanel game={game} />}
         {panel === 'help' && <HelpPanel onClose={() => setPanel(null)} />}
         {panel === 'map' &&
           (game.raid ? (
@@ -1587,11 +2177,16 @@ const GameView = ({
           ) : (
             <WorldMap game={game} large />
           ))}
+        {panel === 'arena' && <ArenaPanel game={game} />}
+        {panel === 'bank' && <BankPanel game={game} />}
+        {panel === 'rename' && (
+          <RenamePanel game={game} onDone={() => setPanel(null)} />
+        )}
         {panel === 'raids' && (
           <RaidsPanel
             game={game}
-            onStart={(kind) => {
-              game.startRaid(performance.now() / 1000, kind);
+            onStart={(kind, hard) => {
+              game.startRaid(performance.now() / 1000, kind, hard);
               setPanel(null);
             }}
           />
@@ -1615,6 +2210,9 @@ const JuleRpg = ({ onComplete }: Props) => {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [slow, setSlow] = useState(false);
   const [started, setStarted] = useState(false);
+  const [idled, setIdled] = useState(false);
+  const [chosen, setChosen] = useState(false);
+  const [creating, setCreating] = useState<Cls | null>(null);
   const completed = useRef(false);
 
   useEffect(() => {
@@ -1632,25 +2230,26 @@ const JuleRpg = ({ onComplete }: Props) => {
           const entry = value as {
             mode?: LeaderboardEntry['mode'];
             kind?: RaidKind;
+            hard?: unknown;
             value?: unknown;
             name?: unknown;
             at?: unknown;
           } | null;
           if (
             !entry ||
-            (entry.mode !== 'elo' &&
-              entry.mode !== 'time' &&
-              entry.mode !== 'dps') ||
+            !entry.mode ||
+            !['elo', 'time', 'dps', 'arena3', 'arena5'].includes(entry.mode) ||
             typeof entry.value !== 'number' ||
             !Number.isFinite(entry.value)
           )
             return;
           const kind =
             entry.kind && entry.kind in RAID_DEFS ? entry.kind : undefined;
-          if (entry.mode !== 'elo' && !kind) return;
+          if ((entry.mode === 'time' || entry.mode === 'dps') && !kind) return;
           leaderboard.push({
             mode: entry.mode,
             kind,
+            hard: entry.hard === true || undefined,
             value: entry.value,
             name: cleanName(entry.name) || name,
             uid: from,
@@ -1665,6 +2264,8 @@ const JuleRpg = ({ onComplete }: Props) => {
             cleanName((entry.value as { nick?: string } | null)?.nick) ||
             entry.name,
           text: String((entry.value as { text?: string } | null)?.text ?? ''),
+          time:
+            Number((entry.value as { at?: number } | null)?.at) || undefined,
         })),
         leaderboard,
       });
@@ -1688,17 +2289,24 @@ const JuleRpg = ({ onComplete }: Props) => {
     return (
       <Splash
         disabled={!currentUser || !token}
-        onPlay={() => setStarted(true)}
+        onPlay={() => {
+          setIdled(false);
+          setChosen(false);
+          setCreating(null);
+          setStarted(true);
+        }}
         status={
           !currentUser || !token
             ? 'Logg inn for å spille'
-            : character
-              ? `Fortsett som ${CLASS_NAMES[character.cls]} · nivå ${character.level}`
-              : loaded
-                ? 'Lag din abaku for å godkjenne luken'
-                : slow
-                  ? 'Får ikke kontakt med spillserveren'
-                  : 'Kobler til…'
+            : idled
+              ? 'Du ble sendt til menyen fordi du var inaktiv i ett minutt'
+              : character
+                ? `Fortsett som ${CLASS_NAMES[character.cls]} · nivå ${character.level}`
+                : loaded
+                  ? 'Lag din abaku for å godkjenne luken'
+                  : slow
+                    ? 'Får ikke kontakt med spillserveren'
+                    : 'Kobler til…'
         }
       />
     );
@@ -1712,14 +2320,33 @@ const JuleRpg = ({ onComplete }: Props) => {
       </p>
     );
   }
-  if (!loaded.character) {
+  const enter = (character: Character) => {
+    relay.set(character);
+    setLoaded({ ...loaded, character });
+    setCreating(null);
+    setChosen(true);
+  };
+  if (!loaded.character || creating) {
+    const others = loaded.character ? roster(loaded.character) : [];
     return (
       <CreateCharacter
         defaultName={currentUser.username}
-        onCreate={(created) => {
-          relay.set(created);
-          setLoaded({ ...loaded, character: created });
-        }}
+        fixedCls={creating ?? undefined}
+        onBack={creating ? () => setCreating(null) : undefined}
+        onCreate={(created) =>
+          enter(others.length ? activate([created, ...others], 0) : created)
+        }
+      />
+    );
+  }
+  if (!chosen) {
+    const list = roster(loaded.character);
+    return (
+      <CharacterSelect
+        list={list}
+        fallbackName={currentUser.username}
+        onPick={(index) => enter(activate(list, index))}
+        onCreate={setCreating}
       />
     );
   }
@@ -1730,7 +2357,18 @@ const JuleRpg = ({ onComplete }: Props) => {
       relay={relay}
       character={loaded.character}
       chatHistory={loaded.chat}
-      onDelete={() => setLoaded({ ...loaded, character: null })}
+      onDelete={(next, chat) => {
+        setLoaded({ ...loaded, character: next, chat });
+        setChosen(false);
+      }}
+      onSwitch={(chat) => {
+        setLoaded({ ...loaded, chat });
+        setChosen(false);
+      }}
+      onIdle={() => {
+        setIdled(true);
+        setStarted(false);
+      }}
       leaderboard={loaded.leaderboard}
     />
   );

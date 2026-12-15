@@ -13,10 +13,18 @@ import {
   OVERWORLD,
   DEFAULT_LOOKS,
   DUEL_ARENA_R,
+  ARENA_RADIUS,
   RARITY_COLORS,
   BAM_TYPES,
   PORTALS,
   REGIONS,
+  TOWN_FOLK,
+  TOWN_ARENA,
+  ACCESSORIES,
+  COLORS,
+  FACES,
+  HATS,
+  TRIMS,
   ROADS,
   bridgeAt,
   insideShape,
@@ -27,9 +35,14 @@ import {
   ULT_WINDUP,
   VILLAGERS,
   isDragonRaid,
+  HJORT,
+  HJORT_COLORS,
   isWalkable,
   nearRoad,
   obstaclesIn,
+  REDET,
+  pathOf,
+  PATH,
 } from './data';
 import {
   insideTelegraph,
@@ -37,12 +50,20 @@ import {
   OFFER_R,
   puddleRadius,
   SHARE_R,
+  SMOKE_TIME,
+  AVALANCHE_REACH,
+  AVALANCHE_TIME,
+  STORHUGG_WINDUP,
   trollRockPos,
+  wavePoints,
+  gridCells,
 } from './game';
+import { coreIcon } from './pixelIcons';
 import type {
   Accessory,
   BarrierKind,
   Cls,
+  DuelMode,
   DragonKind,
   Face,
   Hat,
@@ -52,7 +73,7 @@ import type {
   Rarity,
   RegionId,
 } from './data';
-import type { Bag, Enemy, Fx, Game, PlayerView, Telegraph } from './game';
+import type { Bag, Enemy, Fx, Game, PlayerView, Raid, Telegraph } from './game';
 
 const VIEW_W = 900;
 // World units per art pixel; the world is rendered at this resolution and upscaled
@@ -584,10 +605,129 @@ const MOB_ART: Record<MobKind, Art> = {
       w: '#ffffff',
     },
   },
+  lysvette: {
+    rows: [
+      '.....pppppp.....',
+      '....pllllllp....',
+      '...plllllllllp..',
+      '...pllkllkllp...',
+      '...pllkllkllp...',
+      '...pllllllllp...',
+      '..pllllkkllllp..',
+      '..pllllllllllp..',
+      '.gpllllllllllpg.',
+      '.g.pllllllllp.g.',
+      '...pllllllllp...',
+      '...plllllllllp..',
+      '..pllpllpllpllp.',
+      '..pl.pl..pl..pl.',
+      '...p..p...p...p.',
+      '................',
+    ],
+    palette: {
+      p: '#8e7bff',
+      l: '#e6f3ff',
+      k: '#2a2350',
+      g: '#5fe0a0',
+    },
+  },
+  villvarg: {
+    rows: [
+      '................',
+      '................',
+      '..........w..w..',
+      '.........wwwww..',
+      '.........wKwwww.',
+      'l.......lwwwwwwk',
+      'll...lwwwwwwlll.',
+      '.llwwwwwwwwwl...',
+      '..lwwwwwwwwww...',
+      '...wwwwwwwwwl...',
+      '...lwwlllwwll...',
+      '...lw.l..lw.l...',
+      '...lw.l..lw.l...',
+      '...dd.d..dd.d...',
+      '................',
+      '................',
+    ],
+    palette: {
+      w: '#8a8a8a',
+      l: '#5c5c5c',
+      d: '#2e2e2e',
+      K: '#ff5252',
+      k: '#141414',
+    },
+  },
+  steinjotul: {
+    rows: [
+      '................',
+      '...gg....gg.....',
+      '..gggggggggg....',
+      '..ggwggggwgg....',
+      '..ggggNNgggg....',
+      '..ggtggggtgg....',
+      '...gggggggg.....',
+      '..gggggggggg....',
+      '.gggggggggggg...',
+      '.ggggggggggggb..',
+      '..gggggggggbbb..',
+      '..gggg..ggg.bb..',
+      '..ggg....gg..b..',
+      '..ddd....ddd....',
+      '..ddd....ddd....',
+      '................',
+    ],
+    palette: {
+      g: '#8d8d8d',
+      d: '#555555',
+      w: '#ffffff',
+      N: '#c7c7c7',
+      t: '#f6f0d0',
+      b: '#4e4e4e',
+    },
+  },
 };
 
-const SIDE_VIEW = new Set<string>(['frostvarg', 'frostbjorn']);
-const HOVERING = new Set<string>(['mekadrone', 'nordlys']);
+const SIDE_VIEW = new Set<string>([
+  'frostvarg',
+  'frostbjorn',
+  'villvarg',
+  'urelgen',
+]);
+const HOVERING = new Set<string>(['mekadrone', 'nordlys', 'lysvette']);
+
+const STAG: Art = {
+  rows: [
+    'g.g..........v.v',
+    '.gg.g......v.vv.',
+    '..ggg......vvv..',
+    '...gbb....bbv...',
+    '.....bhhhhb.....',
+    '....hhHHHHhh....',
+    '...EhkHHHHkhE...',
+    '....hHHHHHHh....',
+    '.....hHHHHh.....',
+    '.....hhnnhh.....',
+    '....hwwwwwwh....',
+    '...hhwwwwwwhh...',
+    '...hhhhhhhhhh...',
+    '...hh.hhhh.hh...',
+    '...dd..dd..dd...',
+    '...dd......dd...',
+  ],
+  palette: {
+    g: '#5fe0a0',
+    b: '#4fa3ff',
+    v: '#b77bff',
+    h: '#b9a8e0',
+    H: '#efe8ff',
+    k: '#1d1838',
+    E: '#9784cf',
+    n: '#2a2350',
+    w: '#ffffff',
+    d: '#5f4f94',
+  },
+};
 
 const TROLL_KING: Art = {
   rows: [
@@ -698,6 +838,33 @@ export const vinterdragenSprite = () =>
   });
 
 const BAM_ART: Record<string, Art> = {
+  urelgen: {
+    rows: [
+      '.........a.a.a..',
+      '.........aaaaa..',
+      '..........aaa...',
+      '..........bbbk..',
+      '.........bbbbbb.',
+      '..bbbbbbbbbbbbd.',
+      '.bbbbbbbbbbbbb..',
+      'bbbbbbbbbbbbb...',
+      'bbbbbbbbbbbbb...',
+      '.bbbbbbbbbbbb...',
+      '.bdd.b...bdd.b..',
+      '.bd..b...bd..b..',
+      '.bd..b...bd..b..',
+      '.hh..h...hh..h..',
+      '................',
+      '................',
+    ],
+    palette: {
+      a: '#e8dcc0',
+      b: '#6d4c41',
+      d: '#4e342e',
+      k: '#111111',
+      h: '#2b1d16',
+    },
+  },
   frostbjorn: {
     rows: [
       '................',
@@ -915,11 +1082,44 @@ const mechaSprite = (core = '#ff4d4d') =>
     w: '#fff3b0',
   });
 
+const EAGLE: Art = {
+  rows: [
+    '................',
+    '.......ww.......',
+    '......wwwy......',
+    '......wkwy......',
+    'FF...kbbbbk...II',
+    'fFf.kbbbbbbk.iIi',
+    'ffffkbbbbbbkiiii',
+    '.fFfkbbbbbbkiIi.',
+    '..ffkbbbbbbkii..',
+    '...fkbbbbbbki...',
+    '....kbbbbbbk....',
+    '.....kbbbbk.....',
+    '......kbbk......',
+    '.....yk..ky.....',
+    '.....y....y.....',
+    '................',
+  ],
+  palette: {
+    k: '#141018',
+    w: '#f4f7fb',
+    y: '#f2c94c',
+    b: '#4a3a2a',
+    f: '#ff7043',
+    F: '#ffd54f',
+    i: '#7fd8ff',
+    I: '#e0f7ff',
+  },
+};
+
 export const raidBossSprite = (kind: RaidKind): HTMLCanvasElement => {
+  if (kind === 'redet') return paint('eagle', EAGLE.rows, EAGLE.palette);
   if (kind === 'mecha') return mechaSprite('#ff4d4d');
   if (isDragonRaid(kind)) return vinterdragenSprite();
   if (kind === 'troll')
     return paint('trollking', TROLL_KING.rows, TROLL_KING.palette);
+  if (kind === 'hjort') return paint('stag', STAG.rows, STAG.palette);
   if (kind === 'bakeri')
     return paint(
       'bakeri:0',
@@ -1068,25 +1268,73 @@ type View = {
   h: number;
 };
 
+const pineTiers = (
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  s: number,
+  tiers: { w: number; h: number; step: number },
+  light: string,
+  dark: string,
+  snow: string,
+) => {
+  [0, 1, 2].forEach((i) => {
+    const w = (tiers.w - i * tiers.w * 0.27) * s;
+    const base = y - 4 * s - i * tiers.step * s;
+    const tip = base - tiers.h * s;
+    ctx.fillStyle = dark;
+    ctx.beginPath();
+    ctx.moveTo(x - w, base);
+    ctx.lineTo(x + w, base);
+    ctx.lineTo(x, tip);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = light;
+    ctx.beginPath();
+    ctx.moveTo(x - w, base);
+    ctx.lineTo(x - w * 0.1, base - 2 * s);
+    ctx.lineTo(x, tip);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = snow;
+    ctx.beginPath();
+    ctx.moveTo(x - w * 0.42, tip + tiers.h * 0.58 * s);
+    ctx.lineTo(x, tip);
+    ctx.lineTo(x + w * 0.42, tip + tiers.h * 0.58 * s);
+    ctx.lineTo(x + w * 0.2, tip + tiers.h * 0.48 * s);
+    ctx.lineTo(x, tip + tiers.h * 0.62 * s);
+    ctx.lineTo(x - w * 0.22, tip + tiers.h * 0.46 * s);
+    ctx.closePath();
+    ctx.fill();
+  });
+};
+
 const drawTree = (
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
   s: number,
 ) => {
-  ctx.fillStyle = '#6d4c41';
+  ctx.fillStyle = 'rgba(40, 60, 90, 0.18)';
+  ctx.beginPath();
+  ctx.ellipse(x + 4 * s, y + 5 * s, 24 * s, 7 * s, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#5d4037';
   ctx.fillRect(x - 3 * s, y - 4 * s, 6 * s, 10 * s);
-  ctx.fillStyle = '#1f6b3a';
-  [0, 1, 2].forEach((i) => {
-    const w = (26 - i * 7) * s;
-    ctx.beginPath();
-    ctx.moveTo(x - w, y - 4 * s - i * 12 * s);
-    ctx.lineTo(x + w, y - 4 * s - i * 12 * s);
-    ctx.lineTo(x, y - 26 * s - i * 12 * s);
-    ctx.fill();
-  });
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(x - 2 * s, y - 50 * s, 4 * s, 3 * s);
+  ctx.fillStyle = '#3e2723';
+  ctx.fillRect(x + 1 * s, y - 4 * s, 2 * s, 10 * s);
+  pineTiers(
+    ctx,
+    x,
+    y,
+    s,
+    { w: 26, h: 22, step: 12 },
+    '#2e8b4e',
+    '#1b5e34',
+    'rgba(255, 255, 255, 0.9)',
+  );
+  ctx.fillStyle = '#ffe066';
+  ctx.fillRect(x - 2 * s, y - 51 * s, 4 * s, 4 * s);
 };
 
 const drawDarkPine = (
@@ -1095,18 +1343,22 @@ const drawDarkPine = (
   y: number,
   s: number,
 ) => {
-  ctx.fillStyle = '#0e1b17';
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
+  ctx.beginPath();
+  ctx.ellipse(x + 4 * s, y + 6 * s, 22 * s, 6 * s, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#1c1410';
   ctx.fillRect(x - 3 * s, y - 2 * s, 6 * s, 9 * s);
-  [0, 1, 2].forEach((i) => {
-    const w = (23 - i * 6) * s;
-    ctx.beginPath();
-    ctx.moveTo(x - w, y - 2 * s - i * 11 * s);
-    ctx.lineTo(x + w, y - 2 * s - i * 11 * s);
-    ctx.lineTo(x, y - 24 * s - i * 11 * s);
-    ctx.fill();
-  });
-  ctx.fillStyle = 'rgba(200, 230, 230, 0.12)';
-  ctx.fillRect(x - 2 * s, y - 47 * s, 4 * s, 3 * s);
+  pineTiers(
+    ctx,
+    x,
+    y + 2 * s,
+    s,
+    { w: 23, h: 22, step: 11 },
+    '#1d3a30',
+    '#0e1b17',
+    'rgba(210, 235, 240, 0.35)',
+  );
 };
 
 const drawHouse = (
@@ -1118,22 +1370,95 @@ const drawHouse = (
   wall: string,
   roof: string,
 ) => {
-  ctx.fillStyle = 'rgba(30, 40, 60, 0.18)';
-  ctx.fillRect(x + 8, y + 8, w, h);
+  ctx.fillStyle = 'rgba(30, 40, 60, 0.2)';
+  ctx.fillRect(x + 10, y + 10, w + 4, h);
   ctx.fillStyle = wall;
   ctx.fillRect(x, y, w, h);
-  ctx.fillStyle = roof;
+  ctx.fillStyle = shade(wall, -0.18);
+  for (let py = y + 12; py < y + h; py += 12) ctx.fillRect(x, py, w, 2);
+  ctx.fillRect(x + w - 8, y, 8, h);
+  ctx.fillStyle = '#9e9e9e';
+  ctx.fillRect(x - 4, y + h - 8, w + 8, 8);
+  ctx.fillStyle = '#757575';
+  for (let px = x; px < x + w; px += 18) ctx.fillRect(px, y + h - 8, 2, 8);
+
+  ctx.fillStyle = shade(wall, -0.35);
+  ctx.fillRect(x + w * 0.68, y - h * 0.75, w * 0.11, h * 0.45);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(x + w * 0.66, y - h * 0.78, w * 0.15, 6);
+
+  const peak = y - h * 0.8;
+  ctx.fillStyle = shade(roof, -0.25);
   ctx.beginPath();
-  ctx.moveTo(x - 12, y);
-  ctx.lineTo(x + w + 12, y);
-  ctx.lineTo(x + w / 2, y - h * 0.8);
+  ctx.moveTo(x - 14, y + 4);
+  ctx.lineTo(x + w + 14, y + 4);
+  ctx.lineTo(x + w / 2, peak);
   ctx.closePath();
   ctx.fill();
-  ctx.fillStyle = '#4b2e1a';
-  ctx.fillRect(x + w * 0.42, y + h * 0.5, w * 0.16, h * 0.5);
-  ctx.fillStyle = '#ffe082';
-  ctx.fillRect(x + w * 0.12, y + h * 0.22, w * 0.18, h * 0.2);
-  ctx.fillRect(x + w * 0.7, y + h * 0.22, w * 0.18, h * 0.2);
+  ctx.fillStyle = roof;
+  ctx.beginPath();
+  ctx.moveTo(x - 14, y);
+  ctx.lineTo(x + w / 2, peak);
+  ctx.lineTo(x + w / 2, y);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = shade(roof, -0.4);
+  ctx.lineWidth = 2;
+  for (let k = 1; k < 4; k++) {
+    const t = k / 4;
+    ctx.beginPath();
+    ctx.moveTo(x - 14 + (w / 2 + 14) * t, y - (y - peak) * t);
+    ctx.lineTo(x + w + 14 - (w / 2 + 14) * t, y - (y - peak) * t);
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.moveTo(x + w / 2, peak - 4);
+  ctx.lineTo(x + w / 2 - w * 0.22, peak + h * 0.28);
+  ctx.lineTo(x + w / 2 - w * 0.12, peak + h * 0.22);
+  ctx.lineTo(x + w / 2, peak + h * 0.3);
+  ctx.lineTo(x + w / 2 + w * 0.12, peak + h * 0.22);
+  ctx.lineTo(x + w / 2 + w * 0.22, peak + h * 0.28);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillRect(x - 14, y - 2, w + 28, 5);
+  ctx.fillStyle = '#cfe7f5';
+  for (let px = x - 8; px < x + w + 8; px += 14)
+    ctx.fillRect(px, y + 3, 3, 5 + ((px * 7) % 6));
+
+  const door = { x: x + w * 0.42, y: y + h * 0.48, w: w * 0.16, h: h * 0.52 };
+  ctx.fillStyle = '#2f1b0e';
+  ctx.fillRect(door.x - 3, door.y - 3, door.w + 6, door.h + 3);
+  ctx.fillStyle = '#5a3720';
+  ctx.fillRect(door.x, door.y, door.w, door.h - 8);
+  ctx.fillStyle = '#ffd54f';
+  ctx.fillRect(door.x + door.w - 6, door.y + door.h * 0.5, 3, 3);
+  ctx.fillStyle = '#2e7d32';
+  ctx.beginPath();
+  ctx.arc(door.x + door.w / 2, door.y + 10, 6, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#d1201b';
+  ctx.fillRect(door.x + door.w / 2 - 2, door.y + 14, 4, 4);
+
+  [0.12, 0.7].forEach((fx) => {
+    const wx = x + w * fx;
+    const wy = y + h * 0.2;
+    const ww = w * 0.18;
+    const wh = h * 0.24;
+    ctx.fillStyle = 'rgba(255, 224, 130, 0.25)';
+    ctx.fillRect(wx - 4, wy - 4, ww + 8, wh + 8);
+    ctx.fillStyle = '#3e2723';
+    ctx.fillRect(wx - 2, wy - 2, ww + 4, wh + 4);
+    ctx.fillStyle = '#ffe082';
+    ctx.fillRect(wx, wy, ww, wh);
+    ctx.fillStyle = '#ffca28';
+    ctx.fillRect(wx, wy + wh / 2, ww, wh / 2);
+    ctx.fillStyle = '#3e2723';
+    ctx.fillRect(wx + ww / 2 - 1, wy, 2, wh);
+    ctx.fillRect(wx, wy + wh / 2 - 1, ww, 2);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(wx - 3, wy - 4, ww + 6, 3);
+  });
 };
 
 type Floor = {
@@ -1368,8 +1693,10 @@ const drawDuelArena = (
   ctx: CanvasRenderingContext2D,
   now: number,
   view: View,
+  mode: DuelMode,
 ) => {
-  const r = DUEL_ARENA_R;
+  const r = ARENA_RADIUS[mode];
+  const team = mode === '1v1' ? 1 : Number(mode[0]);
   ctx.fillStyle = '#1a2230';
   ctx.fillRect(0, 0, ARENA.w, ARENA.h);
   ctx.fillStyle = '#2b3445';
@@ -1388,7 +1715,8 @@ const drawDuelArena = (
     ctx.arc(ARENA.x, ARENA.y, ring - 12, 0, Math.PI * 2);
     ctx.stroke();
   });
-  CROWD.forEach(({ a, r: cr, color, phase }) => {
+  CROWD.forEach(({ a, r: seat, color, phase }) => {
+    const cr = seat - DUEL_ARENA_R + r;
     const x = ARENA.x + Math.cos(a) * cr;
     const hop = Math.max(0, Math.sin(now * 5 + phase)) * 6;
     const y = ARENA.y + Math.sin(a) * cr - hop;
@@ -1418,11 +1746,11 @@ const drawDuelArena = (
     [-1, '#d1201b'],
     [1, '#1e6fd9'],
   ].forEach(([side, color]) => {
-    const x = ARENA.x + (side as number) * 220;
+    const x = ARENA.x + (side as number) * (team > 1 ? r - 110 : 220);
     ctx.fillStyle = color as string;
     ctx.globalAlpha = 0.55;
     ctx.beginPath();
-    ctx.ellipse(x, ARENA.y + 14, 34, 14, 0, 0, Math.PI * 2);
+    ctx.ellipse(x, ARENA.y + 14, 34, 14 + (team - 1) * 35, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.globalAlpha = 1;
   });
@@ -1606,7 +1934,15 @@ const drawMechaArena = (
   ctx.beginPath();
   ctx.arc(ARENA.x, ARENA.y, ARENA.r, 0, Math.PI * 2);
   ctx.stroke();
+  drawMechaProps(ctx, game, now);
+};
 
+/** Belts, vents and pillars that matter for play, in both Mecha rooms */
+const drawMechaProps = (
+  ctx: CanvasRenderingContext2D,
+  game: Game,
+  now: number,
+) => {
   MECHA_BELTS.forEach((belt) => {
     ctx.fillStyle = '#2a3038';
     ctx.fillRect(belt.x, belt.y, belt.w, belt.h);
@@ -1674,14 +2010,14 @@ const drawMechaArena = (
       zone.y,
       zone.r,
     );
-    glow.addColorStop(0, 'rgba(120, 255, 110, 0.38)');
-    glow.addColorStop(0.7, 'rgba(80, 200, 70, 0.22)');
-    glow.addColorStop(1, 'rgba(80, 200, 70, 0)');
+    glow.addColorStop(0, 'rgba(255, 196, 0, 0.38)');
+    glow.addColorStop(0.7, 'rgba(210, 150, 0, 0.22)');
+    glow.addColorStop(1, 'rgba(210, 150, 0, 0)');
     ctx.fillStyle = glow;
     ctx.beginPath();
     ctx.arc(zone.x, zone.y, zone.r, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = 'rgba(120, 255, 110, 0.45)';
+    ctx.strokeStyle = 'rgba(255, 196, 0, 0.45)';
     ctx.lineWidth = 2;
     ctx.stroke();
   });
@@ -1945,11 +2281,20 @@ const drawFimbulMechanics = (
     ctx.stroke();
   }
   if (f.breathUntil > now) {
-    ctx.strokeStyle = 'rgba(180, 240, 255, 0.8)';
-    ctx.lineWidth = 6;
-    ctx.beginPath();
-    ctx.arc(ARENA.x, ARENA.y, 420 + Math.sin(now * 8) * 8, 0, Math.PI * 2);
-    ctx.stroke();
+    ctx.save();
+    ctx.globalAlpha = 0.22 + 0.08 * Math.sin(now * 8);
+    ctx.fillStyle = '#b4f0ff';
+    disc(ctx, ARENA.x, ARENA.y, ARENA.r + 30);
+    ctx.fill();
+    ctx.restore();
+    text(
+      ctx,
+      `Vinterånde ${(f.breathUntil - now).toFixed(1)}`,
+      ARENA.x,
+      ARENA.y - ARENA.r + 40,
+      '#e0f7ff',
+      24,
+    );
   }
 };
 
@@ -1989,18 +2334,120 @@ const drawBakeriArena = (
   now: number,
   view: View,
 ) => {
-  ctx.fillStyle = '#2a1a10';
+  const stage = game.raid?.bakeri?.stage ?? 0;
+  const room = BAKERI_ROOMS[stage];
+  ctx.fillStyle = room.bg;
   ctx.fillRect(0, 0, ARENA.w, ARENA.h);
-  drawFloor(ctx, view, ARENA.r + 28, {
-    tile: 72,
-    a: '#c99a6b',
-    b: '#b8875a',
-    grout: '#7a5232',
-    style: 'diamond',
-  });
-  drawRim(ctx, ARENA.r + 28, '#8a5a32', 30);
-  drawPillars(ctx, ARENA.r + 40, 12, 'metal', now);
+  drawFloor(ctx, view, ARENA.r + 28, room.floor);
+  ctx.save();
+  if (stage === 0) {
+    arenaSpots(14, 21).forEach(({ x, y, i }) =>
+      glow(ctx, x, y, 60 + (i % 3) * 20, '#ffffff', 0.25),
+    );
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2;
+      const x = ARENA.x + Math.cos(a) * (ARENA.r - 10);
+      const y = ARENA.y + Math.sin(a) * (ARENA.r - 10);
+      if (i % 2) {
+        ctx.fillStyle = '#8d6e63';
+        ctx.fillRect(x - 40, y - 16, 80, 32);
+        ctx.fillStyle = '#f5f0e6';
+        ctx.fillRect(x - 30, y - 10, 60, 8);
+      } else {
+        ctx.fillStyle = '#d7c4a3';
+        disc(ctx, x, y, 22, 28);
+        ctx.fill();
+        ctx.fillStyle = '#b8a07c';
+        ctx.fillRect(x - 10, y - 30, 20, 8);
+      }
+    }
+  } else if (stage === 1) {
+    ctx.fillStyle = '#ffffff';
+    for (let i = 0; i < 36; i++) {
+      const a = (i / 36) * Math.PI * 2;
+      const len = 14 + ((i * 7) % 5) * 8 + Math.sin(now * 2 + i) * 4;
+      const x = ARENA.x + Math.cos(a) * (ARENA.r + 6);
+      const y = ARENA.y + Math.sin(a) * (ARENA.r + 6);
+      disc(ctx, x, y + len / 2, 7, len / 2 + 4);
+      ctx.fill();
+    }
+    ['#ff5c9a', '#4fa3ff', '#ffd54f', '#69f0ae'].forEach((color, i) => {
+      const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+      const x = ARENA.x + Math.cos(a) * (ARENA.r - 40);
+      const y = ARENA.y + Math.sin(a) * (ARENA.r - 40);
+      ctx.fillStyle = 'rgba(220, 240, 255, 0.5)';
+      disc(ctx, x, y, 26, 32);
+      ctx.fill();
+      for (let k = 0; k < 5; k++)
+        square(ctx, x - 10 + k * 5, y + 6 - (k % 2) * 8, PX * 2, color);
+    });
+  } else {
+    const mx = ARENA.x;
+    const my = ARENA.y - ARENA.r - 10;
+    glow(ctx, mx, my + 30, 220, '#ff7043', 0.55 + 0.1 * Math.sin(now * 3));
+    ctx.fillStyle = '#1a0c08';
+    ctx.beginPath();
+    ctx.arc(mx, my + 40, 110, Math.PI, 0);
+    ctx.fill();
+    ctx.fillStyle = '#ff8a3d';
+    ctx.beginPath();
+    ctx.arc(mx, my + 40, 80, Math.PI, 0);
+    ctx.fill();
+    for (let i = 0; i < 24; i++) {
+      const t = (now * 0.4 + i / 24) % 1;
+      square(
+        ctx,
+        ARENA.x + Math.sin(i * 7.3) * ARENA.r * 0.9,
+        ARENA.y + ARENA.r - t * ARENA.r * 2,
+        PX * 2,
+        t < 0.5 ? '#ffd54f' : '#ff7043',
+      );
+    }
+  }
+  ctx.restore();
+  drawRim(ctx, ARENA.r + 28, room.rim, 30);
+  drawPillars(ctx, ARENA.r + 40, 12, room.pillar, now);
 };
+
+/** Deigrommet, Glasurkjøkkenet and Ovnsrommet */
+const BAKERI_ROOMS: Room[] = [
+  {
+    bg: '#2a2218',
+    floor: {
+      tile: 72,
+      a: '#d9d2c5',
+      b: '#cfc7b8',
+      grout: '#9b9285',
+      style: 'flag',
+    },
+    rim: '#8a7a66',
+    pillar: 'metal',
+  },
+  {
+    bg: '#2a1420',
+    floor: {
+      tile: 64,
+      a: '#ffd1e3',
+      b: '#fff4f8',
+      grout: '#e7a6c2',
+      style: 'diamond',
+    },
+    rim: '#f48fb1',
+    pillar: 'crystal',
+  },
+  {
+    bg: '#120806',
+    floor: {
+      tile: 72,
+      a: '#5a2e22',
+      b: '#4e281d',
+      grout: '#2a1510',
+      style: 'plates',
+    },
+    rim: '#3b1f17',
+    pillar: 'stalagmite',
+  },
+];
 
 const drawBakeriMechanics = (
   ctx: CanvasRenderingContext2D,
@@ -2116,6 +2563,286 @@ const drawBakeriMechanics = (
 };
 
 const SLICE_COLORS = ['#ff4d4d', '#4fa3ff', '#ffd54f'];
+
+const drawHjortArena = (
+  ctx: CanvasRenderingContext2D,
+  now: number,
+  view: View,
+) => {
+  ctx.fillStyle = '#05070f';
+  ctx.fillRect(0, 0, ARENA.w, ARENA.h);
+  drawFloor(ctx, view, ARENA.r + 28, {
+    tile: 80,
+    a: '#1d2340',
+    b: '#191e38',
+    grout: '#0d1022',
+    style: 'flag',
+  });
+  HJORT_COLORS.forEach((color, i) => {
+    ctx.save();
+    ctx.globalAlpha = 0.08 + 0.05 * Math.sin(now * 0.9 + i * 2);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 60;
+    ctx.beginPath();
+    ctx.arc(ARENA.x, ARENA.y, ARENA.r - 30 - i * 26, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  });
+  drawRim(ctx, ARENA.r + 28, '#2a2f5a', 30);
+  drawPillars(ctx, ARENA.r + 40, 12, 'crystal', now);
+};
+
+const drawHjortMechanics = (
+  ctx: CanvasRenderingContext2D,
+  game: Game,
+  now: number,
+) => {
+  const state = game.raid?.hjort;
+  const boss = game.raid?.boss;
+  if (!state || !boss || boss.dead) return;
+  if (state.channelUntil > now) {
+    const left = state.channelUntil - now;
+    ctx.save();
+    HJORT.rings.forEach((outer, i) => {
+      const inner = i ? HJORT.rings[i - 1] : 0;
+      ctx.globalAlpha =
+        0.32 + (left < 1 ? 0.15 * Math.abs(Math.sin(now * 20)) : 0);
+      ctx.fillStyle = HJORT_COLORS[i];
+      ctx.beginPath();
+      ctx.arc(boss.x, boss.y, outer, 0, Math.PI * 2);
+      ctx.arc(boss.x, boss.y, inner, 0, Math.PI * 2, true);
+      ctx.fill('evenodd');
+      ctx.globalAlpha = 0.9;
+      ctx.strokeStyle = HJORT_COLORS[i];
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.arc(boss.x, boss.y, outer, 0, Math.PI * 2);
+      ctx.stroke();
+    });
+    ctx.restore();
+    text(ctx, left.toFixed(1), boss.x, boss.y - 130, '#efe8ff', 24);
+  }
+};
+
+/** Every debuff a player carries, as rings under their feet */
+const drawDebuffRings = (
+  ctx: CanvasRenderingContext2D,
+  game: Game,
+  now: number,
+) => {
+  game.raidPlayers.forEach((p) => {
+    if (p.dead) return;
+    game.playerDebuffs(p.id, now).forEach((debuff, k) => {
+      ctx.save();
+      ctx.strokeStyle = debuff.color;
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y + 20, 26 + k * 9, 12 + k * 5, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    });
+  });
+};
+
+/** Shared hard mode visuals: the wall, bonds between players and locked bosses */
+const drawHmMechanics = (
+  ctx: CanvasRenderingContext2D,
+  game: Game,
+  now: number,
+) => {
+  const raid = game.raid;
+  const hm = raid?.hm;
+  if (!raid || !hm) return;
+  const ft = now - raid.started;
+  if (raid.arenaR < ARENA.r) {
+    ctx.save();
+    ctx.globalAlpha = 0.28 + 0.08 * Math.sin(now * 4);
+    ctx.fillStyle = '#b3261e';
+    ctx.beginPath();
+    ctx.arc(ARENA.x, ARENA.y, ARENA.r + 40, 0, Math.PI * 2);
+    ctx.arc(ARENA.x, ARENA.y, raid.arenaR, 0, Math.PI * 2, true);
+    ctx.fill('evenodd');
+    ctx.globalAlpha = 0.9;
+    ctx.strokeStyle = '#ff5252';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.arc(ARENA.x, ARENA.y, raid.arenaR, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+  const players = new Map(game.raidPlayers.map((p) => [p.id, p]));
+  hm.bonds.forEach((bond) => {
+    const a = players.get(bond.a);
+    const b = players.get(bond.b);
+    if (!a || !b) return;
+    ctx.save();
+    ctx.strokeStyle = bond.near ? '#f2c94c' : '#9fd8f3';
+    ctx.lineWidth = 5;
+    ctx.setLineDash(bond.near ? [] : [14, 10]);
+    ctx.globalAlpha = 0.6 + 0.3 * Math.sin(now * 8);
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+    ctx.stroke();
+    ctx.restore();
+    text(
+      ctx,
+      Math.max(0, bond.at - ft).toFixed(1),
+      (a.x + b.x) / 2,
+      (a.y + b.y) / 2 - 10,
+      '#fff',
+      16,
+    );
+  });
+  if (hm.grid) {
+    const safe = hm.grid.safe;
+    gridCells().forEach((cell, i) => {
+      if (!safe.includes(i)) return;
+      ctx.save();
+      ctx.globalAlpha = 0.35 + 0.1 * Math.sin(now * 8);
+      ctx.fillStyle = '#fff6c2';
+      ctx.fillRect(
+        cell.x - cell.r + 8,
+        cell.y - cell.r + 8,
+        cell.r * 2 - 16,
+        cell.r * 2 - 16,
+      );
+      ctx.restore();
+    });
+  }
+  const boss = raid.boss;
+  if (hm.owl && !boss.dead) {
+    const left = hm.owl.at - ft;
+    glow(
+      ctx,
+      boss.x,
+      boss.y - 40,
+      160,
+      '#ffe27a',
+      left > 0 ? 0.7 - left * 0.2 : 0.9,
+    );
+    if (left > 0)
+      text(ctx, left.toFixed(1), boss.x, boss.y - 140, '#ffe27a', 24);
+  }
+  const skinFrom = hm.next.skinFrom ?? 0;
+  if (
+    hm.room === 'mini' &&
+    raid.kind === 'troll' &&
+    ft > skinFrom - 1 &&
+    ft < (hm.next.skinUntil ?? 0)
+  ) {
+    const on = ft >= skinFrom;
+    glow(
+      ctx,
+      boss.x,
+      boss.y,
+      150,
+      '#cfd8dc',
+      on ? 0.7 : 0.35 * Math.abs(Math.sin(now * 12)),
+    );
+    ctx.drawImage(coreIcon('steinhud'), boss.x - 26, boss.y - 170, 52, 52);
+  }
+  const r = hm.redet;
+  if (r?.claws) {
+    const { x, y, ang } = r.claws;
+    const left = Math.max(0, r.claws.at - ft);
+    ctx.save();
+    [
+      { side: -Math.PI / 3, color: '#7fd8ff' },
+      { side: Math.PI / 3, color: '#ff7043' },
+    ].forEach(({ side, color }) => {
+      ctx.globalAlpha = 0.35 + 0.15 * Math.sin(now * 10);
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.arc(x, y, REDET.claw, ang + side - 0.7, ang + side + 0.7);
+      ctx.closePath();
+      ctx.fill();
+    });
+    ctx.restore();
+    text(ctx, left.toFixed(1), x, y - 120, '#fff', 20);
+  }
+  if (r?.wing) {
+    const { x, y, inner, same } = r.wing;
+    const color = (e: string) => (e === 'glod' ? '#ff7043' : '#7fd8ff');
+    const outer = inner === 'glod' ? 'frost' : 'glod';
+    ctx.save();
+    ctx.globalAlpha = 0.3 + 0.1 * Math.sin(now * 6);
+    ctx.fillStyle = color(outer);
+    ctx.beginPath();
+    ctx.arc(x, y, ARENA.r + 200, 0, Math.PI * 2);
+    ctx.arc(x, y, REDET.wing, 0, Math.PI * 2, true);
+    ctx.fill('evenodd');
+    ctx.fillStyle = color(inner);
+    disc(ctx, x, y, REDET.wing);
+    ctx.fill();
+    ctx.restore();
+    text(
+      ctx,
+      `${same ? 'SAMME' : 'MOTSATT'} ${Math.max(0, r.wing.at - ft).toFixed(1)}`,
+      x,
+      y - REDET.wing - 20,
+      '#ffffff',
+      26,
+    );
+  }
+  hm.zones
+    .filter((zone) => zone.kind === 'pillar')
+    .forEach((zone) => {
+      ctx.save();
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+      disc(ctx, zone.x + 6, zone.y + 10, zone.r, zone.r * 0.6);
+      ctx.fill();
+      ctx.fillStyle = '#6d6a66';
+      ctx.fillRect(zone.x - zone.r * 0.7, zone.y - 110, zone.r * 1.4, 110);
+      ctx.fillStyle = '#8d8a85';
+      ctx.fillRect(zone.x - zone.r * 0.7, zone.y - 110, zone.r * 0.5, 110);
+      ctx.fillStyle = '#4e4b48';
+      disc(ctx, zone.x, zone.y, zone.r * 0.75, zone.r * 0.4);
+      ctx.fill();
+      ctx.restore();
+      text(ctx, 'Bærestein', zone.x, zone.y - 122, '#f4f7fb', 14);
+    });
+  hm.zones
+    .filter((zone) => zone.kind === 'soak' && zone.at > ft)
+    .forEach((zone) => {
+      const filled = game.raidPlayers.some(
+        (p) => !p.dead && Math.hypot(p.x - zone.x, p.y - zone.y) <= zone.r,
+      );
+      ctx.save();
+      ctx.globalAlpha = 0.35 + 0.15 * Math.sin(now * 8);
+      ctx.fillStyle = filled ? '#69f0ae' : '#ffe27a';
+      disc(ctx, zone.x, zone.y, zone.r);
+      ctx.fill();
+      ctx.globalAlpha = 0.95;
+      ctx.strokeStyle = filled ? '#2fae6e' : '#ff9f1a';
+      ctx.lineWidth = 5;
+      ctx.stroke();
+      ctx.restore();
+      text(
+        ctx,
+        (zone.at - ft).toFixed(1),
+        zone.x,
+        zone.y - zone.r - 10,
+        '#fff',
+        18,
+      );
+    });
+  const locked = hm.floor > 0 ? hm.floorsDone.at(-1)?.split(':')[0] : null;
+  const target = [raid.boss, ...raid.adds].find((e) => e.id === locked);
+  if (target && !target.dead) {
+    ctx.save();
+    ctx.globalAlpha = 0.3 + Math.sin(now * 6) * 0.08;
+    ctx.fillStyle = '#ffe27a';
+    disc(ctx, target.x, target.y, 110);
+    ctx.fill();
+    ctx.globalAlpha = 0.9;
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = PX;
+    ctx.stroke();
+    ctx.restore();
+  }
+};
 
 const drawTrollArena = (
   ctx: CanvasRenderingContext2D,
@@ -2761,6 +3488,15 @@ const drawRock = (
   ctx.lineTo(x + 24 * s, y + 14 * s);
   ctx.closePath();
   ctx.fill();
+  ctx.fillStyle = '#5b6573';
+  ctx.beginPath();
+  ctx.moveTo(x + 6 * s, y - 22 * s);
+  ctx.lineTo(x + 28 * s, y - 2 * s);
+  ctx.lineTo(x + 24 * s, y + 14 * s);
+  ctx.lineTo(x + 4 * s, y + 13 * s);
+  ctx.lineTo(x + 8 * s, y - 6 * s);
+  ctx.closePath();
+  ctx.fill();
   ctx.fillStyle = '#eef4fa';
   ctx.beginPath();
   ctx.moveTo(x - 18 * s, y - 14 * s);
@@ -2964,7 +3700,628 @@ const drawObstacle = (
   drawRock(ctx, x + r * 0.55, y + r * 0.45, r / 110);
 };
 
-const drawGround = (
+const folkLooks = (i: number) => ({
+  color: COLORS[(i * 5 + 2) % COLORS.length],
+  hat: HATS[(i * 3 + 1) % HATS.length],
+  accessory: ACCESSORIES[i % ACCESSORIES.length],
+  face: FACES[(i * 2) % FACES.length],
+  trim: TRIMS[(i * 3) % TRIMS.length],
+});
+
+/** A small sand ring with red and blue banners where the Arenamester stands */
+const drawTownArena = (ctx: CanvasRenderingContext2D, now: number) => {
+  const { x, y, r } = TOWN_ARENA;
+  ctx.fillStyle = 'rgba(30, 40, 60, 0.2)';
+  disc(ctx, x + 6, y + 8, r + 14, (r + 14) * 0.62);
+  ctx.fill();
+  ctx.fillStyle = '#7a5434';
+  disc(ctx, x, y, r + 12, (r + 12) * 0.62);
+  ctx.fill();
+  ctx.fillStyle = '#d8c59c';
+  disc(ctx, x, y, r, r * 0.62);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+  ctx.lineWidth = PX;
+  ctx.setLineDash([PX * 3, PX * 2]);
+  disc(ctx, x, y, r * 0.35, r * 0.22);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  (
+    [
+      [-1, '#d1201b'],
+      [1, '#1e6fd9'],
+    ] as const
+  ).forEach(([side, color]) => {
+    const bx = x + side * (r + 4);
+    ctx.fillStyle = '#4a3020';
+    ctx.fillRect(bx - PX, y - 70, PX * 2, 64);
+    ctx.fillStyle = color;
+    ctx.fillRect(bx - 12, y - 68, 24, 26);
+    ctx.beginPath();
+    ctx.moveTo(bx - 12, y - 42);
+    ctx.lineTo(bx, y - 34 + Math.sin(now * 2 + side) * 2);
+    ctx.lineTo(bx + 12, y - 42);
+    ctx.fill();
+  });
+  label('ARENA', x, y + r * 0.62 + 26, '#ffffff', 14);
+};
+
+const drawLamp = (ctx: CanvasRenderingContext2D, x: number, y: number) => {
+  ctx.fillStyle = 'rgba(30, 40, 60, 0.2)';
+  ctx.fillRect(x - 2, y, 10, 4);
+  ctx.fillStyle = '#2b2f3a';
+  ctx.fillRect(x - 2, y - 34, 4, 36);
+  ctx.fillRect(x - 6, y - 40, 12, 8);
+  ctx.fillStyle = '#ffe082';
+  ctx.fillRect(x - 4, y - 38, 8, 4);
+  glow(ctx, x, y - 36, 26, '#ffe082', 0.35);
+};
+
+type Fallen = {
+  x: number;
+  y: number;
+  ang: number;
+  turn: number;
+  cls: Cls;
+  looks: Looks;
+};
+
+const fallenCache = new Map<string, Fallen[]>();
+const FALLEN_CLASSES: Cls[] = ['damage', 'tank', 'healer'];
+
+/** Fallen adventurers scattered over a dangerous area, same spots every time */
+const regionFallen = (region: (typeof REGIONS)[number], index: number) => {
+  const cached = fallenCache.get(region.id);
+  if (cached) return cached;
+  const list: Fallen[] = [];
+  if (!region.safe && region.id !== 'start') {
+    const random = mulberry(index * 97 + 13);
+    const count = Math.max(3, Math.round((region.w * region.h) / 7e5));
+    for (let i = 0; i < count * 6 && list.length < count; i++) {
+      const x = region.x + 80 + random() * (region.w - 160);
+      const y = region.y + 80 + random() * (region.h - 160);
+      if (!isWalkable(x, y) || nearRoad(region, { x, y }, 90)) continue;
+      list.push({
+        x,
+        y,
+        ang: random() * Math.PI * 2,
+        turn: random() * Math.PI * 2,
+        cls: FALLEN_CLASSES[Math.floor(random() * 3)],
+        looks: folkLooks(Math.floor(random() * 50)),
+      });
+    }
+  }
+  fallenCache.set(region.id, list);
+  return list;
+};
+
+const drawFallen = (ctx: CanvasRenderingContext2D, f: Fallen, now: number) => {
+  const weapon = weaponSprite(f.cls, null);
+  ctx.save();
+  ctx.translate(f.x + 22, f.y + 14);
+  ctx.rotate(f.turn);
+  ctx.drawImage(
+    weapon,
+    (-weapon.width * PX) / 2,
+    (-weapon.height * PX) / 2,
+    weapon.width * PX,
+    weapon.height * PX,
+  );
+  ctx.restore();
+  drawPose(
+    ctx,
+    {
+      id: `fallen:${Math.round(f.x)}:${Math.round(f.y)}`,
+      x: f.x,
+      y: f.y,
+      hp: 0,
+      ang: f.ang,
+      sprite: abakuSprite(f.looks, {}, f.ang),
+      size: 16 * PX,
+      lying: true,
+      alpha: 0.9,
+    },
+    now,
+  );
+  ctx.fillStyle = '#f4f7fb';
+  ctx.fillRect(f.x - 10, f.y + 2, 6, 3);
+  ctx.fillRect(f.x + 4, f.y - 4, 5, 3);
+};
+
+type Room = {
+  bg: string;
+  floor: Floor;
+  rim: string;
+  pillar: PillarKind;
+};
+
+/** Miniboss rooms in front of each hard mode boss */
+const MINI_ROOMS: Partial<Record<RaidKind, Room>> = {
+  mecha: {
+    bg: '#07090d',
+    floor: {
+      tile: 64,
+      a: '#3a414c',
+      b: '#323840',
+      grout: '#15181d',
+      style: 'plates',
+    },
+    rim: '#59616d',
+    pillar: 'metal',
+  },
+  troll: {
+    bg: '#0a0806',
+    floor: {
+      tile: 72,
+      a: '#3b342c',
+      b: '#342e27',
+      grout: '#17130f',
+      style: 'flag',
+    },
+    rim: '#4a3f33',
+    pillar: 'stalagmite',
+  },
+  hjort: {
+    bg: '#040a08',
+    floor: {
+      tile: 80,
+      a: '#1c2b24',
+      b: '#18261f',
+      grout: '#0b1410',
+      style: 'flag',
+    },
+    rim: '#24382e',
+    pillar: 'crystal',
+  },
+  dragon6: {
+    bg: '#06101a',
+    floor: {
+      tile: 90,
+      a: '#bfe3f5',
+      b: '#a9d6ee',
+      grout: '#6aa7c9',
+      style: 'ice',
+    },
+    rim: '#7fb8d8',
+    pillar: 'ice',
+  },
+};
+
+/** Spots spread over the arena that stay put from frame to frame */
+const arenaSpots = (count: number, seed: number) =>
+  Array.from({ length: count }, (_, i) => {
+    const a = tileNoise(i, seed) * Math.PI * 2;
+    const r = Math.sqrt(tileNoise(seed, i)) * (ARENA.r - 40);
+    return { x: ARENA.x + Math.cos(a) * r, y: ARENA.y + Math.sin(a) * r, i };
+  });
+
+const drawLedge = (
+  ctx: CanvasRenderingContext2D,
+  game: Game,
+  now: number,
+  view: View,
+) => {
+  const sky = ctx.createLinearGradient(0, 0, 0, ARENA.h);
+  sky.addColorStop(0, '#0d1424');
+  sky.addColorStop(1, '#1f2b45');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, ARENA.w, ARENA.h);
+  ctx.save();
+  ctx.globalAlpha = 0.25;
+  ctx.fillStyle = '#cfd8e3';
+  for (let i = 0; i < 8; i++) {
+    const x = ((i * 190 + now * 18) % (ARENA.w + 200)) - 100;
+    disc(ctx, x, 80 + ((i * 137) % (ARENA.h - 160)), 90, 26);
+    ctx.fill();
+  }
+  ctx.restore();
+  const r = game.raid!.arenaR;
+  drawFloor(ctx, view, r, {
+    tile: 70,
+    a: '#7a6f66',
+    b: '#6d635b',
+    grout: '#3e3732',
+    style: 'flag',
+  });
+  drawRim(ctx, r, '#4e443d', 18);
+};
+
+const drawMiniRoom = (
+  ctx: CanvasRenderingContext2D,
+  game: Game,
+  now: number,
+  view: View,
+) => {
+  const kind = game.raid!.kind;
+  if (kind === 'redet') {
+    drawLedge(ctx, game, now, view);
+    return;
+  }
+  const room = MINI_ROOMS[kind] ?? MINI_ROOMS.mecha!;
+  ctx.fillStyle = room.bg;
+  ctx.fillRect(0, 0, ARENA.w, ARENA.h);
+  drawFloor(ctx, view, ARENA.r + 28, room.floor);
+  ctx.save();
+  if (kind === 'mecha') {
+    [-200, 200].forEach((y, k) => {
+      ctx.fillStyle = '#1d2128';
+      ctx.fillRect(ARENA.x - ARENA.r, ARENA.y + y - 30, ARENA.r * 2, 60);
+      ctx.fillStyle = '#f2c94c';
+      const shift = (((now * 60 * (k ? -1 : 1)) % 80) + 80) % 80;
+      for (
+        let x = ARENA.x - ARENA.r - 80 + shift;
+        x < ARENA.x + ARENA.r;
+        x += 80
+      ) {
+        ctx.beginPath();
+        ctx.moveTo(x, ARENA.y + y - 18);
+        ctx.lineTo(x + 18, ARENA.y + y);
+        ctx.lineTo(x, ARENA.y + y + 18);
+        ctx.lineTo(x + 8, ARENA.y + y);
+        ctx.fill();
+      }
+    });
+  } else if (kind === 'troll') {
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2;
+      const x = ARENA.x + Math.cos(a) * (ARENA.r - 20);
+      const y = ARENA.y + Math.sin(a) * (ARENA.r - 20);
+      glow(ctx, x, y, 70, '#ffb74d', 0.35 + 0.08 * Math.sin(now * 5 + i));
+      square(ctx, x, y, PX * 3, '#ffcc80');
+    }
+  } else if (kind === 'hjort') {
+    arenaSpots(18, 7).forEach(({ x, y, i }) => {
+      const color = i % 2 ? '#5fe0c0' : '#b77bff';
+      glow(ctx, x, y, 40, color, 0.4 + 0.15 * Math.sin(now * 2 + i));
+      square(ctx, x, y + 4, PX * 2, '#e8f0ff');
+      square(ctx, x, y - 2, PX * 3, color);
+    });
+  } else {
+    ctx.strokeStyle = 'rgba(40, 90, 130, 0.55)';
+    ctx.lineWidth = 3;
+    arenaSpots(9, 3).forEach(({ x, y, i }) => {
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + 60 * Math.cos(i), y + 60 * Math.sin(i));
+      ctx.lineTo(x + 30 * Math.cos(i * 2), y + 90 * Math.sin(i * 3));
+      ctx.stroke();
+    });
+  }
+  ctx.restore();
+  drawRim(ctx, ARENA.r + 28, room.rim, 30);
+  drawPillars(ctx, ARENA.r + 40, 12, room.pillar, now);
+};
+
+/** Hard mode boss rooms, each its own place */
+const drawHmMain = (
+  ctx: CanvasRenderingContext2D,
+  game: Game,
+  now: number,
+  view: View,
+) => {
+  const kind = game.raid!.kind;
+  const room = HM_ROOMS[kind];
+  if (!room) return false;
+  ctx.fillStyle = room.bg;
+  ctx.fillRect(0, 0, ARENA.w, ARENA.h);
+  drawFloor(ctx, view, ARENA.r + 28, room.floor);
+  ctx.save();
+  if (kind === 'mecha') {
+    ctx.beginPath();
+    ctx.arc(ARENA.x, ARENA.y, ARENA.r + 28, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.strokeStyle = '#ff3d3d';
+    ctx.lineWidth = 2;
+    ctx.globalAlpha = 0.25 + 0.1 * Math.sin(now * 2);
+    for (let d = -ARENA.r; d <= ARENA.r; d += 90) {
+      ctx.beginPath();
+      ctx.moveTo(ARENA.x + d, ARENA.y - ARENA.r);
+      ctx.lineTo(ARENA.x + d, ARENA.y + ARENA.r);
+      ctx.moveTo(ARENA.x - ARENA.r, ARENA.y + d);
+      ctx.lineTo(ARENA.x + ARENA.r, ARENA.y + d);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    glow(ctx, ARENA.x, ARENA.y, 170, '#ff3d3d', 0.35 + 0.1 * Math.sin(now * 3));
+    [440, 360, 300].forEach((r, i) => {
+      ctx.globalAlpha = 0.35 + 0.2 * Math.sin(now * 3 + i);
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(ARENA.x, ARENA.y, r, 0, Math.PI * 2);
+      ctx.stroke();
+    });
+  } else if (kind === 'troll') {
+    ctx.strokeStyle = '#ff8a3d';
+    ctx.lineWidth = 4;
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * Math.PI * 2;
+      ctx.globalAlpha = 0.4 + 0.25 * Math.sin(now * 2 + i);
+      ctx.beginPath();
+      ctx.moveTo(ARENA.x + Math.cos(a) * 80, ARENA.y + Math.sin(a) * 80);
+      ctx.lineTo(
+        ARENA.x + Math.cos(a + 0.2) * 260,
+        ARENA.y + Math.sin(a + 0.2) * 260,
+      );
+      ctx.lineTo(
+        ARENA.x + Math.cos(a - 0.1) * (ARENA.r - 30),
+        ARENA.y + Math.sin(a - 0.1) * (ARENA.r - 30),
+      );
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    for (let i = 0; i < 30; i++) {
+      const a = (i / 30) * Math.PI * 2;
+      const r = ARENA.r + 6 + (i % 3) * 6;
+      square(
+        ctx,
+        ARENA.x + Math.cos(a) * r,
+        ARENA.y + Math.sin(a) * r,
+        PX * (2 + (i % 2)),
+        i % 3 ? '#f2c94c' : '#c8961c',
+      );
+    }
+    const tx = ARENA.x;
+    const ty = ARENA.y - ARENA.r - 10;
+    ctx.fillStyle = '#3e3a36';
+    ctx.fillRect(tx - 70, ty - 70, 140, 80);
+    ctx.fillStyle = '#55504a';
+    ctx.fillRect(tx - 50, ty - 40, 100, 50);
+    ctx.fillStyle = '#c8961c';
+    ctx.fillRect(tx - 70, ty - 74, 140, 6);
+  } else if (kind === 'hjort') {
+    arenaSpots(60, 11).forEach(({ x, y, i }) =>
+      square(ctx, x, y, PX * (i % 3 ? 1 : 2), 'rgba(240, 248, 255, 0.55)'),
+    );
+    HJORT_COLORS.forEach((color, i) => {
+      ctx.globalAlpha = 0.2 + 0.08 * Math.sin(now * 0.7 + i);
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      for (let x = -ARENA.r; x <= ARENA.r; x += 40) {
+        const y =
+          ARENA.y - 260 + i * 90 + Math.sin(x / 120 + now * 0.8 + i) * 50;
+        if (x === -ARENA.r) ctx.moveTo(ARENA.x + x, y);
+        else ctx.lineTo(ARENA.x + x, y);
+      }
+      for (let x = ARENA.r; x >= -ARENA.r; x -= 40) {
+        const y =
+          ARENA.y - 200 + i * 90 + Math.sin(x / 140 + now * 0.6 + i) * 40;
+        ctx.lineTo(ARENA.x + x, y);
+      }
+      ctx.closePath();
+      ctx.fill();
+    });
+  } else {
+    ctx.strokeStyle = '#e8eef2';
+    ctx.lineWidth = 4;
+    arenaSpots(10, 5).forEach(({ x, y, i }) => {
+      ctx.beginPath();
+      ctx.moveTo(x - 18, y);
+      ctx.lineTo(x + 18, y + (i % 2 ? 6 : -6));
+      ctx.stroke();
+      disc(ctx, x - 20, y, 5);
+      ctx.fillStyle = '#e8eef2';
+      ctx.fill();
+    });
+    for (let i = 0; i < 60; i++) {
+      const a = (i / 60) * Math.PI * 2 + now * (0.4 + (i % 5) * 0.05);
+      const r = ARENA.r - 30 + (i % 7) * 12;
+      square(
+        ctx,
+        ARENA.x + Math.cos(a) * r,
+        ARENA.y + Math.sin(a) * r,
+        PX * 2,
+        '#ffffff',
+      );
+    }
+  }
+  ctx.restore();
+  drawRim(ctx, ARENA.r + 28, room.rim, 28);
+  drawPillars(ctx, ARENA.r + 40, 12, room.pillar, now);
+  if (kind === 'mecha') drawMechaProps(ctx, game, now);
+  return true;
+};
+
+const HM_ROOMS: Partial<Record<RaidKind, Room>> = {
+  mecha: {
+    bg: '#050608',
+    floor: {
+      tile: 80,
+      a: '#22252b',
+      b: '#1d2025',
+      grout: '#0c0d10',
+      style: 'plates',
+    },
+    rim: '#3a1f22',
+    pillar: 'metal',
+  },
+  troll: {
+    bg: '#080605',
+    floor: {
+      tile: 84,
+      a: '#3a2f26',
+      b: '#33291f',
+      grout: '#1a130e',
+      style: 'flag',
+    },
+    rim: '#2e241c',
+    pillar: 'stalagmite',
+  },
+  hjort: {
+    bg: '#03060c',
+    floor: {
+      tile: 80,
+      a: '#1a2a2e',
+      b: '#172529',
+      grout: '#0d1618',
+      style: 'flag',
+    },
+    rim: '#2c3d4a',
+    pillar: 'crystal',
+  },
+  dragon6: {
+    bg: '#050a12',
+    floor: {
+      tile: 96,
+      a: '#1a2c42',
+      b: '#172739',
+      grout: '#2f5a80',
+      style: 'ice',
+    },
+    rim: '#5a7f9e',
+    pillar: 'ice',
+  },
+};
+
+const PATH_ROOMS: Partial<Record<RaidKind, Room>> = {
+  mecha: { ...MINI_ROOMS.mecha!, bg: '#0a0c10', rim: '#2a3038' },
+  troll: {
+    bg: '#0b0806',
+    floor: {
+      tile: 64,
+      a: '#4a3b2c',
+      b: '#433526',
+      grout: '#1f1812',
+      style: 'flag',
+    },
+    rim: '#2b2118',
+    pillar: 'stalagmite',
+  },
+  hjort: {
+    bg: '#030805',
+    floor: {
+      tile: 70,
+      a: '#22311f',
+      b: '#1d2b1b',
+      grout: '#0e160d',
+      style: 'flag',
+    },
+    rim: '#0f1a0e',
+    pillar: 'crystal',
+  },
+  dragon6: { ...MINI_ROOMS.dragon6!, rim: '#a9d6ee' },
+  bakeri: {
+    bg: '#2a1a10',
+    floor: {
+      tile: 64,
+      a: '#e8dcc8',
+      b: '#ddd0b8',
+      grout: '#a89070',
+      style: 'flag',
+    },
+    rim: '#6b4a3a',
+    pillar: 'metal',
+  },
+  redet: {
+    bg: '#1f2b45',
+    floor: {
+      tile: 70,
+      a: '#7a6f66',
+      b: '#6d635b',
+      grout: '#3e3732',
+      style: 'flag',
+    },
+    rim: '#4e443d',
+    pillar: 'stalagmite',
+  },
+};
+
+/** The narrow corridor between the miniboss and the boss */
+const drawPath = (
+  ctx: CanvasRenderingContext2D,
+  game: Game,
+  now: number,
+  view: View,
+) => {
+  const kind = game.raid!.kind;
+  const room = PATH_ROOMS[kind] ?? PATH_ROOMS.mecha!;
+  const left = ARENA.x - PATH.w / 2;
+  const top = ARENA.y - PATH.h / 2;
+  ctx.fillStyle = room.bg;
+  ctx.fillRect(0, 0, ARENA.w, ARENA.h);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(left, top, PATH.w, PATH.h);
+  ctx.clip();
+  drawFloor(ctx, view, ARENA.r + 600, room.floor);
+  if (kind === 'troll') {
+    ctx.strokeStyle = '#8d8d8d';
+    ctx.lineWidth = 4;
+    [-30, 30].forEach((dy) => {
+      ctx.beginPath();
+      ctx.moveTo(left, ARENA.y + dy);
+      ctx.lineTo(left + PATH.w, ARENA.y + dy);
+      ctx.stroke();
+    });
+    ctx.fillStyle = '#5d4037';
+    for (let x = left; x < left + PATH.w; x += 40)
+      ctx.fillRect(x, ARENA.y - 40, 10, 80);
+  }
+  ctx.restore();
+  const wall = (y: number, h: number) => {
+    ctx.fillStyle = room.rim;
+    ctx.fillRect(left - 30, y, PATH.w + 60, h);
+  };
+  if (kind === 'redet') {
+    wall(top - 60, 60);
+    ctx.fillStyle = 'rgba(207, 216, 227, 0.25)';
+    for (let i = 0; i < 6; i++) {
+      disc(
+        ctx,
+        ((i * 210 + now * 20) % (ARENA.w + 200)) - 100,
+        top + PATH.h + 120 + (i % 3) * 60,
+        90,
+        24,
+      );
+      ctx.fill();
+    }
+  } else {
+    wall(top - 60, 60);
+    wall(top + PATH.h, 60);
+  }
+  for (let x = left + 40; x < left + PATH.w; x += 120) {
+    [top - 30, top + PATH.h + 30].forEach((y, k) => {
+      if (kind === 'redet' && k) return;
+      if (kind === 'mecha') {
+        const on = Math.floor(now * 2 + x / 120) % 2 === 0;
+        glow(ctx, x, y, 30, on ? '#ff3d3d' : '#f2c94c', 0.6);
+        square(ctx, x, y, PX * 2, on ? '#ff8a80' : '#fff59d');
+      } else if (kind === 'troll') {
+        glow(ctx, x, y, 50, '#ffb74d', 0.4 + 0.08 * Math.sin(now * 5 + x));
+        square(ctx, x, y, PX * 3, '#ffcc80');
+      } else if (kind === 'hjort') {
+        ctx.fillStyle = '#0b140a';
+        ctx.beginPath();
+        ctx.moveTo(x - 40, y + 30);
+        ctx.lineTo(x, y - 50);
+        ctx.lineTo(x + 40, y + 30);
+        ctx.fill();
+        glow(
+          ctx,
+          x + 30,
+          k ? y - 40 : y + 40,
+          26,
+          x % 240 ? '#5fe0c0' : '#b77bff',
+          0.5,
+        );
+      } else if (isDragonRaid(kind)) {
+        ctx.fillStyle = '#cfefff';
+        ctx.beginPath();
+        ctx.moveTo(x - 30, y);
+        ctx.lineTo(x, k ? y - 40 : y + 40);
+        ctx.lineTo(x + 30, y);
+        ctx.fill();
+      }
+    });
+  }
+  const done =
+    !game.raid!.adds.some((add) => !add.dead) &&
+    (game.raid!.hm?.wave ?? 0) >=
+      (pathOf(kind, game.raid!.bakeri?.stage)?.waves.length ?? 3);
+  ctx.fillStyle = done ? '#ffe27a' : '#3e2723';
+  ctx.fillRect(left + PATH.w, top + PATH.h / 2 - 70, 24, 140);
+};
+
+const drawRaidArena = (
   ctx: CanvasRenderingContext2D,
   game: Game,
   now: number,
@@ -2987,11 +4344,81 @@ const drawGround = (
       drawBakeriArena(ctx, game, now, view);
       return;
     }
+    if (game.raid.kind === 'hjort') {
+      drawHjortArena(ctx, now, view);
+      return;
+    }
+    if (game.raid.kind === 'redet') {
+      drawNest(ctx, now, view);
+      return;
+    }
     drawIceCastle(ctx, game, now, view);
+  }
+};
+
+/** The nest: one half smoulders, the other is frozen, like the claws */
+const drawNest = (ctx: CanvasRenderingContext2D, now: number, view: View) => {
+  ctx.fillStyle = '#120c0e';
+  ctx.fillRect(0, 0, ARENA.w, ARENA.h);
+  drawFloor(ctx, view, ARENA.r + 28, {
+    tile: 76,
+    a: '#5b4636',
+    b: '#4f3d2f',
+    grout: '#2a1f18',
+    style: 'flag',
+  });
+  ctx.save();
+  [
+    { from: Math.PI / 2, color: '#ff7043' },
+    { from: -Math.PI / 2, color: '#7fd8ff' },
+  ].forEach(({ from, color }, i) => {
+    ctx.globalAlpha = 0.16 + 0.05 * Math.sin(now * 1.5 + i * 2);
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(ARENA.x, ARENA.y);
+    ctx.arc(ARENA.x, ARENA.y, ARENA.r + 28, from, from + Math.PI);
+    ctx.closePath();
+    ctx.fill();
+  });
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = '#6d4c41';
+  ctx.lineWidth = 6;
+  for (let i = 0; i < 48; i++) {
+    const a = (i / 48) * Math.PI * 2;
+    const r = ARENA.r + 20 + (i % 3) * 8;
+    ctx.beginPath();
+    ctx.moveTo(ARENA.x + Math.cos(a) * r, ARENA.y + Math.sin(a) * r);
+    ctx.lineTo(
+      ARENA.x + Math.cos(a + 0.22) * (r + 14),
+      ARENA.y + Math.sin(a + 0.22) * (r + 14),
+    );
+    ctx.stroke();
+  }
+  ctx.restore();
+  drawRim(ctx, ARENA.r + 40, '#5d4037', 20);
+};
+
+const drawGround = (
+  ctx: CanvasRenderingContext2D,
+  game: Game,
+  now: number,
+  view: View,
+) => {
+  if (game.raid) {
+    if (game.raid.hm?.room === 'mini') {
+      drawMiniRoom(ctx, game, now, view);
+      return;
+    }
+    if (game.raid.hm?.room === 'path') {
+      drawPath(ctx, game, now, view);
+      return;
+    }
+    if (game.raid.hm && drawHmMain(ctx, game, now, view)) return;
+    drawRaidArena(ctx, game, now, view);
     return;
   }
   if (game.duel) {
-    drawDuelArena(ctx, now, view);
+    drawDuelArena(ctx, now, view, game.duel.mode);
     return;
   }
   ctx.fillStyle = '#1b2433';
@@ -3119,6 +4546,9 @@ const drawGround = (
     regionDecor(region, index).forEach((d) => {
       if (inView(d.x, d.y)) drawDecor(ctx, region.decor, d);
     });
+    regionFallen(region, index).forEach((f) => {
+      if (inView(f.x, f.y)) drawFallen(ctx, f, now);
+    });
 
     const river = obstaclesIn(region.id).filter(
       (o) => o.kind === 'river' && inView(o.x, o.y),
@@ -3207,6 +4637,34 @@ const drawGround = (
   const tx = TOWN.x + TOWN.w / 2;
   const ty = TOWN.y + TOWN.h / 2;
 
+  (
+    [
+      [-470, -640, '#8d6e63', '#1e6fd9'],
+      [-230, -650, '#6d4c41', '#c62828'],
+      [60, -640, '#795548', '#f2c94c'],
+      [300, -650, '#5d4037', '#3c9a3c'],
+      [-480, 480, '#6d4c41', '#3c9a3c'],
+      [-240, 490, '#8d6e63', '#7e57c2'],
+      [90, 480, '#5d4037', '#1e6fd9'],
+    ] as const
+  ).forEach(([x, y, wall, roof]) =>
+    drawHouse(ctx, tx + x, ty + y, 150, 90, wall, roof),
+  );
+  (
+    [
+      [-430, -400],
+      [430, -400],
+      [-430, 410],
+      [430, 410],
+      [-160, 410],
+      [160, 410],
+      [-160, -400],
+      [160, -400],
+    ] as const
+  ).forEach(([x, y]) => drawLamp(ctx, tx + x, ty + y));
+
+  drawTownArena(ctx, now);
+
   drawHouse(ctx, tx - 280, ty + 80, 160, 100, '#8d6e63', '#b71c1c');
   drawHouse(ctx, tx + 120, ty + 80, 160, 100, '#6d4c41', '#1e6fd9');
   drawHouse(ctx, tx - 270, ty - 220, 150, 100, '#795548', '#3c9a3c');
@@ -3227,6 +4685,32 @@ const drawGround = (
   label('AUKSJON', tx, ty + 196, '#ffffff', 12);
 
   VILLAGERS.forEach((villager) => {
+    if (villager.id === 'hjort') {
+      if (!game.hasSeen('skumring')) return;
+      glow(
+        ctx,
+        villager.x,
+        villager.y,
+        70 + Math.sin(now * 2) * 6,
+        '#5fe0a0',
+        0.35,
+      );
+      const { top } = drawPose(
+        ctx,
+        {
+          id: 'villager:hjort',
+          x: villager.x,
+          y: villager.y,
+          hp: 1,
+          ang: 0,
+          sprite: paint('stag', STAG.rows, STAG.palette),
+          size: 16 * 5,
+        },
+        now,
+      );
+      label(villager.name, villager.x, top - 6, '#5fe0a0', 11);
+      return;
+    }
     const ang = Math.atan2(game.y - villager.y, game.x - villager.x);
     const { top } = drawPose(
       ctx,
@@ -3246,6 +4730,25 @@ const drawGround = (
       now,
     );
     label(villager.name, villager.x, top - 6, '#ffe066', 11);
+  });
+
+  TOWN_FOLK.forEach((folk, i) => {
+    const at = game.folkAt(i);
+    const { top } = drawPose(
+      ctx,
+      {
+        id: `folk:${i}`,
+        x: at.x,
+        y: at.y,
+        hp: 1,
+        ang: at.ang,
+        sprite: abakuSprite(folkLooks(i), {}, at.ang),
+        size: 16 * PX,
+      },
+      now,
+    );
+    label(folk.name, at.x, top - 6, '#ffffff', 10);
+    if (game.talk?.i === i) drawBubble(at.x, at.y - 58, game.talk.line);
   });
 
   label('JULEBYEN', tx, ty + 300, '#ffffff', 22);
@@ -3537,6 +5040,91 @@ type Look = {
   important?: boolean;
 };
 
+const OWL: Art = {
+  rows: [
+    '................',
+    '...k........k...',
+    '...kk......kk...',
+    '....kbbbbbbk....',
+    '...kbbbbbbbbk...',
+    '..kbwwwbbwwwbk..',
+    '..kbwykbbkywbk..',
+    '..kbwwwbbwwwbk..',
+    '..kbbbbnnbbbbk..',
+    '..kbblbnnblbbk..',
+    '..kbllllllllbk..',
+    '..kbllllllllbk..',
+    '...kbllllllbk...',
+    '...kbbllllbbk...',
+    '....kkbbbbkk....',
+    '.....n.n.n.n....',
+  ],
+  palette: {
+    k: '#141018',
+    b: '#6a5acd',
+    w: '#e8f0ff',
+    y: '#ffe27a',
+    l: '#9fd8f3',
+    n: '#f2c94c',
+  },
+};
+
+/** The miniboss guarding the first room of a hard mode raid */
+const miniLook = (raid: Raid, name: string, e: Enemy): Look => {
+  const base = {
+    name: `${name} (${e.lvl})`,
+    barWidth: 140,
+    important: true,
+  };
+  if (raid.kind === 'mecha')
+    return {
+      ...base,
+      sprite: mechaSprite('#4fa3ff'),
+      size: 16 * 5,
+      barColor: '#4fa3ff',
+    };
+  if (raid.kind === 'troll')
+    return {
+      ...base,
+      sprite: paint(
+        'steinvokter',
+        MOB_ART.julegolem.rows,
+        MOB_ART.julegolem.palette,
+      ),
+      size: 16 * 6,
+      barColor: '#9e9e9e',
+    };
+  if (raid.kind === 'redet')
+    return {
+      ...base,
+      sprite: paint('eagle-guard', EAGLE.rows, {
+        ...EAGLE.palette,
+        f: '#8d6e63',
+        F: '#bcaaa4',
+        i: '#8d6e63',
+        I: '#bcaaa4',
+      }),
+      size: 16 * 6,
+      barColor: '#bcaaa4',
+      hover: true,
+    };
+  if (raid.kind === 'hjort')
+    return {
+      ...base,
+      sprite: paint('owl', OWL.rows, OWL.palette),
+      size: 16 * 6,
+      barColor: '#b77bff',
+      hover: true,
+    };
+  return {
+    ...base,
+    sprite: dragonSprite('frost'),
+    size: 20 * 3.5,
+    barColor: '#7fd8ff',
+    hover: true,
+  };
+};
+
 const enemyLook = (e: Enemy, game: Game): Look => {
   const raid = game.raid;
   const name =
@@ -3616,6 +5204,46 @@ const enemyLook = (e: Enemy, game: Game): Look => {
       important: true,
     };
   }
+  if (e.variant === 'cub') {
+    const fire = e.element === 'glod';
+    return {
+      sprite: paint(`cub:${e.element}`, MOB_ART.frostvarg.rows, {
+        ...MOB_ART.frostvarg.palette,
+        w: fire ? '#ffd0a8' : '#e0f7ff',
+        l: fire ? '#ff8a3d' : '#7fd8ff',
+        d: fire ? '#b23c17' : '#2c7be5',
+        K: fire ? '#ffd54f' : '#e0f7ff',
+      }),
+      size: 16 * 4,
+      name,
+      barColor: fire ? '#ff7043' : '#7fd8ff',
+      barWidth: 80,
+      side: true,
+      important: true,
+    };
+  }
+  if (e.variant === 'iceblock') {
+    return {
+      sprite: sealSprite('frost'),
+      size: 16 * 4,
+      name,
+      barColor: '#7fd8ff',
+      barWidth: 80,
+      important: true,
+    };
+  }
+  if (e.variant === 'crystal') {
+    const color = e.crystal ?? 0;
+    return {
+      sprite: sealSprite((['aurora', 'frost', 'storm'] as const)[color]),
+      size: 16 * 4,
+      name,
+      barColor: HJORT_COLORS[color],
+      barWidth: 80,
+      hover: true,
+      important: true,
+    };
+  }
   if (e.variant === 'mecha-bot') {
     const core = name.includes('Laser')
       ? '#ff4d4d'
@@ -3631,8 +5259,20 @@ const enemyLook = (e: Enemy, game: Game): Look => {
       important: true,
     };
   }
+  if (e.kind === 'boss' && raid && raid.hm?.room === 'mini' && e === raid.boss)
+    return miniLook(raid, name, e);
   if (e.kind === 'boss' && raid) {
     const enraged = raid.boss.enraged;
+    if (raid.kind === 'redet')
+      return {
+        sprite: paint('eagle', EAGLE.rows, EAGLE.palette),
+        size: 16 * 9,
+        name: `${name} (${e.lvl})`,
+        barColor: enraged ? '#ff4d4d' : '#ff7043',
+        barWidth: 160,
+        hover: true,
+        important: true,
+      };
     if (isDragonRaid(raid.kind)) {
       return {
         sprite: vinterdragenSprite(),
@@ -3675,6 +5315,16 @@ const enemyLook = (e: Enemy, game: Game): Look => {
         size: 24 * 5.5,
         name: `${name} (${e.lvl})`,
         barColor: enraged ? '#ff4d4d' : '#8bc34a',
+        barWidth: 150,
+        important: true,
+      };
+    }
+    if (raid.kind === 'hjort') {
+      return {
+        sprite: paint('stag', STAG.rows, STAG.palette),
+        size: 16 * 8,
+        name: `${name} (${e.lvl})`,
+        barColor: '#5fe0a0',
         barWidth: 150,
         important: true,
       };
@@ -3733,6 +5383,11 @@ const drawEnemy = (
   }
   if (boss && raid?.kind === 'mecha') {
     glow(ctx, e.x, e.y, s * 0.75 + Math.sin(now * 5) * 6, '#ff7043', 0.35);
+  }
+  if (boss && raid?.hjort) {
+    const color = HJORT_COLORS[Math.floor(now * 0.8) % HJORT_COLORS.length];
+    const power = Math.min(0.7, 0.3 + raid.hjort.stacks * 0.05);
+    glow(ctx, e.x, e.y, s * 0.7 + Math.sin(now * 3) * 8, color, power);
   }
   if (e.bam && (e.engagedUntil ?? 0) > now) {
     glow(ctx, e.x, e.y, s * 0.9, e.bam.color, 0.4);
@@ -3823,6 +5478,90 @@ const ultTime = (cls: Cls, a: Anim, now: number) => {
     : null;
 };
 
+const HEAVY_END = STORHUGG_WINDUP + 0.45;
+const HEAVY_R = 160;
+const HEAVY_ARC = 1.05;
+
+const heavyTime = (a: Anim, now: number) => {
+  const t = now - a.atkAt;
+  return a.atkSk === 'storhugg' && t >= 0 && t < HEAVY_END ? t : null;
+};
+
+/** Storhugg: a wedge fills up while charging (red only if it can hit you), then the ground splits */
+const drawHeavy = (
+  ctx: CanvasRenderingContext2D,
+  p: PlayerView,
+  t: number,
+  front: boolean,
+  hostile: boolean,
+) => {
+  const from = p.ang - HEAVY_ARC;
+  const to = p.ang + HEAVY_ARC;
+  const color = hostile ? '#ff5252' : '#ffd54f';
+  if (t < STORHUGG_WINDUP) {
+    if (front) return;
+    const charge = t / STORHUGG_WINDUP;
+    ctx.save();
+    ctx.globalAlpha = 0.12 + charge * 0.1;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y);
+    ctx.arc(p.x, p.y, HEAVY_R, from, to);
+    ctx.closePath();
+    ctx.fill();
+    ctx.globalAlpha = 0.25 + charge * 0.3;
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y);
+    ctx.arc(p.x, p.y, HEAVY_R * charge, from, to);
+    ctx.closePath();
+    ctx.fill();
+    ctx.globalAlpha = 0.8;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = PX;
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y);
+    ctx.arc(p.x, p.y, HEAVY_R, from, to);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.restore();
+    glow(ctx, p.x, p.y - 20, 18 + charge * 30, color, 0.3 + charge * 0.5);
+    burst(ctx, p.x, p.y - 20, 1 - charge, 10, 60, [color, '#ffffff'], 5);
+    return;
+  }
+  if (!front) return;
+  const age = (t - STORHUGG_WINDUP) / (HEAVY_END - STORHUGG_WINDUP);
+  ctx.save();
+  ctx.globalAlpha = 0.9 * (1 - age);
+  ctx.fillStyle = age < 0.12 ? '#ffffff' : '#c62828';
+  ctx.beginPath();
+  ctx.arc(p.x, p.y, HEAVY_R, from, to);
+  ctx.arc(p.x, p.y, HEAVY_R * 0.3, to, from, true);
+  ctx.fill();
+  ctx.strokeStyle = '#3e0000';
+  ctx.lineWidth = PX * 2;
+  ctx.globalAlpha = 1 - age;
+  for (let i = 0; i < 5; i++) {
+    const a = from + ((i + 0.5) / 5) * HEAVY_ARC * 2;
+    const length = HEAVY_R * (0.7 + 0.3 * Math.sin(i * 2.3));
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y);
+    for (let k = 1; k <= 4; k++) {
+      const d = (length * k) / 4;
+      const wobble = (k % 2 ? 1 : -1) * 6;
+      ctx.lineTo(
+        p.x + Math.cos(a) * d - Math.sin(a) * wobble,
+        p.y + Math.sin(a) * d + Math.cos(a) * wobble,
+      );
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+  const hx = p.x + Math.cos(p.ang) * HEAVY_R * 0.55;
+  const hy = p.y + Math.sin(p.ang) * HEAVY_R * 0.55;
+  glow(ctx, hx, hy, 70, '#ff5252', 0.6 * (1 - age));
+  burst(ctx, hx, hy, age, 24, 110, ['#ff5252', '#ffffff', '#8b0000'], 2, 20);
+};
+
 const drawUlt = (
   ctx: CanvasRenderingContext2D,
   p: PlayerView,
@@ -3875,6 +5614,18 @@ const drawUlt = (
 };
 
 const weaponPose = (cls: Cls, a: Anim, now: number, block: boolean) => {
+  const heavy = heavyTime(a, now);
+  if (heavy !== null) {
+    if (heavy < STORHUGG_WINDUP) {
+      const lift = (heavy / STORHUGG_WINDUP) ** 0.6;
+      return { turn: 0.9 - lift * 3.5, reach: 4 };
+    }
+    const slam = Math.min(1, (heavy - STORHUGG_WINDUP) / 0.08);
+    return { turn: -2.6 + slam * 2.6, reach: 4 + slam * 12 };
+  }
+  if (a.atkSk === 'kampform' && now - a.atkAt < 0.6) {
+    return { turn: -Math.PI / 2, reach: 6 };
+  }
   const ult = ultTime(cls, a, now);
   if (ult !== null) {
     if (ult < ULT_WINDUP)
@@ -3925,7 +5676,9 @@ const drawWeapon = (
     t >= 0 &&
     t < 1 &&
     a.atkSk !== 'spin' &&
-    a.atkSk !== 'secondary'
+    a.atkSk !== 'secondary' &&
+    a.atkSk !== 'storhugg' &&
+    a.atkSk !== 'kampform'
   ) {
     ctx.fillStyle = `rgba(255, 255, 255, ${0.5 * (1 - t)})`;
     ctx.beginPath();
@@ -3969,11 +5722,15 @@ const drawWeapon = (
   }
 };
 
+const TEAM_COLORS = ['#ff5252', '#4f8dff'];
+
 const drawPlayer = (
   ctx: CanvasRenderingContext2D,
   p: PlayerView,
   isMe: boolean,
   now: number,
+  team?: number,
+  hostile = false,
 ) => {
   const id = `p:${p.id}`;
   const size = 16 * PX;
@@ -4099,11 +5856,24 @@ const drawPlayer = (
     );
   }
   const lunge =
-    a.atkSk === 'ult' && p.cls === 'damage'
+    (a.atkSk === 'ult' && p.cls === 'damage') ||
+    a.atkSk === 'storhugg' ||
+    a.atkSk === 'kampform'
       ? 0
       : 1 - (now - a.atkAt) / SWING_TIME;
   const ult = p.dead ? null : ultTime(p.cls, a, now);
   if (ult !== null) drawUlt(ctx, p, ult, false);
+  const heavy = p.dead ? null : heavyTime(a, now);
+  if (heavy !== null) drawHeavy(ctx, p, heavy, false, hostile);
+  if (team !== undefined) {
+    ctx.save();
+    ctx.globalAlpha = 0.7;
+    ctx.strokeStyle = TEAM_COLORS[team];
+    ctx.lineWidth = PX * 2;
+    disc(ctx, snap(p.x), snap(p.y + size * 0.45), size * 0.45, size * 0.16);
+    ctx.stroke();
+    ctx.restore();
+  }
   const behind = !p.dead && Math.sin(p.ang) < -0.3;
   if (behind) drawWeapon(ctx, p, a, p.x, p.y + 4, now);
   const { top } = drawPose(
@@ -4126,6 +5896,7 @@ const drawPlayer = (
   );
   if (!p.dead && !behind) drawWeapon(ctx, p, a, p.x, p.y + 4, now);
   if (ult !== null) drawUlt(ctx, p, ult, true);
+  if (heavy !== null) drawHeavy(ctx, p, heavy, true, hostile);
   if (!p.dead && (p.weaponUpgrade ?? 0) >= MAX_UPGRADE) {
     for (let i = 0; i < 3; i++) {
       const ang = now * 3.4 + (i * Math.PI * 2) / 3;
@@ -4161,14 +5932,15 @@ const drawPlayer = (
     );
     label(`NIVÅ ${p.lvl}!`, p.x, p.y - 60 - levelAge * 30, '#ffe066', 16);
   }
-  const color = isMe ? '#fff7a8' : '#ffffff';
+  const color =
+    team !== undefined ? TEAM_COLORS[team] : isMe ? '#fff7a8' : '#ffffff';
   nameplate(
     `${p.name} (${p.lvl})`,
     p.x,
     top - 2,
     p.dead ? null : p.hp / p.maxHp,
     40,
-    '#4caf50',
+    team !== undefined ? TEAM_COLORS[team] : '#4caf50',
     color,
     12,
   );
@@ -4203,14 +5975,23 @@ const drawBag = (ctx: CanvasRenderingContext2D, bag: Bag, now: number) => {
 
 const drawBubble = (x: number, y: number, value: string) =>
   later((ctx) => {
-    const line = value.length > 42 ? `${value.slice(0, 40)}…` : value;
+    const words = value.split(' ');
+    const lines = words.reduce<string[]>((rows, word) => {
+      const last = rows[rows.length - 1];
+      if (last !== undefined && `${last} ${word}`.length <= 34)
+        rows[rows.length - 1] = `${last} ${word}`;
+      else rows.push(word);
+      return rows;
+    }, []);
+    if (lines.length > 3) lines.splice(3, lines.length, `${lines[2]}…`);
     ctx.font = '12px sans-serif';
-    const width = ctx.measureText(line).width + 14;
+    const width = Math.max(...lines.map((l) => ctx.measureText(l).width)) + 14;
+    const height = lines.length * 15 + 6;
     ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
     ctx.strokeStyle = 'rgba(0, 0, 0, 0.6)';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.roundRect(x - width / 2, y - 22, width, 20, 6);
+    ctx.roundRect(x - width / 2, y - height - 2, width, height, 6);
     ctx.fill();
     ctx.stroke();
     ctx.beginPath();
@@ -4220,7 +6001,7 @@ const drawBubble = (x: number, y: number, value: string) =>
     ctx.fill();
     ctx.fillStyle = '#222';
     ctx.textAlign = 'center';
-    ctx.fillText(line, x, y - 8);
+    lines.forEach((line, n) => ctx.fillText(line, x, y - height + 11 + n * 15));
   });
 
 const teleShape = (ctx: CanvasRenderingContext2D, t: Telegraph, grow = 1) => {
@@ -4237,6 +6018,28 @@ const teleShape = (ctx: CanvasRenderingContext2D, t: Telegraph, grow = 1) => {
   } else if (t.shape === 'ring') {
     ctx.arc(t.x, t.y, t.r, 0, Math.PI * 2);
     ctx.arc(t.x, t.y, t.r - (t.r - t.r2) * grow, 0, Math.PI * 2, true);
+  } else if (t.shape === 'arc') {
+    const from = t.ang - t.arc / 2;
+    const to = t.ang + t.arc / 2;
+    ctx.arc(t.x, t.y, t.r2 + (t.r - t.r2) * grow, from, to);
+    ctx.arc(t.x, t.y, t.r2, to, from, true);
+    ctx.closePath();
+  } else if (t.shape === 'wave') {
+    const points = wavePoints(t, grow);
+    const side = (sign: number) =>
+      points.map((p, i) => {
+        const next = points[Math.min(i + 1, points.length - 1)];
+        const prev = points[Math.max(i - 1, 0)];
+        const a = Math.atan2(next.y - prev.y, next.x - prev.x);
+        return {
+          x: p.x - Math.sin(a) * (t.w / 2) * sign,
+          y: p.y + Math.cos(a) * (t.w / 2) * sign,
+        };
+      });
+    [...side(1), ...side(-1).reverse()].forEach((p, i) =>
+      i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y),
+    );
+    ctx.closePath();
   } else if (t.shape === 'line') {
     const c = Math.cos(t.ang);
     const s = Math.sin(t.ang);
@@ -4270,7 +6073,11 @@ const drawTelegraph = (
     return;
   }
   const p = Math.max(0, Math.min(1, (now - t.start) / (t.end - t.start)));
-  const rgb = t.toxic ? '120, 255, 110' : '255, 40, 40';
+  const rgb = t.toxic
+    ? '255, 196, 0'
+    : t.unavoidable
+      ? '170, 60, 255'
+      : '255, 40, 40';
   const flash = p > 0.75 ? 0.25 * Math.abs(Math.sin(now * 30)) : 0;
   ctx.fillStyle = `rgba(${rgb}, ${0.16 + flash})`;
   teleShape(ctx, t);
@@ -4290,7 +6097,7 @@ const drawTeleBurst = (
 ) => {
   ctx.save();
   ctx.globalAlpha = 1 - age;
-  ctx.fillStyle = t.toxic ? '#b6ff9e' : age < 0.3 ? '#fff3e0' : '#ff7043';
+  ctx.fillStyle = t.toxic ? '#ffe082' : age < 0.3 ? '#fff3e0' : '#ff7043';
   teleShape(ctx, t);
   ctx.fill('evenodd');
   ctx.restore();
@@ -4322,10 +6129,740 @@ const FX_COLORS: Record<string, string> = {
   slow: '#8fd4ff',
 };
 
+const ring = (
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  r: number,
+  color: string,
+  alpha: number,
+  width = PX * 2,
+) => {
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  disc(ctx, x, y, Math.max(0, r), Math.max(0, r) * 0.62);
+  ctx.stroke();
+  ctx.restore();
+};
+
+const stroke = (
+  ctx: CanvasRenderingContext2D,
+  pts: [number, number][],
+  color: string,
+  width: number,
+  alpha: number,
+) => {
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+  ctx.stroke();
+  ctx.restore();
+};
+
+const spike = (
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  color: string,
+  alpha: number,
+) => {
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(x - width, y);
+  ctx.lineTo(x, y - height);
+  ctx.lineTo(x + width, y);
+  ctx.fill();
+  ctx.restore();
+};
+
+type SkillFx = (
+  ctx: CanvasRenderingContext2D,
+  f: Fx,
+  age: number,
+  t: number,
+  now: number,
+  seed: number,
+) => void;
+
+/** One look per 1/2/3 skill and R ability, so each is easy to tell apart */
+const SKILL_FX: Record<string, SkillFx> = {
+  kampform: (ctx, f, age, t, now, seed) => {
+    glow(ctx, f.x, f.y - 16, 70, '#b71c1c', 0.6 * (1 - t));
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2 + now;
+      const r = 26 + t * 50;
+      stroke(
+        ctx,
+        [
+          [f.x + Math.cos(a) * r, f.y + Math.sin(a) * r * 0.62],
+          [
+            f.x + Math.cos(a) * (r + 16),
+            f.y + Math.sin(a) * (r + 16) * 0.62 - 6,
+          ],
+        ],
+        i % 2 ? '#1a0505' : '#e53935',
+        PX * 2,
+        1 - t,
+      );
+    }
+    square(ctx, f.x - 6, f.y - 44, PX * 2, '#ff1744');
+    square(ctx, f.x + 6, f.y - 44, PX * 2, '#ff1744');
+    burst(ctx, f.x, f.y - 10, t, 14, 60, ['#e53935', '#1a0505'], seed, -40);
+  },
+  warcry: (ctx, f, age, t) => {
+    for (let k = 0; k < 3; k++) {
+      const tk = t * 1.4 - k * 0.2;
+      if (tk > 0 && tk < 1)
+        ring(ctx, f.x, f.y, 24 + tk * 120, '#ff9f1a', 1 - tk, PX * 3);
+    }
+    ctx.save();
+    ctx.globalAlpha = 1 - t;
+    text(ctx, '!', f.x, f.y - 52 - t * 16, '#ff9f1a', 24);
+    ctx.restore();
+  },
+  leap: (ctx, f, age, t, now, seed) => {
+    if (f.tx !== undefined && f.ty !== undefined && t < 0.5) {
+      const arc: [number, number][] = [];
+      for (let i = 0; i <= 12; i++) {
+        const k = i / 12;
+        arc.push([
+          f.tx + (f.x - f.tx) * k,
+          f.ty + (f.y - f.ty) * k - Math.sin(k * Math.PI) * 70,
+        ]);
+      }
+      stroke(ctx, arc, '#ffe0b2', PX * 2, 0.7 * (1 - t * 2));
+    }
+    ring(ctx, f.x, f.y + 10, 30 + t * 80, '#8d6e63', 1 - t, PX * 3);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + seed;
+      stroke(
+        ctx,
+        [
+          [f.x, f.y + 10],
+          [f.x + Math.cos(a) * 26, f.y + 10 + Math.sin(a) * 16],
+          [f.x + Math.cos(a + 0.3) * 48, f.y + 10 + Math.sin(a + 0.3) * 30],
+        ],
+        '#4e342e',
+        PX * 2,
+        1 - t,
+      );
+    }
+    burst(ctx, f.x, f.y + 10, t, 16, 60, ['#bcaaa4', '#ffffff'], seed, 30);
+  },
+  adrenaline: (ctx, f, age, t, now, seed) => {
+    [0, 0.22].forEach((delay) => {
+      const tk = (t - delay) / 0.5;
+      if (tk > 0 && tk < 1)
+        ring(ctx, f.x, f.y, 18 + tk * 46, '#e53935', 1 - tk, PX * 3);
+    });
+    glow(ctx, f.x, f.y - 16, 40, '#ff1744', 0.5 * (1 - t));
+    burst(ctx, f.x, f.y - 20, t, 10, 40, ['#b71c1c', '#ff5252'], seed, -50);
+  },
+  stance: (ctx, f, age, t) => {
+    const r = t < 0.35 ? 80 - (t / 0.35) * 44 : 36;
+    const alpha = 1 - Math.max(0, t - 0.35) / 0.65;
+    ring(ctx, f.x, f.y, r, '#b0bec5', alpha, PX * 3);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      square(
+        ctx,
+        f.x + Math.cos(a) * r,
+        f.y + Math.sin(a) * r * 0.62,
+        PX * 3,
+        '#eceff1',
+      );
+      ctx.restore();
+    }
+  },
+  flurry: (ctx, f, age, t, now, seed) => {
+    const a = f.a ?? 0;
+    const mid = { x: f.x + Math.cos(a) * 50, y: f.y + Math.sin(a) * 50 };
+    [-0.5, 0.45].forEach((tilt, i) => {
+      const d = a + Math.PI / 2 + tilt + seed * 0.1;
+      stroke(
+        ctx,
+        [
+          [mid.x - Math.cos(d) * 38, mid.y - Math.sin(d) * 38],
+          [mid.x + Math.cos(d) * 38, mid.y + Math.sin(d) * 38],
+        ],
+        i ? '#ff5252' : '#ffffff',
+        PX * (i ? 3 : 2),
+        1 - t * 4,
+      );
+    });
+  },
+  execute: (ctx, f, age, t) => {
+    const a = f.a ?? 0;
+    const len = 150 * Math.min(1, t * 4);
+    const end = { x: f.x + Math.cos(a) * len, y: f.y + Math.sin(a) * len };
+    stroke(
+      ctx,
+      [
+        [f.x, f.y],
+        [end.x, end.y],
+      ],
+      '#7f0000',
+      PX * 5,
+      1 - t,
+    );
+    stroke(
+      ctx,
+      [
+        [f.x, f.y],
+        [end.x, end.y],
+      ],
+      '#ffffff',
+      PX,
+      1 - t,
+    );
+    const s = 14;
+    stroke(
+      ctx,
+      [
+        [end.x - s, end.y - s],
+        [end.x + s, end.y + s],
+      ],
+      '#ff1744',
+      PX * 3,
+      1 - t,
+    );
+    stroke(
+      ctx,
+      [
+        [end.x + s, end.y - s],
+        [end.x - s, end.y + s],
+      ],
+      '#ff1744',
+      PX * 3,
+      1 - t,
+    );
+  },
+  shadowstep: (ctx, f, age, t) => {
+    if (f.tx === undefined || f.ty === undefined) return;
+    stroke(
+      ctx,
+      [
+        [f.tx, f.ty],
+        [f.x, f.y],
+      ],
+      '#7e57c2',
+      PX * 2,
+      0.8 * (1 - t),
+    );
+    for (let i = 1; i <= 3; i++) {
+      const k = i / 4;
+      ctx.save();
+      ctx.globalAlpha = 0.5 * (1 - t);
+      ctx.fillStyle = '#4527a0';
+      disc(ctx, f.tx + (f.x - f.tx) * k, f.ty + (f.y - f.ty) * k - 14, 12, 16);
+      ctx.fill();
+      ctx.restore();
+    }
+  },
+  shieldthrow: (ctx, f, age) => {
+    const pts = f.pts ?? [];
+    const path: [number, number][] = [[f.x, f.y]];
+    for (let i = 0; i + 1 < pts.length; i += 2) path.push([pts[i], pts[i + 1]]);
+    const legs = path.length - 1;
+    if (legs < 1) return;
+    const along = Math.min(legs, age / 0.15);
+    const leg = Math.min(legs - 1, Math.floor(along));
+    const k = along - leg;
+    const [ax, ay] = path[leg];
+    const [bx, by] = path[leg + 1];
+    const x = ax + (bx - ax) * k;
+    const y = ay + (by - ay) * k;
+    stroke(ctx, [...path.slice(0, leg + 1), [x, y]], '#90caf9', PX, 0.5);
+    ctx.save();
+    ctx.translate(x, y - 10);
+    ctx.rotate(age * 20);
+    ctx.fillStyle = '#5f8fd6';
+    ctx.fillRect(-9, -9, 18, 18);
+    ctx.strokeStyle = '#f2c94c';
+    ctx.lineWidth = PX * 2;
+    ctx.strokeRect(-9, -9, 18, 18);
+    ctx.restore();
+  },
+  banner: (ctx, f, age, t, now) => {
+    const r = f.r ?? 200;
+    const fade = t > 0.92 ? (1 - t) / 0.08 : 1;
+    ctx.save();
+    ctx.globalAlpha = fade * 0.18;
+    ctx.fillStyle = '#f2c94c';
+    disc(ctx, f.x, f.y, r, r * 0.62);
+    ctx.fill();
+    ctx.restore();
+    ctx.save();
+    ctx.setLineDash([PX * 4, PX * 3]);
+    ring(ctx, f.x, f.y, r, '#f2c94c', 0.8 * fade);
+    ctx.restore();
+    ctx.save();
+    ctx.globalAlpha = fade;
+    ctx.fillStyle = '#4a3020';
+    ctx.fillRect(f.x - PX, f.y - 80, PX * 2, 84);
+    ctx.fillStyle = '#d1201b';
+    ctx.beginPath();
+    ctx.moveTo(f.x + PX, f.y - 78);
+    ctx.lineTo(f.x + 34, f.y - 70 + Math.sin(now * 4) * 3);
+    ctx.lineTo(f.x + PX, f.y - 56);
+    ctx.fill();
+    ctx.fillStyle = '#f2c94c';
+    ctx.fillRect(f.x + 8, f.y - 72, PX * 2, PX * 2);
+    ctx.restore();
+  },
+  stoneskin: (ctx, f, age, t) => {
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + age * 4;
+      const r = 60 * (1 - t) + 20;
+      ctx.save();
+      ctx.globalAlpha = 1 - t * 0.5;
+      square(
+        ctx,
+        f.x + Math.cos(a) * r,
+        f.y - 12 + Math.sin(a) * r * 0.62,
+        PX * 4,
+        i % 2 ? '#8d96a6' : '#5d4037',
+      );
+      ctx.restore();
+    }
+    ring(ctx, f.x, f.y, 30, '#8d96a6', t, PX * 3);
+  },
+  lance: (ctx, f, age, t) => {
+    const a = f.a ?? 0;
+    const len = 260 * Math.min(1, t * 5);
+    const side = 10 * (1 - t);
+    const tip = { x: f.x + Math.cos(a) * len, y: f.y + Math.sin(a) * len };
+    ctx.save();
+    ctx.globalAlpha = 1 - t;
+    ctx.fillStyle = '#cfd8dc';
+    ctx.beginPath();
+    ctx.moveTo(f.x - Math.sin(a) * side, f.y + Math.cos(a) * side);
+    ctx.lineTo(tip.x, tip.y);
+    ctx.lineTo(f.x + Math.sin(a) * side, f.y - Math.cos(a) * side);
+    ctx.fill();
+    square(ctx, tip.x, tip.y, PX * 3, '#f2c94c');
+    ctx.restore();
+  },
+  hook: (ctx, f, age) => {
+    const a = f.a ?? 0;
+    const out = age < 0.15 ? age / 0.15 : Math.max(0, 1 - (age - 0.15) / 0.3);
+    if (out <= 0) return;
+    const len = 300 * out;
+    for (let d = 0; d < len; d += 12) {
+      square(
+        ctx,
+        f.x + Math.cos(a) * d,
+        f.y + Math.sin(a) * d,
+        PX * 2,
+        d % 24 ? '#9e9e9e' : '#616161',
+      );
+    }
+    const end = { x: f.x + Math.cos(a) * len, y: f.y + Math.sin(a) * len };
+    stroke(
+      ctx,
+      [
+        [end.x - Math.sin(a) * 10, end.y + Math.cos(a) * 10],
+        [end.x + Math.cos(a) * 8, end.y + Math.sin(a) * 8],
+        [end.x + Math.sin(a) * 10, end.y - Math.cos(a) * 10],
+      ],
+      '#cfd8dc',
+      PX * 2,
+      1,
+    );
+  },
+  dome: (ctx, f, age, t) => {
+    const r = (f.r ?? 300) * Math.min(1, 0.6 + t * 2);
+    ctx.save();
+    ctx.globalAlpha = 0.18 * (1 - t);
+    ctx.fillStyle = '#4fa3ff';
+    disc(ctx, f.x, f.y, r, r * 0.62);
+    ctx.fill();
+    ctx.restore();
+    ring(ctx, f.x, f.y, r, '#90caf9', 1 - t, PX * 3);
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2;
+      ctx.save();
+      ctx.globalAlpha = 1 - t;
+      square(
+        ctx,
+        f.x + Math.cos(a) * r * 0.7,
+        f.y + Math.sin(a) * r * 0.43,
+        PX * 3,
+        '#e3f2fd',
+      );
+      ctx.restore();
+    }
+  },
+  quakewave: (ctx, f, age, t, now, seed) => {
+    const r = f.r ?? 140;
+    const pts: [number, number][] = [];
+    for (let i = 0; i <= 32; i++) {
+      const a = (i / 32) * Math.PI * 2;
+      const jag = r + (i % 2 ? 6 : -6);
+      pts.push([f.x + Math.cos(a) * jag, f.y + Math.sin(a) * jag * 0.62]);
+    }
+    stroke(ctx, pts, '#6d4c41', PX * 4, 1 - t);
+    burst(ctx, f.x, f.y, t, 18, r, ['#8d6e63', '#bcaaa4'], seed, 40);
+  },
+  rage: (ctx, f, age, t, now) => {
+    glow(ctx, f.x, f.y - 20, 50, '#ff3d00', 0.5 * (1 - t));
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2;
+      const rise = ((age * 1.6 + i * 0.13) % 1) * 40;
+      spike(
+        ctx,
+        f.x + Math.cos(a) * 24,
+        f.y + Math.sin(a) * 12 - rise,
+        5,
+        12 + Math.sin(now * 10 + i) * 3,
+        i % 2 ? '#ff7043' : '#d50000',
+        1 - t,
+      );
+    }
+  },
+  rally: (ctx, f, age, t) => {
+    const r = f.r ?? 300;
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      stroke(
+        ctx,
+        [
+          [f.x + Math.cos(a) * 30, f.y + Math.sin(a) * 18],
+          [f.x + Math.cos(a) * r * t, f.y + Math.sin(a) * r * t * 0.62],
+        ],
+        '#f2c94c',
+        PX * 2,
+        1 - t,
+      );
+    }
+    ring(ctx, f.x, f.y, r * t, '#ffe066', 1 - t, PX * 3);
+    glow(ctx, f.x, f.y - 20, 60, '#ffe066', 0.6 * (1 - t));
+  },
+  healbeam: (ctx, f, age, t, now) => {
+    if (f.tx === undefined || f.ty === undefined) return;
+    const pts: [number, number][] = [];
+    for (let i = 0; i <= 16; i++) {
+      const k = i / 16;
+      const wave = Math.sin(k * 12 + now * 20) * 6 * (1 - k);
+      pts.push([f.tx + (f.x - f.tx) * k, f.ty + (f.y - f.ty) * k - 20 + wave]);
+    }
+    stroke(ctx, pts, '#69f0ae', PX * 3, 1 - t);
+    stroke(ctx, pts, '#ffffff', PX, 1 - t);
+    for (let i = 0; i < 4; i++) {
+      const x = f.x - 18 + i * 12;
+      const y = f.y - 30 - ((age * 50 + i * 9) % 40);
+      ctx.save();
+      ctx.globalAlpha = 1 - t;
+      [
+        [0, 0],
+        [-PX * 2, 0],
+        [PX * 2, 0],
+        [0, -PX * 2],
+        [0, PX * 2],
+      ].forEach(([dx, dy]) => square(ctx, x + dx, y + dy, PX * 2, '#69f0ae'));
+      ctx.restore();
+    }
+  },
+  curse: (ctx, f, age, t) => {
+    const a = f.a ?? 0;
+    const arc = f.arc ?? 1.4;
+    const r = (f.r ?? 220) * Math.min(1, t * 3);
+    ctx.save();
+    ctx.globalAlpha = 0.35 * (1 - t);
+    ctx.fillStyle = '#7b1fa2';
+    ctx.beginPath();
+    ctx.moveTo(f.x, f.y);
+    ctx.arc(f.x, f.y, r, a - arc / 2, a + arc / 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+    const sx = f.x + Math.cos(a) * r * 0.6;
+    const sy = f.y + Math.sin(a) * r * 0.6 - 10;
+    ctx.save();
+    ctx.globalAlpha = 1 - t;
+    ctx.fillStyle = '#e1bee7';
+    ctx.fillRect(sx - 10, sy - 10, 20, 16);
+    ctx.fillRect(sx - 6, sy + 6, 12, 6);
+    ctx.fillStyle = '#311b92';
+    ctx.fillRect(sx - 6, sy - 4, 4, 4);
+    ctx.fillRect(sx + 2, sy - 4, 4, 4);
+    ctx.restore();
+  },
+  icedome: (ctx, f, age, t, now, seed) => {
+    const r = (f.r ?? 250) * Math.min(1, 0.6 + t * 2);
+    ctx.save();
+    ctx.globalAlpha = 0.2 * (1 - t);
+    ctx.fillStyle = '#b3e5fc';
+    disc(ctx, f.x, f.y, r, r * 0.62);
+    ctx.fill();
+    ctx.restore();
+    ring(ctx, f.x, f.y, r, '#e1f5fe', 1 - t, PX * 3);
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      spike(
+        ctx,
+        f.x + Math.cos(a) * r,
+        f.y + Math.sin(a) * r * 0.62,
+        4,
+        14,
+        '#9fd8f3',
+        1 - t,
+      );
+    }
+    burst(
+      ctx,
+      f.x,
+      f.y - 20,
+      t,
+      10,
+      r * 0.5,
+      ['#ffffff', '#9fd8f3'],
+      seed,
+      -10,
+    );
+  },
+  snowzone: (ctx, f, age, t) => {
+    const r = f.r ?? 110;
+    const fade = t > 0.9 ? (1 - t) / 0.1 : Math.min(1, age * 4);
+    ctx.save();
+    ctx.globalAlpha = 0.25 * fade;
+    ctx.fillStyle = '#e3f2fd';
+    disc(ctx, f.x, f.y, r, r * 0.62);
+    ctx.fill();
+    ctx.restore();
+    for (let i = 0; i < 22; i++) {
+      const px = f.x + Math.sin(i * 7.3) * r * 0.85 + Math.sin(age * 2 + i) * 6;
+      const fall = (age * 90 + i * 37) % 120;
+      const py = f.y + Math.cos(i * 3.1) * r * 0.45 - 120 + fall;
+      ctx.save();
+      ctx.globalAlpha = fade;
+      square(ctx, px, py, PX * 2, '#ffffff');
+      ctx.restore();
+    }
+  },
+  frostmark: (ctx, f, age, t) => {
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + age;
+      const x = f.x + Math.cos(a) * 22;
+      const y = f.y - 16 + Math.sin(a) * 14;
+      ctx.save();
+      ctx.globalAlpha = 1 - t;
+      ctx.fillStyle = '#9fd8f3';
+      ctx.beginPath();
+      ctx.moveTo(x, y - 7);
+      ctx.lineTo(x + 4, y);
+      ctx.lineTo(x, y + 7);
+      ctx.lineTo(x - 4, y);
+      ctx.fill();
+      ctx.restore();
+    }
+    glow(ctx, f.x, f.y - 16, 36, '#4fa3d8', 0.4 * (1 - t));
+  },
+  lightrain: (ctx, f, age, t) => {
+    const r = f.r ?? 350;
+    const fade = t > 0.9 ? (1 - t) / 0.1 : Math.min(1, age * 3);
+    glow(ctx, f.x, f.y, r * 0.8, '#b9f6ca', 0.25 * fade);
+    for (let i = 0; i < 40; i++) {
+      const px = f.x + Math.sin(i * 5.7) * r * 0.9;
+      const fall = (age * 160 + i * 29) % 140;
+      const py = f.y + Math.cos(i * 2.3) * r * 0.5 - 140 + fall;
+      stroke(
+        ctx,
+        [
+          [px, py],
+          [px, py + 10],
+        ],
+        i % 3 ? '#b9f6ca' : '#fff59d',
+        PX,
+        fade,
+      );
+    }
+  },
+  icefall: (ctx, f, age, t, now, seed) => {
+    const r = f.r ?? 120;
+    if (age < 1) {
+      ctx.save();
+      ctx.globalAlpha = 0.15 + age * 0.35;
+      ctx.fillStyle = '#0d2a40';
+      disc(ctx, f.x, f.y, r * age, r * age * 0.62);
+      ctx.fill();
+      ctx.restore();
+      ring(ctx, f.x, f.y, r, '#9fd8f3', 0.6, PX);
+      if (age > 0.6) {
+        const y = f.y - 260 * (1 - (age - 0.6) / 0.4) - 30;
+        ctx.save();
+        ctx.fillStyle = '#b3e5fc';
+        ctx.fillRect(f.x - 26, y - 26, 52, 52);
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = PX * 2;
+        ctx.strokeRect(f.x - 26, y - 26, 52, 52);
+        ctx.restore();
+      }
+      return;
+    }
+    const k = (age - 1) / 0.6;
+    ring(ctx, f.x, f.y, r * (0.5 + k * 0.6), '#e1f5fe', 1 - k, PX * 4);
+    burst(
+      ctx,
+      f.x,
+      f.y - 10,
+      k,
+      20,
+      r,
+      ['#ffffff', '#9fd8f3', '#4fa3d8'],
+      seed,
+      40,
+    );
+  },
+  deepfreeze: (ctx, f, age, t) => {
+    const r = (f.r ?? 400) * Math.min(1, t * 2);
+    ring(ctx, f.x, f.y, r, '#9fd8f3', 1 - t, PX * 3);
+    for (let i = 0; i < 18; i++) {
+      const a = (i / 18) * Math.PI * 2;
+      spike(
+        ctx,
+        f.x + Math.cos(a) * r,
+        f.y + Math.sin(a) * r * 0.62,
+        5,
+        20,
+        i % 2 ? '#e1f5fe' : '#4fa3d8',
+        1 - t,
+      );
+    }
+  },
+};
+
 const drawFx = (ctx: CanvasRenderingContext2D, f: Fx, now: number) => {
   const age = now - f.at;
   const fade = Math.max(0, 1 - age / 1.2);
   const seed = (f.at * 1000) % 7;
+  if (f.kind === 'quake') return;
+  if (SKILL_FX[f.kind]) {
+    const t = age / (f.dur ?? 1.2);
+    if (t <= 1) SKILL_FX[f.kind](ctx, f, age, t, now, seed);
+    return;
+  }
+  if (f.kind === 'avalanche') {
+    const t = age / AVALANCHE_TIME;
+    if (t > 1) return;
+    const a = f.a ?? 0;
+    const cos = Math.cos(a);
+    const sin = Math.sin(a);
+    const front = AVALANCHE_REACH * Math.min(1, age / 0.45) ** 0.8;
+    const fadeOut = t < 0.55 ? 1 : 1 - (t - 0.55) / 0.45;
+    const at = (d: number, side: number) => ({
+      x: f.x + cos * d - sin * side,
+      y: f.y + sin * d + cos * side,
+    });
+    ctx.save();
+    ctx.globalAlpha = 0.6 * fadeOut;
+    ctx.fillStyle = '#e8f4fb';
+    ctx.beginPath();
+    [at(0, -22), at(front, -70), at(front, 70), at(0, 22)].forEach((p, i) =>
+      i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y),
+    );
+    ctx.closePath();
+    ctx.fill();
+    ctx.globalAlpha = 0.45 * fadeOut;
+    ctx.strokeStyle = '#9fc9e3';
+    ctx.lineWidth = PX;
+    [-44, -18, 12, 38].forEach((side) => {
+      const from = at(0, side * 0.3);
+      const to = at(front * 0.95, side);
+      ctx.beginPath();
+      ctx.moveTo(from.x, from.y);
+      ctx.lineTo(to.x, to.y);
+      ctx.stroke();
+    });
+    ctx.restore();
+    const head = at(front, 0);
+    glow(ctx, head.x, head.y - 10, 100, '#cfe7f5', 0.45 * fadeOut);
+    const tones = ['#ffffff', '#e3f2fb', '#cfe7f5'];
+    for (let i = 0; i < 11; i++) {
+      const side = (i - 5) * 13;
+      const roll = Math.sin(now * 16 + i * 1.7) * 7;
+      const r = Math.max(
+        5,
+        24 + ((i * 7) % 3) * 9 - Math.abs(i - 5) * 2 - t * 12,
+      );
+      const p = at(front - Math.abs(i - 5) * 6 + roll, side);
+      ctx.save();
+      ctx.globalAlpha = fadeOut;
+      ctx.fillStyle = tones[i % 3];
+      disc(ctx, p.x, p.y - 12 - Math.abs(roll), r);
+      ctx.fill();
+      ctx.restore();
+    }
+    burst(
+      ctx,
+      head.x,
+      head.y - 14,
+      (age % 0.3) / 0.3,
+      12,
+      80,
+      ['#ffffff', '#cfe7f5'],
+      seed + Math.floor(age / 0.3),
+      24,
+    );
+    return;
+  }
+  if (f.kind === 'smoke') {
+    const life = age / SMOKE_TIME;
+    if (life > 1) return;
+    const r = (f.r ?? 150) * Math.min(1, age / 0.15);
+    const fadeOut = life > 0.8 ? (1 - life) / 0.2 : 1;
+    ctx.save();
+    ctx.globalAlpha = 0.3 * fadeOut;
+    ctx.fillStyle = '#9e9e9e';
+    disc(ctx, f.x, f.y, r);
+    ctx.fill();
+    ctx.globalAlpha = 0.45 * fadeOut;
+    ctx.fillStyle = '#cfcfcf';
+    for (let i = 0; i < 14; i++) {
+      const a = i * 2.4 + seed;
+      const d = r * (0.2 + 0.6 * (((i * 37) % 10) / 10));
+      const wobble = Math.sin(now * 2 + i) * 4;
+      disc(
+        ctx,
+        f.x + Math.cos(a) * d + wobble,
+        f.y + Math.sin(a) * d * 0.8 - age * 10,
+        16 + (i % 3) * 8,
+      );
+      ctx.fill();
+    }
+    ctx.globalAlpha = 0.85 * fadeOut;
+    ctx.strokeStyle = '#eeeeee';
+    ctx.lineWidth = PX;
+    ctx.setLineDash([8, 6]);
+    disc(ctx, f.x, f.y, r);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = PX * 2;
+    ctx.beginPath();
+    ctx.arc(
+      f.x,
+      f.y,
+      r + PX * 3,
+      -Math.PI / 2,
+      -Math.PI / 2 + Math.PI * 2 * (1 - life),
+    );
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
   if (f.kind === 'impact') {
     ctx.save();
     ctx.globalAlpha = fade * 0.6;
@@ -4347,7 +6884,7 @@ const drawFx = (ctx: CanvasRenderingContext2D, f: Fx, now: number) => {
     return;
   }
   if (f.kind === 'swing') {
-    const t = age / 0.2;
+    const t = age / (f.dur ?? 0.2);
     if (t > 1) return;
     const arc = f.arc ?? 1;
     const r = f.r ?? 60;
@@ -4586,6 +7123,60 @@ let bursts: { t: Telegraph; at: number }[] = [];
 let shake = { power: 0, at: 0 };
 let lastHp = 0;
 
+/** The snowy clearing behind the character select podiums */
+export const drawSelectScene = (canvas: HTMLCanvasElement) => {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  const { width: w, height: h } = canvas;
+  const horizon = h * 0.6;
+  const sky = ctx.createLinearGradient(0, 0, 0, horizon);
+  sky.addColorStop(0, '#081028');
+  sky.addColorStop(0.7, '#2d4a78');
+  sky.addColorStop(1, '#8fb0d6');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, w, horizon);
+  [
+    ['rgba(95, 224, 160, 0.22)', 0.16],
+    ['rgba(183, 123, 255, 0.16)', 0.24],
+  ].forEach(([color, y], i) => {
+    ctx.strokeStyle = color as string;
+    ctx.lineWidth = h * 0.06;
+    ctx.beginPath();
+    ctx.moveTo(-20, h * (y as number));
+    ctx.bezierCurveTo(
+      w * 0.3,
+      h * ((y as number) - 0.1 + i * 0.05),
+      w * 0.6,
+      h * ((y as number) + 0.12),
+      w + 20,
+      h * ((y as number) - 0.04),
+    );
+    ctx.stroke();
+  });
+  const random = mulberry(7);
+  for (let i = 0; i < 90; i++) {
+    ctx.fillStyle = `rgba(255, 255, 255, ${0.3 + random() * 0.6})`;
+    ctx.fillRect(random() * w, random() * horizon * 0.8, 2, 2);
+  }
+  const ground = ctx.createLinearGradient(0, horizon, 0, h);
+  ground.addColorStop(0, '#b9cde2');
+  ground.addColorStop(1, '#eef4fa');
+  ctx.fillStyle = ground;
+  ctx.fillRect(0, horizon, w, h - horizon);
+  for (let x = -20; x < w + 40; x += 26 + random() * 30) {
+    drawDarkPine(ctx, x, horizon + 4 + random() * 10, 1 + random() * 0.8);
+  }
+  for (let x = -40; x < w + 60; x += 60 + random() * 70) {
+    if (x > w * 0.2 && x < w * 0.8) continue;
+    drawTree(ctx, x, h * (0.72 + random() * 0.2), 2.4 + random() * 1.6);
+  }
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+  for (let i = 0; i < 160; i++) {
+    const size = 1 + random() * 3;
+    ctx.fillRect(random() * w, random() * h, size, size);
+  }
+};
+
 export const draw = (canvas: HTMLCanvasElement, game: Game, now: number) => {
   const ctx = canvas.getContext('2d')!;
   const viewW = canvas.width < 700 ? 600 : VIEW_W;
@@ -4601,6 +7192,12 @@ export const draw = (canvas: HTMLCanvasElement, game: Game, now: number) => {
   lastHp = game.hp;
   if (game.fx.some((f) => f.kind === 'ultslash' && now - f.at < 0.05)) {
     shake = { power: 6, at: now };
+  }
+  if (game.fx.some((f) => f.kind === 'quake' && now - f.at < 0.05)) {
+    shake = { power: 12, at: now };
+  }
+  if (game.fx.some((f) => f.kind === 'avalanche' && now - f.at < 0.45)) {
+    shake = { power: Math.max(5, shake.power), at: now };
   }
   const quake = Math.max(0, 1 - (now - shake.at) / 0.3) * shake.power;
   if (quake === 0) shake.power = 0;
@@ -4713,6 +7310,14 @@ export const draw = (canvas: HTMLCanvasElement, game: Game, now: number) => {
       Math.max(windups.get(t.src) ?? 0, Math.min(1, progress)),
     );
   });
+  const teamOf = (id: number) =>
+    game.duel
+      ? game.duel.teams[0].includes(id)
+        ? 0
+        : game.duel.teams[1].includes(id)
+          ? 1
+          : undefined
+      : undefined;
   const players = [...game.remotes.values()].filter(
     (r) => r.zone === game.zone,
   );
@@ -4739,9 +7344,20 @@ export const draw = (canvas: HTMLCanvasElement, game: Game, now: number) => {
     })),
     ...players.map((p) => ({
       y: p.y,
-      paint: () => drawPlayer(b, p, false, now),
+      paint: () =>
+        drawPlayer(
+          b,
+          p,
+          false,
+          now,
+          teamOf(p.id),
+          !game.isAlly(p.id) && game.pvpTargets.some((t) => t.id === p.id),
+        ),
     })),
-    { y: game.y, paint: () => drawPlayer(b, self, true, now) },
+    {
+      y: game.y,
+      paint: () => drawPlayer(b, self, true, now, teamOf(game.uid)),
+    },
   ].sort((a, c) => a.y - c.y);
 
   corpses = corpses.filter((corpse) => now - corpse.at < 0.6);
@@ -4784,9 +7400,12 @@ export const draw = (canvas: HTMLCanvasElement, game: Game, now: number) => {
 
   if (game.raid?.fimbul) drawFimbulMechanics(b, game, now);
   if (game.raid?.troll) drawTrollMechanics(b, game, now);
+  if (game.raid?.hjort) drawHjortMechanics(b, game, now);
   drawMechaLaser(b, game, now);
   drawBakeriMechanics(b, game, now);
   drawShare(b, game, now);
+  if (game.raid) drawDebuffRings(b, game, now);
+  drawHmMechanics(b, game, now);
   if (now < game.slowUntil) {
     b.strokeStyle = 'rgba(127, 216, 255, 0.75)';
     b.lineWidth = PX;
@@ -4798,6 +7417,30 @@ export const draw = (canvas: HTMLCanvasElement, game: Game, now: number) => {
 
   game.proj.forEach((p) => {
     const speed = Math.hypot(p.vx, p.vy) || 1;
+    if (p.look) {
+      const a = Math.atan2(p.vy, p.vx);
+      b.save();
+      b.translate(snap(p.x), snap(p.y));
+      if (p.look === 'knife') {
+        b.rotate(now * 25);
+        b.fillStyle = '#cfd8dc';
+        b.fillRect(-PX, -PX * 5, PX * 2, PX * 7);
+        b.fillStyle = '#5d4037';
+        b.fillRect(-PX, PX * 2, PX * 2, PX * 3);
+      } else {
+        b.rotate(a);
+        b.fillStyle = '#b3e5fc';
+        b.beginPath();
+        b.moveTo(PX * 10, 0);
+        b.lineTo(-PX * 6, -PX * 3);
+        b.lineTo(-PX * 6, PX * 3);
+        b.fill();
+        b.fillStyle = '#ffffff';
+        b.fillRect(-PX * 2, -PX / 2, PX * 8, PX);
+      }
+      b.restore();
+      return;
+    }
     for (let i = 3; i >= 1; i--) {
       b.globalAlpha = 0.5 - i * 0.12;
       square(

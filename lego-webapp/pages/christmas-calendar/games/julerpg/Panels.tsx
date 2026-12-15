@@ -11,6 +11,9 @@ import {
   Heart,
   Hourglass,
   Info,
+  ChevronUp,
+  Dices,
+  Eye,
   Shield,
   Store,
   Sword,
@@ -23,8 +26,8 @@ import { createPortal } from 'react-dom';
 import { Enchant } from './Enchant';
 import styles from './JuleRpg.module.css';
 import { LootReveal } from './LootBag';
-import { ItemSprite } from './PixelIcon';
-import { STAT_COLORS, StatLines } from './StatLines';
+import { Honor, ItemSprite, PxIcon } from './PixelIcon';
+import { CompareTable, STAT_COLORS, StatLines } from './StatLines';
 import {
   attack,
   canEquip,
@@ -40,6 +43,9 @@ import {
 } from './character';
 import {
   ACCESSORIES,
+  BANK_SIZE,
+  cleanName,
+  NAME_MAX,
   FACES,
   FACE_NAMES,
   HATS,
@@ -56,6 +62,10 @@ import {
   MECHA_OBSTACLES,
   OVERWORLD,
   RAID_DEFS,
+  ARENA_DEFS,
+  ARMOR_SLOTS,
+  gearLevel,
+  relevelCost,
   PORTALS,
   REGIONS,
   obstaclesIn,
@@ -64,6 +74,7 @@ import {
   VILLAGERS,
   canUpgrade,
   canReroll,
+  rerollCost,
   RARITY_COLORS,
   RARITY_NAMES,
   SLOT_NAMES,
@@ -75,9 +86,19 @@ import {
   vendorBuyPrice,
   vendorSellPrice,
 } from './data';
-import { PARTY_SIZE, WORLD, partyGroups } from './game';
+import { PARTY_SIZE, partyGroups } from './game';
 import { previewSprite, raidBossSprite } from './render';
-import type { Cls, Item, Looks, RaidKind, SetId, Slot } from './data';
+import type {
+  ArenaKind,
+  Cls,
+  DuelMode,
+  Item,
+  Looks,
+  MaterialKind,
+  RaidKind,
+  SetId,
+  Slot,
+} from './data';
 import type { ChatChannel, Game, LeaderboardMode } from './game';
 import type {
   CSSProperties,
@@ -242,6 +263,22 @@ const ItemDetail = ({
   );
 };
 
+const RerollButton = ({ game, item }: { game: Game; item: Item }) => {
+  if (!isGear(item) || !canReroll(item)) return null;
+  const cost = rerollCost(item);
+  return (
+    <Tooltip
+      containerClassName={styles.tipLayer}
+      content="Rull bonusene på nytt med en gang"
+    >
+      <Button disabled={game.c.gold < cost} onPress={() => game.reroll(item)}>
+        <Dices size={16} />
+        Rull bonus · {cost} g
+      </Button>
+    </Tooltip>
+  );
+};
+
 const UpgradeButton = ({
   item,
   onOpen,
@@ -249,7 +286,11 @@ const UpgradeButton = ({
   item: Item;
   onOpen: () => void;
 }) => {
-  if (!isGear(item) || item.type === 'charm') return null;
+  if (
+    !isGear(item) ||
+    (item.type === 'charm' && !canUpgrade(item) && !canReroll(item))
+  )
+    return null;
   const plus = item.upgrade ?? 0;
   const label = canUpgrade(item)
     ? `Oppgrader til +${plus + 1} · ${upgradeChance(item)}%`
@@ -257,7 +298,7 @@ const UpgradeButton = ({
       ? 'Rull bonus på nytt'
       : 'Fullt oppgradert';
   return (
-    <Tooltip content={label}>
+    <Tooltip containerClassName={styles.tipLayer} content={label}>
       <Button aria-label={label} onPress={onOpen}>
         <CircleArrowUp size={16} />
         {canUpgrade(item)
@@ -526,10 +567,39 @@ const itemDescription = (item: Item) =>
     : item.type === 'scroll'
       ? 'Gjør neste oppgradering garantert vellykket. Bruk den i smien.'
       : item.type === 'material' && item.material
-        ? `Trengs for å oppgradere legendarisk, mytisk og himmelsk utstyr fra ${RAID_DEFS[item.material].name}: 1, 2 eller 3 per forsøk. Dropper fra samme raid.`
+        ? MATERIAL_USE[item.material]
         : null;
 
-const ItemTip = ({ item, cls }: { item: Item; cls: Cls }) => (
+const MATERIAL_USE: Record<MaterialKind, string> = {
+  himmelsplint:
+    'Oppgraderer Guddommelig utstyr og trengs for å opphøye Himmelsk +9. Dropper fra Ekspert-raids og Villmarka.',
+  tindehjerte:
+    'Opphøyer et Himmelsk nivå 80-plagg på +9 til Guddommelig. Dropper fra Det forbannede redet.',
+  redet:
+    'Opphøyer et Himmelsk nivå 80-plagg på +9 til Guddommelig. Dropper fra Det forbannede redet.',
+  abakua: 'Oppgraderer legendarisk utstyr. Dropper fra Ond Abakua.',
+  mecha:
+    'Oppgraderer mytiske våpen til +6 og mytisk rustning til +7 og +8. Dropper fra Mecha-Abakua.',
+  troll:
+    'Oppgraderer mytiske våpen fra +7 til +9 og mytisk rustning til +9. Dropper fra Trollkongen.',
+  bakeri:
+    'Oppgraderer episk utstyr fra +7 til +9 og utstyr fra Pepperkakebakeriet. Dropper fra Pepperkakebakeriet.',
+  dragon6:
+    'Oppgraderer himmelsk utstyr og alt utstyr fra Vinterdragen. Dropper fra Vinterdragen.',
+  dragon20:
+    'Oppgraderer himmelsk utstyr og alt utstyr fra Vinterdragen. Dropper fra Vinterdragen.',
+  hjort: 'Oppgraderer Nordlysstjerne. Dropper fra Nordlyshallen.',
+};
+
+const ItemTip = ({
+  item,
+  cls,
+  compare,
+}: {
+  item: Item;
+  cls: Cls;
+  compare?: Item | null;
+}) => (
   <div className={styles.tip}>
     <ItemName item={item} />
     <span className={styles.itemMeta}>
@@ -540,12 +610,43 @@ const ItemTip = ({ item, cls }: { item: Item; cls: Cls }) => (
       <span className={styles.itemMeta}>{SETS[item.set].name}</span>
     )}
     <ClassBadge item={item} cls={cls} />
-    <Stats item={item} />
+    {compare ? (
+      <StatLines item={item} compare={compare} />
+    ) : (
+      <Stats item={item} />
+    )}
     {itemDescription(item) && (
       <span className={styles.itemMeta}>{itemDescription(item)}</span>
     )}
   </div>
 );
+
+/** The hovered item measured against what you wear in that slot */
+const CompareTip = ({
+  item,
+  cls,
+  equipped,
+}: {
+  item: Item;
+  cls: Cls;
+  equipped?: Item | null;
+}) =>
+  equipped && equipped !== item ? (
+    <div className={styles.tip}>
+      <ItemName item={item} />
+      <span className={styles.itemMeta}>
+        {SLOT_LABEL(item)} · Nv {item.level ?? 1}
+        {item.set && SETS[item.set] && ` · ${SETS[item.set].name}`}
+      </span>
+      <span className={styles.itemMeta}>
+        På deg: {equipped.name} · Nv {equipped.level ?? 1}
+      </span>
+      <ClassBadge item={item} cls={cls} />
+      <CompareTable item={item} compare={equipped} />
+    </div>
+  ) : (
+    <ItemTip item={item} cls={cls} />
+  );
 
 const Cell = ({
   item,
@@ -558,10 +659,12 @@ const Cell = ({
   onDoubleClick,
   onShiftClick,
   onGrab,
+  equipped,
 }: {
   item: Item | null;
   slot: Slot | null;
   cls: Cls;
+  equipped?: Item | null;
   selected: boolean;
   multiSelected?: boolean;
   better?: boolean;
@@ -638,7 +741,12 @@ const Cell = ({
     </button>
   );
   return item ? (
-    <Tooltip content={<ItemTip item={item} cls={cls} />}>{cell}</Tooltip>
+    <Tooltip
+      containerClassName={styles.tipLayer}
+      content={<CompareTip item={item} cls={cls} equipped={equipped} />}
+    >
+      {cell}
+    </Tooltip>
   ) : (
     cell
   );
@@ -775,7 +883,10 @@ export const InventoryPanel = ({ game }: { game: Game }) => {
           <ClassIcon cls={c.cls} size={16} />
           <strong>{CLASS_NAMES[c.cls]}</strong>
           <span className={styles.tag}>Nivå {c.level}</span>
-          <Tooltip content="Utstyrsnivå: snittet av våpen og rustning">
+          <Tooltip
+            containerClassName={styles.tipLayer}
+            content="Utstyrsnivå: snittet av våpen og rustning"
+          >
             <span className={styles.tag}>Utstyr {gearScore(c)}</span>
           </Tooltip>
         </header>
@@ -827,7 +938,11 @@ export const InventoryPanel = ({ game }: { game: Game }) => {
           <span className={styles.goldTag}>
             <Coins size={14} /> {c.gold.toLocaleString('nb-NO')}
           </span>
-          <Tooltip content="Klikk for detaljer · dobbeltklikk for å ta på · shift+klikk for å velge flere og dra dem ut for å kaste">
+          {(c.honor ?? 0) > 0 && <Honor amount={c.honor ?? 0} />}
+          <Tooltip
+            containerClassName={styles.tipLayer}
+            content="Klikk for detaljer · dobbeltklikk for å ta på · shift+klikk for å velge flere og dra dem ut for å kaste"
+          >
             <Info size={16} className={styles.cardHint} />
           </Tooltip>
         </header>
@@ -841,6 +956,7 @@ export const InventoryPanel = ({ game }: { game: Game }) => {
               slot={null}
               item={item}
               cls={c.cls}
+              equipped={equippedAt(item)}
               selected={selection?.from === 'bag' && selection.id === item?.id}
               multiSelected={!!item && checked.has(item.id)}
               better={
@@ -908,7 +1024,10 @@ export const InventoryPanel = ({ game }: { game: Game }) => {
             {selection?.from === 'equipped' ? (
               <>
                 {selected.slot !== 'weapon' && (
-                  <Tooltip content={`Ta av ${selected.name}`}>
+                  <Tooltip
+                    containerClassName={styles.tipLayer}
+                    content={`Ta av ${selected.name}`}
+                  >
                     <Button
                       onPress={() => {
                         game.unequip(selected.slot as Exclude<Slot, 'weapon'>);
@@ -923,6 +1042,7 @@ export const InventoryPanel = ({ game }: { game: Game }) => {
                   item={selected}
                   onOpen={() => openForge(selected.id)}
                 />
+                <RerollButton game={game} item={selected} />
               </>
             ) : (
               <>
@@ -934,7 +1054,10 @@ export const InventoryPanel = ({ game }: { game: Game }) => {
                 {isGear(selected) && (
                   <>
                     {canEquip(c, selected) ? (
-                      <Tooltip content={`Ta på ${selected.name}`}>
+                      <Tooltip
+                        containerClassName={styles.tipLayer}
+                        content={`Ta på ${selected.name}`}
+                      >
                         <Button
                           onPress={() => {
                             game.equip(selected.id);
@@ -955,6 +1078,7 @@ export const InventoryPanel = ({ game }: { game: Game }) => {
                       item={selected}
                       onOpen={() => openForge(selected.id)}
                     />
+                    <RerollButton game={game} item={selected} />
                   </>
                 )}
                 <span className={styles.detailSpacer} />
@@ -967,7 +1091,10 @@ export const InventoryPanel = ({ game }: { game: Game }) => {
                     onChange={(e) => setPrice(e.target.value)}
                     aria-label="Pris i gull"
                   />
-                  <Tooltip content="Legg ut på auksjonshuset">
+                  <Tooltip
+                    containerClassName={styles.tipLayer}
+                    content="Legg ut på auksjonshuset"
+                  >
                     <Button
                       flat
                       onPress={() => {
@@ -979,7 +1106,7 @@ export const InventoryPanel = ({ game }: { game: Game }) => {
                     </Button>
                   </Tooltip>
                 </span>
-                <Tooltip content="Kast">
+                <Tooltip containerClassName={styles.tipLayer} content="Kast">
                   <Button
                     flat
                     danger
@@ -1173,7 +1300,10 @@ export const AuctionPanel = ({ game }: { game: Game }) => {
             {listings.map((listing) => (
               <ItemLine key={listing.id} item={listing.item} cls={game.c.cls}>
                 <span className={styles.itemMeta}>{listing.price} g</span>
-                <Tooltip content={`Trekk tilbake ${listing.item.name}`}>
+                <Tooltip
+                  containerClassName={styles.tipLayer}
+                  content={`Trekk tilbake ${listing.item.name}`}
+                >
                   <Button onPress={() => game.cancelListing(listing.id)}>
                     Trekk tilbake
                   </Button>
@@ -1438,14 +1568,163 @@ export const LooksPicker = ({
   );
 };
 
+const INSPECT_SLOTS: [Slot, string][] = [
+  ['weapon', 'Våpen'],
+  ['head', 'Hode'],
+  ['chest', 'Bryst'],
+  ['legs', 'Bein'],
+  ['feet', 'Føtter'],
+  ['charm', 'Smykke'],
+];
+
+export const InspectPanel = ({ game }: { game: Game }) => {
+  const target = game.inspected;
+  if (!target) return null;
+  return (
+    <div className={styles.panelBody}>
+      <div className={styles.sectionHead}>
+        <ClassIcon cls={target.cls} size={16} />
+        <strong>{target.name}</strong>
+        <span className={styles.tag}>{CLASS_NAMES[target.cls]}</span>
+        <span className={styles.tag}>Nv {target.lvl}</span>
+        <span className={styles.tag}>Utstyr {target.gl}</span>
+      </div>
+      {!target.equipment ? (
+        <p className={styles.itemMeta}>
+          {Date.now() - target.askedAt > 5000
+            ? 'Fikk ikke svar. Spilleren er kanskje ikke pålogget lenger.'
+            : 'Henter utstyret…'}
+        </p>
+      ) : (
+        <div className={styles.inspectGrid}>
+          {INSPECT_SLOTS.map(([slot, label]) => (
+            <div key={slot} className={styles.inspectSlot}>
+              <Cell
+                slot={slot}
+                item={target.equipment![slot]}
+                cls={target.cls}
+                selected={false}
+                onSelect={() => {}}
+              />
+              <span className={styles.itemMeta}>{label}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
+
+export const BankPanel = ({ game }: { game: Game }) => {
+  const c = game.c;
+  const bank = c.bank ?? [];
+  if (!game.atBank)
+    return (
+      <p className={styles.itemMeta}>Gå til Bankieren for å bruke banken.</p>
+    );
+  const grid = (items: Item[], size: number, toBank: boolean) => (
+    <div className={styles.bag}>
+      {Array.from({ length: Math.max(size, items.length) }, (_, i) => {
+        const item = items[i] ?? null;
+        return (
+          <Cell
+            key={item?.id ?? `empty-${i}`}
+            slot={null}
+            item={item}
+            cls={c.cls}
+            selected={false}
+            onSelect={() => item && game.moveBank(item.id, toBank)}
+          />
+        );
+      })}
+    </div>
+  );
+  return (
+    <div className={cx(styles.panelBody, styles.bankLayout)}>
+      <section>
+        <div className={styles.sectionHead}>
+          <strong>Bank</strong>
+          <span className={styles.tag}>
+            {bank.length}/{BANK_SIZE}
+          </span>
+          <span className={styles.itemMeta}>Delt mellom karakterene dine</span>
+        </div>
+        {grid(bank, BANK_SIZE, false)}
+      </section>
+      <section>
+        <div className={styles.sectionHead}>
+          <strong>Ryggsekk</strong>
+          <span className={styles.tag}>
+            {c.inventory.length}/{INVENTORY_SIZE}
+          </span>
+          <span className={styles.itemMeta}>
+            Klikk en ting for å flytte den
+          </span>
+        </div>
+        {grid(c.inventory, INVENTORY_SIZE, true)}
+      </section>
+    </div>
+  );
+};
+
+export const RenamePanel = ({
+  game,
+  onDone,
+}: {
+  game: Game;
+  onDone: () => void;
+}) => {
+  const [value, setValue] = useState(game.name);
+  const cost = game.renameCost;
+  const name = cleanName(value);
+  const valid = Boolean(name) && name !== game.name;
+  return (
+    <div className={styles.panelBody}>
+      <p className={styles.itemMeta}>
+        {cost
+          ? `Å bytte navn koster ${cost} gull. Prisen dobles hver gang.`
+          : 'Første navnebytte er gratis. Etter det koster det gull, og prisen dobles hver gang.'}
+      </p>
+      <form
+        className={styles.renameForm}
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (valid && game.rename(value)) onDone();
+        }}
+      >
+        <input
+          className={styles.nameInput}
+          value={value}
+          maxLength={NAME_MAX}
+          aria-label="Nytt navn"
+          onChange={(e) => setValue(e.target.value)}
+        />
+        <Button
+          disabled={!valid || game.c.gold < cost}
+          onPress={() => {
+            if (valid && game.rename(value)) onDone();
+          }}
+        >
+          {cost ? `Bytt navn · ${cost} gull` : 'Bytt navn · gratis'}
+        </Button>
+      </form>
+    </div>
+  );
+};
+
 export const CustomizePanel = ({
   game,
   onDelete,
+  onSwitch,
 }: {
   game: Game;
   onDelete: () => void;
+  onSwitch: () => void;
 }) => {
   const looks = looksOf(game.c);
+  const deleteText = game.c.alts?.length
+    ? 'Nivå, utstyr og talenter forsvinner for godt. Gull og ærestegn går til de andre karakterene dine.'
+    : 'Nivå, utstyr, gull og talenter forsvinner for godt. Du lager en ny helt etterpå.';
   return (
     <div className={styles.panelBody}>
       <div className={styles.looksPreview}>
@@ -1454,14 +1733,57 @@ export const CustomizePanel = ({
       <LooksPicker looks={looks} onChange={(next) => game.customize(next)} />
       <div className={styles.dangerZone}>
         <div>
-          <strong>Slett helten</strong>
+          <strong>Bytt karakter</strong>
           <span className={styles.itemMeta}>
-            Nivå, utstyr, gull og talenter forsvinner for godt.
+            Du kan ha én karakter av hver klasse.
           </span>
+        </div>
+        <Button
+          flat
+          disabled={Boolean(game.raid || game.duel)}
+          onPress={onSwitch}
+        >
+          <Users size={16} /> Karaktervalg
+        </Button>
+      </div>
+      <div className={styles.dangerZone}>
+        <div>
+          <strong>Bytt klasse</strong>
+          <span className={styles.itemMeta}>
+            Koster {game.classChangeCost} gull. Våpen og smykke går i sekken, og
+            talentene nullstilles.
+          </span>
+        </div>
+        {(Object.keys(CLASS_NAMES) as Cls[])
+          .filter((cls) => cls !== game.c.cls)
+          .map((cls) => (
+            <ConfirmModal
+              key={cls}
+              title={`Bli ${CLASS_NAMES[cls]}?`}
+              message={`Koster ${game.classChangeCost} gull. Du får et nytt startvåpen, og talentene nullstilles.`}
+              confirmText="Bytt klasse"
+              onConfirm={() => game.changeClass(cls)}
+            >
+              {({ openConfirmModal }) => (
+                <Button
+                  flat
+                  disabled={!game.canChangeClass(cls)}
+                  onPress={openConfirmModal}
+                >
+                  <ClassIcon cls={cls} size={16} /> {CLASS_NAMES[cls]}
+                </Button>
+              )}
+            </ConfirmModal>
+          ))}
+      </div>
+      <div className={styles.dangerZone}>
+        <div>
+          <strong>Slett helten</strong>
+          <span className={styles.itemMeta}>{deleteText}</span>
         </div>
         <ConfirmModal
           title={`Slette ${game.name}?`}
-          message="Nivå, utstyr, gull og talenter forsvinner for godt. Du lager en ny helt etterpå."
+          message={deleteText}
           confirmText="Slett helten"
           onConfirm={onDelete}
         >
@@ -1476,16 +1798,21 @@ export const CustomizePanel = ({
   );
 };
 
-export const PartyPanel = ({ game }: { game: Game }) => {
+export const PartyPanel = ({
+  game,
+  onInspect,
+}: {
+  game: Game;
+  onInspect: (uid: number) => void;
+}) => {
   const [search, setSearch] = useState('');
   const [invited, setInvited] = useState<number[]>([]);
   const party = game.party;
   const inParty = new Set(party?.members.map((m) => m.id) ?? []);
   const isLeader = !party || party.leader === game.uid;
   const full = (party?.members.length ?? 1) >= PARTY_SIZE;
-  const online = [...game.remotes.values()].filter(
+  const online = game.onlinePlayers.filter(
     (r) =>
-      r.zone === WORLD &&
       !inParty.has(r.id) &&
       r.name.toLowerCase().includes(search.trim().toLowerCase()),
   );
@@ -1498,7 +1825,12 @@ export const PartyPanel = ({ game }: { game: Game }) => {
           {party?.members.length ?? 1}/{PARTY_SIZE}
         </span>
         {party && (
-          <Button flat danger onPress={() => game.leaveParty()}>
+          <Button
+            flat
+            danger
+            className={styles.sectionAction}
+            onPress={() => game.leaveParty()}
+          >
             Forlat
           </Button>
         )}
@@ -1537,13 +1869,31 @@ export const PartyPanel = ({ game }: { game: Game }) => {
                         )}
                       </span>
                       <span className={styles.itemMeta}>
-                        {CLASS_NAMES[member.cls]}
-                        {level !== undefined && ` · Nv ${level}`}
-                        {!online && ' · frakoblet'}
+                        {online ? CLASS_NAMES[member.cls] : 'Frakoblet'}
                       </span>
                     </span>
-                    {gear !== undefined && (
-                      <span className={styles.memberGear}>{gear}</span>
+                    <span className={styles.memberGear}>
+                      {level !== undefined && (
+                        <span>
+                          <ChevronUp size={12} />
+                          {level}
+                        </span>
+                      )}
+                      {gear !== undefined && (
+                        <span>
+                          <Shield size={12} />
+                          {gear}
+                        </span>
+                      )}
+                    </span>
+                    {!self && online && (
+                      <Button
+                        flat
+                        aria-label={`Inspiser ${member.name}`}
+                        onPress={() => onInspect(member.id)}
+                      >
+                        <Eye size={14} />
+                      </Button>
                     )}
                   </li>
                 );
@@ -1579,11 +1929,22 @@ export const PartyPanel = ({ game }: { game: Game }) => {
             <span className={styles.member}>
               <ClassIcon cls={player.cls} size={14} />
               <strong>{player.name}</strong>
-              <span className={styles.itemMeta}>
-                {CLASS_NAMES[player.cls]} · Nv {player.lvl}
-                {player.gl !== undefined && ` · Utstyr ${player.gl}`}
+              <span className={styles.memberGear}>
+                <span>
+                  <ChevronUp size={12} />
+                  {player.lvl}
+                </span>
+                {player.gl !== undefined && (
+                  <span>
+                    <Shield size={12} />
+                    {player.gl}
+                  </span>
+                )}
               </span>
             </span>
+            <Button flat onPress={() => onInspect(player.id)}>
+              Inspiser
+            </Button>
             <Button
               disabled={!isLeader || full || invited.includes(player.id)}
               onPress={() => {
@@ -1601,23 +1962,44 @@ export const PartyPanel = ({ game }: { game: Game }) => {
 };
 
 const LB_MODES: { id: LeaderboardMode; label: string }[] = [
-  { id: 'elo', label: 'Duell' },
   { id: 'time', label: 'Raskeste raid' },
   { id: 'dps', label: 'Mest DPS' },
+  { id: 'elo', label: 'Duell' },
+  { id: 'arena3', label: '3v3' },
+  { id: 'arena5', label: '5v5' },
 ];
 
-export const LeaderboardPanel = ({ game }: { game: Game }) => {
-  const [mode, setMode] = useState<LeaderboardMode>('elo');
-  const [kind, setKind] = useState<RaidKind>('abakua');
-  const rows =
-    mode === 'elo'
-      ? game.leaderboardTop('elo')
-      : game.leaderboardTop(mode, kind);
-  const own = mode === 'elo' ? undefined : game.personalBest(kind, mode);
+const PVP_MODES: Partial<Record<LeaderboardMode, DuelMode>> = {
+  elo: '1v1',
+  arena3: '3v3',
+  arena5: '5v5',
+};
+
+export const LeaderboardPanel = ({
+  game,
+  initialKind = 'abakua',
+}: {
+  game: Game;
+  initialKind?: RaidKind;
+}) => {
+  const [mode, setMode] = useState<LeaderboardMode>('time');
+  const [kind, setKind] = useState<RaidKind>(initialKind);
+  const [hardPick, setHard] = useState(false);
+  const hard =
+    Boolean(RAID_DEFS[kind].hardOnly) ||
+    (hardPick && Boolean(RAID_DEFS[kind].hard));
+  const pvp = PVP_MODES[mode];
+  const rows = pvp
+    ? game.leaderboardTop(mode)
+    : game.leaderboardTop(mode, kind, hard);
+  const own =
+    mode === 'time' || mode === 'dps'
+      ? game.personalBest(kind, mode, hard)
+      : undefined;
   const target = game.duelTarget;
   const value = (entry: number) =>
-    mode === 'elo'
-      ? `${Math.round(entry)} Elo`
+    pvp
+      ? `${Math.round(entry)} ${pvp === '1v1' ? 'Elo' : 'rating'}`
       : mode === 'time'
         ? clearTime(entry)
         : `${Math.round(entry)} DPS`;
@@ -1635,16 +2017,22 @@ export const LeaderboardPanel = ({ game }: { game: Game }) => {
           </Button>
         ))}
       </div>
-      {mode === 'elo' ? (
+      {pvp ? (
         <div className={styles.lbOwn}>
           <span>
-            Din rating: <strong>{Math.round(game.duelElo)}</strong>
+            Din rating: <strong>{Math.round(game.rating(pvp))}</strong>
           </span>
-          <Button disabled={!target} onPress={() => game.challengeNearest()}>
-            {target
-              ? `Utfordre ${target.name} (Y)`
-              : 'Ingen spillere i nærheten'}
-          </Button>
+          {pvp === '1v1' ? (
+            <Button disabled={!target} onPress={() => game.challengeNearest()}>
+              {target
+                ? `Utfordre ${target.name} (Y)`
+                : 'Ingen spillere i nærheten'}
+            </Button>
+          ) : (
+            <span className={styles.itemMeta}>
+              Still i kø hos Arenamesteren (P)
+            </span>
+          )}
         </div>
       ) : (
         <div className={styles.lbTabs}>
@@ -1655,17 +2043,29 @@ export const LeaderboardPanel = ({ game }: { game: Game }) => {
           ))}
         </div>
       )}
+      {!pvp && RAID_DEFS[kind].hard && !RAID_DEFS[kind].hardOnly && (
+        <div className={styles.lbTabs}>
+          <Button flat={hard} onPress={() => setHard(false)}>
+            Normal
+          </Button>
+          <Button flat={!hard} onPress={() => setHard(true)}>
+            Ekspert
+          </Button>
+        </div>
+      )}
       {rows.length === 0 ? (
         <p className={styles.itemMeta}>
-          {mode === 'elo'
+          {pvp === '1v1'
             ? 'Ingen har duellert ennå.'
-            : 'Ingen har klart denne raiden ennå.'}
+            : pvp
+              ? 'Ingen har spilt denne arenaen ennå.'
+              : 'Ingen har klart denne raiden ennå.'}
         </p>
       ) : (
         <ul className={styles.itemList}>
           {rows.slice(0, 20).map((entry, i) => (
             <li
-              key={`${entry.uid}-${entry.mode}-${entry.kind ?? 'elo'}`}
+              key={`${entry.uid}-${entry.mode}-${entry.kind ?? 'elo'}-${entry.hard ? 'hm' : ''}`}
               className={cx(
                 styles.itemLine,
                 entry.uid === game.uid && styles.lbMe,
@@ -1726,6 +2126,16 @@ const RAID_THEME: Record<
     boss: 'Vinterdragen',
     color: '#ff5252',
   },
+  hjort: {
+    title: 'Nordlyshallen',
+    boss: 'Nordlyshjorten',
+    color: '#5fe0a0',
+  },
+  redet: {
+    title: 'Det forbannede redet',
+    boss: 'Tindeørnen',
+    color: '#ff7043',
+  },
 };
 
 const RaidBossIcon = ({ kind }: { kind: RaidKind }) => {
@@ -1748,75 +2158,290 @@ const RaidBossIcon = ({ kind }: { kind: RaidKind }) => {
   );
 };
 
+const ARENA_KINDS: ArenaKind[] = ['arena3', 'arena5'];
+
+/** Team arena queues and the shop for the arena set */
+const ArenaSection = ({ game }: { game: Game }) => {
+  const honor = game.c.honor ?? 0;
+  const target = gearLevel(game.c.level);
+  return (
+    <>
+      {ARENA_KINDS.map((kind) => {
+        const def = ARENA_DEFS[kind];
+        const inQueue = game.myQueue?.kind === kind;
+        const tooBig = game.raidGroup.length > def.size;
+        const queued = game.queueCount(kind);
+        return (
+          <div
+            key={kind}
+            className={styles.raid}
+            style={{ '--raid': '#f2c94c' } as CSSProperties}
+          >
+            <span className={styles.raidIcon}>
+              <PxIcon core="motangrep" scale={2} />
+            </span>
+            <div className={styles.raidInfo}>
+              <strong className={styles.raidTitle}>PvP-arena {def.mode}</strong>
+              <span className={styles.raidBoss}>
+                Siste lag som står vinner. Helbredere kan gjenopplive
+                lagkamerater.
+              </span>
+              <div className={styles.raidTags}>
+                <span className={styles.tag}>
+                  Rating {Math.round(game.rating(def.mode))}
+                </span>
+                <span className={styles.tag}>
+                  <Users size={12} /> {def.size} mot {def.size}
+                </span>
+                <span className={cx(styles.tag, queued > 0 && styles.tagGood)}>
+                  <Hourglass size={12} /> {queued} i kø
+                </span>
+              </div>
+            </div>
+            <div className={styles.raidActions}>
+              {inQueue ? (
+                <Button danger onPress={() => game.leaveQueue()}>
+                  Forlat kø
+                </Button>
+              ) : (
+                <Button
+                  success
+                  disabled={!game.canStartRaid(kind) || !!game.myQueue}
+                  onPress={() => game.joinQueue(kind)}
+                >
+                  {tooBig
+                    ? `Gruppen er for stor (maks ${def.size})`
+                    : game.party
+                      ? 'Still i kø med gruppe'
+                      : 'Still i kø'}
+                </Button>
+              )}
+            </div>
+          </div>
+        );
+      })}
+      <div className={styles.arenaShop}>
+        <div className={styles.sectionHead}>
+          <strong>Arenabutikk</strong>
+          <Honor amount={honor} />
+        </div>
+        <span className={styles.itemMeta}>
+          Arenarustning får du bare her: 3 ærestegn for seier, 1 for uavgjort og
+          1 for vunnet duell. Delene lages på ditt nivå og kan løftes senere.
+          Våpenet teller som en del av settet, og settet virker også i raids.
+        </span>
+        <ul className={styles.arenaBonuses}>
+          {SETS.arena.bonuses.map((bonus) => (
+            <li key={bonus.pieces}>
+              <strong>{bonus.pieces} deler:</strong> {bonus.text}
+            </li>
+          ))}
+        </ul>
+        <div className={styles.arenaOffers}>
+          {(['weapon', ...ARMOR_SLOTS] as const).map((slot) => {
+            const item = game.arenaOffer(slot);
+            const price = game.arenaPrice(slot);
+            return (
+              <Tooltip
+                key={slot}
+                containerClassName={styles.tipLayer}
+                content={
+                  <CompareTip
+                    item={item}
+                    cls={game.c.cls}
+                    equipped={game.c.equipment[slot]}
+                  />
+                }
+              >
+                <div
+                  className={styles.arenaOffer}
+                  style={
+                    { '--rarity': RARITY_COLORS[item.rarity] } as CSSProperties
+                  }
+                >
+                  <div className={styles.arenaOfferHead}>
+                    <ItemSprite item={item} size={48} />
+                    <div>
+                      <strong>{item.name}</strong>
+                      <span className={styles.itemMeta}>
+                        Nv {item.level} · {SLOT_NAMES[slot]}
+                      </span>
+                    </div>
+                  </div>
+                  <StatLines item={item} compare={game.c.equipment[slot]} />
+                  <Button
+                    success
+                    disabled={honor < price}
+                    onPress={() => game.buyArenaPiece(slot)}
+                  >
+                    Kjøp · <Honor amount={price} />
+                  </Button>
+                </div>
+              </Tooltip>
+            );
+          })}
+        </div>
+        {game.arenaPieces.length > 0 && (
+          <ul className={styles.itemList}>
+            {game.arenaPieces.map((item) => {
+              const cost = relevelCost(item, target);
+              return (
+                <li key={item.id} className={styles.arenaPiece}>
+                  <ItemSprite item={item} size={32} />
+                  <strong>{item.name}</strong>
+                  <span className={styles.tag}>Nv {item.level}</span>
+                  {game.canRelevel(item) ? (
+                    <Button
+                      disabled={honor < cost}
+                      onPress={() => game.relevelArenaPiece(item.id)}
+                    >
+                      Løft til nivå {target} · <Honor amount={cost} />
+                    </Button>
+                  ) : (
+                    <span className={styles.itemMeta}>På ditt nivå</span>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+    </>
+  );
+};
+
+export const ArenaPanel = ({ game }: { game: Game }) => (
+  <div className={cx(styles.panelBody, styles.raidList)}>
+    {game.raid || game.duel ? (
+      <p className={styles.itemMeta}>Du er allerede i en kamp.</p>
+    ) : (
+      <ArenaSection game={game} />
+    )}
+  </div>
+);
+
+const RaidRow = ({
+  game,
+  kind,
+  onStart,
+}: {
+  game: Game;
+  kind: RaidKind;
+  onStart: (kind: RaidKind, hard: boolean) => void;
+}) => {
+  const [hardPick, setHard] = useState(false);
+  const def = RAID_DEFS[kind];
+  const hard = Boolean(def.hardOnly) || (hardPick && Boolean(def.hard));
+  const theme = RAID_THEME[kind];
+  const canStart = game.canStartRaid(kind, hard);
+  const [lo, hi] = def.recommended;
+  const queued = game.queueCount(kind, hard);
+  const inQueue = game.myQueue?.kind === kind && game.myQueue.hard === hard;
+  const min = game.raidMinLevel(kind, hard);
+  const max = game.queueCap(kind, hard);
+  return (
+    <div
+      className={cx(styles.raid, hard && styles.raidHard)}
+      style={{ '--raid': theme.color } as CSSProperties}
+    >
+      <span className={styles.raidIcon}>
+        <RaidBossIcon kind={kind} />
+      </span>
+      <div className={styles.raidInfo}>
+        <strong className={styles.raidTitle}>
+          {theme.title}
+          {hard && <span className={styles.hmBadge}>Ekspert</span>}
+        </strong>
+        <span className={styles.raidBoss}>{theme.boss}</span>
+        <div className={styles.raidTags}>
+          {!hard && (
+            <span className={styles.tag}>
+              Anbefalt {lo}–{hi}
+            </span>
+          )}
+          <span
+            className={cx(
+              styles.tag,
+              !game.groupMeetsLevel(kind, hard) && styles.danger,
+            )}
+          >
+            Krever nivå {min}
+          </span>
+          <span className={styles.tag}>
+            Anbefalt utstyr {hard ? def.hard?.gear : def.gear}
+          </span>
+          {hard && (
+            <span
+              className={cx(
+                styles.tag,
+                !game.groupMeetsGear(kind, hard) && styles.danger,
+              )}
+            >
+              Kø krever utstyr {game.raidMinGear(kind, hard)}
+            </span>
+          )}
+          <span className={styles.tag}>
+            <Users size={12} /> Maks {max}
+          </span>
+          <span className={cx(styles.tag, queued > 0 && styles.tagGood)}>
+            <Hourglass size={12} /> {queued} i kø
+          </span>
+        </div>
+        {def.hard && !def.hardOnly && (
+          <div className={styles.raidModes}>
+            <Button flat={hard} onPress={() => setHard(false)}>
+              Normal
+            </Button>
+            <Button flat={!hard} onPress={() => setHard(true)}>
+              Ekspert
+            </Button>
+          </div>
+        )}
+      </div>
+      <div className={styles.raidActions}>
+        {inQueue ? (
+          <Button danger onPress={() => game.leaveQueue()}>
+            Forlat kø
+          </Button>
+        ) : (
+          <Tooltip
+            containerClassName={styles.tipLayer}
+            content={
+              !game.groupMeetsLevel(kind, hard)
+                ? `Alle i gruppen må være minst nivå ${min}.`
+                : !game.groupMeetsGear(kind, hard)
+                  ? `Alle i gruppen må ha minst ${game.raidMinGear(kind, hard)} i utstyr.`
+                  : 'Finn andre spillere til raiden'
+            }
+          >
+            <Button
+              success
+              disabled={!canStart || !game.canQueue(kind, hard)}
+              onPress={() => game.joinQueue(kind, hard)}
+            >
+              Still i kø
+            </Button>
+          </Tooltip>
+        )}
+        <Button disabled={!canStart} onPress={() => onStart(kind, hard)}>
+          {game.party ? 'Start med gruppe' : 'Start alene'}
+        </Button>
+      </div>
+    </div>
+  );
+};
+
 export const RaidsPanel = ({
   game,
   onStart,
 }: {
   game: Game;
-  onStart: (kind: RaidKind) => void;
+  onStart: (kind: RaidKind, hard: boolean) => void;
 }) => (
   <div className={cx(styles.panelBody, styles.raidList)}>
-    {(Object.keys(RAID_DEFS) as RaidKind[]).map((kind) => {
-      const def = RAID_DEFS[kind];
-      const theme = RAID_THEME[kind];
-      const canStart = game.canStartRaid(kind);
-      const [lo, hi] = def.recommended;
-      const queued = game.queueCount(kind);
-      const inQueue = game.myQueue?.kind === kind;
-      return (
-        <div
-          key={kind}
-          className={styles.raid}
-          style={{ '--raid': theme.color } as CSSProperties}
-        >
-          <span className={styles.raidIcon}>
-            <RaidBossIcon kind={kind} />
-          </span>
-          <div className={styles.raidInfo}>
-            <strong className={styles.raidTitle}>{theme.title}</strong>
-            <span className={styles.raidBoss}>{theme.boss}</span>
-            <div className={styles.raidTags}>
-              <span className={styles.tag}>
-                Anbefalt {lo}–{hi}
-              </span>
-              <span className={styles.tag}>Utstyr {def.gear}</span>
-              <span className={styles.tag}>
-                <Users size={12} /> Maks {def.maxPlayers}
-              </span>
-              <span className={cx(styles.tag, queued > 0 && styles.tagGood)}>
-                <Hourglass size={12} /> {queued} i kø
-              </span>
-            </div>
-          </div>
-          <div className={styles.raidActions}>
-            {inQueue ? (
-              <Button danger onPress={() => game.leaveQueue()}>
-                Forlat kø
-              </Button>
-            ) : (
-              <Tooltip
-                content={
-                  game.canQueue(kind)
-                    ? 'Finn andre spillere til raiden'
-                    : `Kø krever nivå ${lo}. Du kan fortsatt starte selv.`
-                }
-              >
-                <Button
-                  success
-                  disabled={!canStart || !game.canQueue(kind)}
-                  onPress={() => game.joinQueue(kind)}
-                >
-                  {game.canQueue(kind) ? 'Still i kø' : `Kø fra nivå ${lo}`}
-                </Button>
-              </Tooltip>
-            )}
-            <Button disabled={!canStart} onPress={() => onStart(kind)}>
-              Start nå
-            </Button>
-          </div>
-        </div>
-      );
-    })}
+    {(Object.keys(RAID_DEFS) as RaidKind[]).map((kind) => (
+      <RaidRow key={kind} game={game} kind={kind} onStart={onStart} />
+    ))}
     {!game.raid && game.party && game.party.leader !== game.uid && (
       <p className={cx(styles.itemMeta, styles.note)}>
         Bare gruppelederen kan starte raids.
@@ -1833,6 +2458,16 @@ export const RaidsPanel = ({
   </div>
 );
 
+const ChatTime = ({ time }: { time?: number }) =>
+  time ? (
+    <span className={styles.chatTime}>
+      {new Date(time).toLocaleTimeString('nb-NO', {
+        hour: '2-digit',
+        minute: '2-digit',
+      })}{' '}
+    </span>
+  ) : null;
+
 export const ChatBox = ({
   game,
   inputRef,
@@ -1843,38 +2478,60 @@ export const ChatBox = ({
   touch: boolean;
 }) => {
   const [channel, setChannel] = useState<ChatChannel>('world');
+  const [view, setView] = useState<'chat' | 'system'>('chat');
+  const [seenSystem, setSeenSystem] = useState(0);
   const [text, setText] = useState('');
   const listRef = useRef<HTMLUListElement>(null);
-  const lines = [
-    ...game.log.map((entry) => ({
-      key: `log-${entry.at}-${entry.text}`,
-      at: entry.at,
-      log: entry.text,
-    })),
-    ...game.chat.map((message) => ({
-      key: message.id,
-      at: message.at,
-      message,
-    })),
-  ]
-    .sort((a, b) => a.at - b.at)
-    .slice(-40);
+  const system = view === 'system';
+  const lines = system
+    ? game.log.map((entry) => ({
+        key: `log-${entry.at}-${entry.text}`,
+        time: entry.time,
+        log: entry.text,
+      }))
+    : game.chat.slice(-40).map((message) => ({
+        key: message.id,
+        time: message.time,
+        message,
+      }));
+  const unread = game.log.filter((entry) => entry.time > seenSystem).length;
+  useEffect(() => {
+    if (system) setSeenSystem(Date.now());
+  }, [system, game.log.length]);
   const party = channel === 'party' && game.party !== null;
 
+  const newest = lines.at(-1)?.key;
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
-  }, [lines.length]);
+  }, [newest]);
 
   return (
     <div className={cx(styles.chatOverlay, touch && styles.chatTop)}>
+      <div className={styles.chatTabs}>
+        {(['chat', 'system'] as const).map((tab) => (
+          <button
+            key={tab}
+            type="button"
+            className={cx(view === tab && styles.chatTabOn)}
+            onClick={() => setView(tab)}
+          >
+            {tab === 'chat' ? 'Chat' : 'System'}
+            {tab === 'system' && !system && unread > 0 && (
+              <span className={styles.chatUnread}>{unread}</span>
+            )}
+          </button>
+        ))}
+      </div>
       <ul ref={listRef} className={styles.chatLines}>
         {lines.map((line) =>
           'log' in line ? (
             <li key={line.key} className={styles.logLine}>
+              <ChatTime time={line.time} />
               {line.log}
             </li>
           ) : (
             <li key={line.key}>
+              <ChatTime time={line.time} />
               {line.message.ch === 'party' && (
                 <span className={styles.chatParty}>[G] </span>
               )}
@@ -1892,6 +2549,7 @@ export const ChatBox = ({
           e.preventDefault();
           game.sendChat(party ? 'party' : 'world', text);
           setText('');
+          inputRef.current?.blur();
         }}
       >
         <button
@@ -1906,7 +2564,9 @@ export const ChatBox = ({
           ref={inputRef}
           value={text}
           maxLength={200}
-          placeholder="Trykk Enter for å chatte"
+          placeholder={
+            touch ? 'Trykk for å chatte' : 'Trykk Enter for å chatte'
+          }
           aria-label="Chatmelding"
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
@@ -1926,7 +2586,8 @@ type HelpKey = {
 const HELP_COMMON: HelpKey[] = [
   { keys: 'WASD', what: 'Gå' },
   { keys: 'Q / E', what: 'Evner' },
-  { keys: 'R', what: 'Ultimate (nivå 10)' },
+  { keys: 'R', what: 'Sterkeste evne (nivå 10)' },
+  { keys: '1 / 2 / 3', what: 'Evner fra talenttreet (nivå 20, 30, 50)' },
   { keys: 'Mellomrom', what: 'Unnvik (to ganger på rad)' },
 ];
 
@@ -1949,6 +2610,7 @@ const HELP_OTHER: HelpKey[] = [
   { keys: 'H', what: 'Raids' },
   { keys: 'V', what: 'Rangering' },
   { keys: 'Y', what: 'Utfordre nærmeste til duell' },
+  { keys: 'P', what: 'PvP-arena 3v3 og 5v5' },
   {
     keys: 'B',
     what: 'Snakk med kjøpmann eller åpne auksjonshuset du står ved',
@@ -2058,7 +2720,10 @@ export const WorldMap = ({
 }) => {
   const seen = REGIONS.filter((region) => game.hasSeen(region.id));
   const unknownExits = PORTALS.filter(
-    (p) => game.hasSeen(p.a) !== game.hasSeen(p.b),
+    (p) =>
+      game.hasSeen(p.a) !== game.hasSeen(p.b) &&
+      p.a !== 'skumring' &&
+      p.b !== 'skumring',
   );
   const pct = (v: number, of: number) => `${(v / of) * 100}%`;
   return (
@@ -2150,6 +2815,20 @@ export const WorldMap = ({
             style={{
               left: pct(bam.x, OVERWORLD.w),
               top: pct(bam.y, OVERWORLD.h),
+            }}
+          />
+        ))}
+      {(game.party?.members ?? [])
+        .map((member) => game.remotes.get(member.id))
+        .filter((remote) => remote && remote.zone === game.zone)
+        .map((remote) => (
+          <span
+            key={remote!.id}
+            className={styles.mapParty}
+            title={remote!.name}
+            style={{
+              left: pct(remote!.x, OVERWORLD.w),
+              top: pct(remote!.y, OVERWORLD.h),
             }}
           />
         ))}

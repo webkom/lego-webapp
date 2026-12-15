@@ -181,9 +181,11 @@ const SET_PALETTE: Record<SetId, [string, string, string]> = {
   troll: ['#2f3d24', '#5f7a3c', '#c9b26a'],
   pepperkake: ['#5a3418', '#a8662e', '#f6e3c4'],
   evig: ['#352456', '#6e55a8', '#cbb6ff'],
+  arena: ['#4a1c1c', '#b23a3a', '#f2c94c'],
 };
 
 const charmAccent = (item: Item) => {
+  if (item.name.includes('Nordlys')) return '#5fe0a0';
   if (item.name.includes('stjerne')) return '#f2c94c';
   if (item.name.includes('klokke')) return '#8fd4ff';
   if (item.name.includes('nese')) return '#e5533d';
@@ -492,22 +494,126 @@ const drawCharm = (grid: Grid, variant: number) => {
     rect(grid, 4, 9, 8, 1, 'a');
     rect(grid, 7, 10, 2, 1, 'a');
     put(grid, 8, 11, 'g');
-  } else {
+  } else if (variant === 3) {
     disc(grid, 8, 8, 3, 'a');
     put(grid, 7, 7, 'w');
     put(grid, 6, 8, 'c');
     put(grid, 8, 8, 'b');
+  } else {
+    line(grid, 8, 4, 8, 12, 'a');
+    line(grid, 4, 8, 12, 8, 'a');
+    line(grid, 6, 6, 10, 10, 'l');
+    line(grid, 10, 6, 6, 10, 'l');
+    put(grid, 8, 4, 'c');
+    put(grid, 8, 12, 'c');
+    put(grid, 4, 8, 'c');
+    put(grid, 12, 8, 'c');
+    put(grid, 8, 8, 'w');
   }
 };
 
-const drawMaterial = (grid: Grid) => {
-  line(grid, 8, 2, 13, 8, 'b');
-  line(grid, 8, 2, 3, 8, 'b');
-  disc(grid, 8, 9, 4, 'a');
-  rect(grid, 6, 6, 4, 2, 'c');
-  put(grid, 7, 8, 'w');
-  put(grid, 8, 8, 'w');
-  put(grid, 8, 10, 'b');
+/** Two colours per raid material: the main one and a detail */
+const MATERIAL_COLORS: Record<string, [string, string]> = {
+  abakua: ['#7fd8ff', '#c792ea'],
+  mecha: ['#9aa3ad', '#ff9f43'],
+  troll: ['#7d8574', '#8bc34a'],
+  bakeri: ['#c98a4b', '#ffffff'],
+  dragon6: ['#8e7bff', '#ff5252'],
+  dragon20: ['#8e7bff', '#ff5252'],
+  hjort: ['#5fe0a0', '#b77bff'],
+  himmelsplint: ['#ffe27a', '#ffffff'],
+  tindehjerte: ['#ff7043', '#7fd8ff'],
+};
+
+const materialPalette = (material: string): Palette => {
+  const [main, detail] = MATERIAL_COLORS[material] ?? MATERIAL_COLORS.abakua;
+  return {
+    k: '#141018',
+    a: main,
+    b: shade(main, -0.35),
+    c: shade(main, 0.45),
+    m: detail,
+    d: shade(detail, -0.35),
+    l: shade(detail, 0.4),
+    g: '#fff6c2',
+    s: '#6b4a2b',
+    w: '#ffffff',
+  };
+};
+
+/** Diamond shape, wide in the middle */
+const gem = (grid: Grid, top: number, bottom: number, half: number) => {
+  const mid = (top + bottom) / 2;
+  for (let y = top; y <= bottom; y++) {
+    const w = Math.round(half * (1 - Math.abs(y - mid) / (mid - top + 1)));
+    for (let x = 8 - w; x <= 8 + w; x++) put(grid, x, y, x > 8 ? 'b' : 'a');
+  }
+};
+
+const drawMaterial = (grid: Grid, material?: string) => {
+  if (material === 'mecha') {
+    [0, 1, 2, 3, 4, 5, 6, 7].forEach((i) => {
+      const a = (i * Math.PI) / 4;
+      rect(
+        grid,
+        Math.round(7 + Math.cos(a) * 5),
+        Math.round(7 + Math.sin(a) * 5),
+        2,
+        2,
+        'a',
+      );
+    });
+    disc(grid, 8, 8, 5, 'a');
+    disc(grid, 8, 8, 4, 'b');
+    disc(grid, 8, 8, 2, 'm');
+    put(grid, 8, 8, 'd');
+    put(grid, 6, 5, 'c');
+    put(grid, 5, 6, 'c');
+  } else if (material === 'troll') {
+    rect(grid, 4, 6, 9, 7, 'a');
+    rect(grid, 5, 4, 7, 2, 'a');
+    rect(grid, 3, 8, 1, 4, 'a');
+    rect(grid, 9, 6, 4, 7, 'b');
+    rect(grid, 5, 4, 5, 2, 'm');
+    put(grid, 4, 6, 'm');
+    put(grid, 11, 5, 'm');
+    line(grid, 6, 8, 8, 11, 'l');
+    line(grid, 8, 11, 10, 8, 'l');
+    put(grid, 6, 7, 'c');
+  } else if (material === 'bakeri') {
+    disc(grid, 8, 9, 5, 'a');
+    disc(grid, 10, 11, 3, 'b');
+    disc(grid, 8, 9, 3, 'a');
+    line(grid, 4, 7, 6, 6, 'm');
+    line(grid, 6, 6, 8, 7, 'm');
+    line(grid, 8, 7, 10, 6, 'm');
+    line(grid, 10, 6, 12, 7, 'm');
+    put(grid, 7, 10, 'd');
+    put(grid, 10, 9, 'd');
+    put(grid, 6, 8, 'c');
+  } else if (material === 'dragon6' || material === 'dragon20') {
+    gem(grid, 1, 14, 3);
+    line(grid, 8, 3, 8, 12, 'c');
+    rect(grid, 7, 7, 3, 2, 'm');
+    put(grid, 8, 7, 'w');
+    put(grid, 6, 4, 'w');
+  } else if (material === 'hjort') {
+    rect(grid, 5, 3, 6, 1, 'a');
+    rect(grid, 4, 4, 8, 4, 'a');
+    rect(grid, 4, 8, 8, 4, 'm');
+    rect(grid, 5, 12, 6, 1, 'm');
+    rect(grid, 9, 4, 3, 4, 'b');
+    rect(grid, 9, 8, 3, 4, 'd');
+    line(grid, 4, 8, 11, 8, 'c');
+    put(grid, 6, 5, 'w');
+    put(grid, 5, 6, 'w');
+  } else {
+    gem(grid, 3, 13, 5);
+    disc(grid, 8, 8, 2, 'm');
+    put(grid, 8, 8, 'l');
+    put(grid, 6, 6, 'w');
+    put(grid, 5, 7, 'c');
+  }
 };
 
 const drawScroll = (grid: Grid) => {
@@ -544,7 +650,7 @@ export const itemSprite = (item: Item) => {
   const grid = blank();
   const variant = hash(`${item.name}:${item.level}`) % 4;
   if (item.type === 'material') {
-    drawMaterial(grid);
+    drawMaterial(grid, item.material);
   } else if (item.type === 'scroll') {
     drawScroll(grid);
   } else if (item.type === 'lootbag') {
@@ -562,17 +668,24 @@ export const itemSprite = (item: Item) => {
   } else if (item.slot === 'feet') {
     drawFeet(grid, variant);
   } else if (item.slot === 'charm') {
-    const charm = item.name.includes('stjerne')
-      ? 0
-      : item.name.includes('klokke')
-        ? 2
-        : item.name.includes('nese')
-          ? 3
-          : variant % 2;
+    const charm = item.name.includes('Nordlys')
+      ? 4
+      : item.name.includes('stjerne')
+        ? 0
+        : item.name.includes('klokke')
+          ? 2
+          : item.name.includes('nese')
+            ? 3
+            : variant % 2;
     drawCharm(grid, charm);
   }
   addOutline(grid);
-  const canvas = paint(grid, itemPalette(item));
+  const canvas = paint(
+    grid,
+    item.type === 'material' && item.material
+      ? materialPalette(item.material)
+      : itemPalette(item),
+  );
   cache.set(key, canvas);
   return canvas;
 };

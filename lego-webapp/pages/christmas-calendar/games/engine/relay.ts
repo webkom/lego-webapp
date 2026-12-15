@@ -81,6 +81,10 @@ export class Relay {
     this.raw({ t: 'leave', room });
   }
 
+  leaveAll() {
+    [...this.rooms].forEach((room) => this.leave(room));
+  }
+
   send(room: string, data: { t: string; [key: string]: unknown }) {
     this.raw({ t: 'send', room, data });
   }

@@ -3,6 +3,8 @@ import {
   CLASS_WEAPON,
   DEFAULT_LOOKS,
   INVENTORY_SIZE,
+  DRAGON_MATERIAL,
+  MATERIAL_NAMES,
   MAX_LEVEL,
   MAX_UPGRADE,
   SETS,
@@ -13,7 +15,7 @@ import {
   makeWeapon,
   normalizeItemUpgrade,
 } from './data';
-import { talentMods } from './talents';
+import { talentMods, validPicks } from './talents';
 import type {
   Accessory,
   Cls,
@@ -45,12 +47,36 @@ export type Character = {
   seenRegions?: RegionId[];
   hideGoal?: boolean;
   talents?: string[];
+  arena3?: number;
+  arena5?: number;
+  honor?: number;
   hat?: Hat;
   face?: Face;
   trim?: string;
   name?: string;
   elo?: number;
+  renames?: number;
+  /** Shared by all the player's characters, like gold */
+  bank?: Item[];
+  /** The player's other characters, one per class, saved along with the active one */
+  alts?: Character[];
 };
+
+export const roster = (c: Character): Character[] => {
+  const { alts = [], ...active } = c;
+  return [active, ...alts];
+};
+
+/** Makes one character active, carrying the rest along as alts. Gold and ærestegn belong to the account, so the active one holds them */
+export const activate = (list: Character[], index: number): Character => ({
+  ...list[index],
+  gold: list.reduce((sum, c) => sum + (c.gold ?? 0), 0),
+  honor: list.reduce((sum, c) => sum + (c.honor ?? 0), 0),
+  bank: list.flatMap((c) => c.bank ?? []),
+  alts: list
+    .filter((_, i) => i !== index)
+    .map((c) => ({ ...roster(c)[0], gold: 0, honor: 0, bank: [] })),
+});
 
 export const looksOf = (c: Character): Looks => ({
   color: c.color,
@@ -61,6 +87,19 @@ export const looksOf = (c: Character): Looks => ({
 });
 
 export const normalizeCharacter = (character: Character): Character => {
+  character.alts = (character.alts ?? []).map((alt) => {
+    character.gold = (character.gold ?? 0) + (alt.gold ?? 0);
+    character.honor = (character.honor ?? 0) + (alt.honor ?? 0);
+    character.bank = [...(character.bank ?? []), ...(alt.bank ?? [])];
+    return normalizeCharacter({
+      ...alt,
+      gold: 0,
+      honor: 0,
+      bank: [],
+      alts: [],
+    });
+  });
+  if (!character.alts.length) delete character.alts;
   character.inventory ??= [];
   character.listings ??= [];
   character.bamKills ??= {};
@@ -69,6 +108,9 @@ export const normalizeCharacter = (character: Character): Character => {
   character.raidHintSeen ??= character.level >= 10;
   character.gates ??= [];
   character.talents ??= [];
+  if (!validPicks(character.cls, character.level, character.talents)) {
+    character.talents = [];
+  }
   character.seenRegions ??= ['town'];
   if (!character.seenRegions.includes('town')) {
     character.seenRegions.push('town');
@@ -88,6 +130,10 @@ export const normalizeCharacter = (character: Character): Character => {
   character.equipment.charm ??= null;
   const normalize = (item: Item | null | undefined) => {
     if (!item) return;
+    if (item.type === 'material' && item.material === 'dragon20') {
+      item.material = DRAGON_MATERIAL;
+      item.name = MATERIAL_NAMES[DRAGON_MATERIAL];
+    }
     if (item.type === 'material' || item.type === 'scroll') return;
     item.level = gearLevel(item.level ?? 1);
     item.upgrade = Math.max(
@@ -100,6 +146,8 @@ export const normalizeCharacter = (character: Character): Character => {
   Object.values(character.equipment).forEach(normalize);
   character.inventory.forEach(normalize);
   character.inventory.forEach((item) => item.contents?.forEach(normalize));
+  character.bank ??= [];
+  character.bank.forEach(normalize);
   character.listings.forEach(({ item }) => normalize(item));
   return character;
 };
@@ -138,6 +186,9 @@ const gear = (c: Character) =>
 
 const bonus = (c: Character) => activeSetBonuses(gear(c));
 
+/** Extra damage to players and less damage from players, from the arena set */
+export const pvpBonus = (c: Character) => bonus(c).pvp;
+
 export const mods = (c: Character) => talentMods(c.cls, c.talents);
 
 export const maxHp = (c: Character) =>
@@ -164,6 +215,7 @@ const RARITY_ILVL: Record<Item['rarity'], number> = {
   legendary: 10,
   mythic: 14,
   celestial: 20,
+  divine: 40,
 };
 
 const itemLevel = (item: Item) =>
@@ -184,8 +236,8 @@ export const critRating = (c: Character) =>
   bonus(c).crit +
   (mods(c).crit ?? 0);
 
-export const critChance = (c: Character) =>
-  Math.min(100, 5 + 12 * Math.log(1 + critRating(c) / 4));
+export const critChance = (c: Character, extra = 0) =>
+  Math.min(100, 5 + 12 * Math.log(1 + (critRating(c) + extra) / 4));
 
 export const haste = (c: Character) =>
   gear(c).reduce((sum, item) => sum + (item.haste ?? 0), 0) +
