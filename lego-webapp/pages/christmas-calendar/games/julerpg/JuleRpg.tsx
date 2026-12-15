@@ -30,6 +30,7 @@ import {
   Star,
   LogOut,
   Map as MapIcon,
+  Newspaper,
   Maximize,
   Minimize,
   Palette,
@@ -58,6 +59,7 @@ import {
   PartyPanel,
   RaidMap,
   RaidsPanel,
+  PatchNotesPanel,
   ArenaPanel,
   RenamePanel,
   BankPanel,
@@ -91,6 +93,7 @@ import {
   HARD,
   HJORT,
   pathOf,
+  VILLMARK_RACE,
   RAID_DEFS,
   TROLL,
   RARITY_COLORS,
@@ -104,6 +107,7 @@ import {
   xpNext,
 } from './data';
 import { Game, partyGroups, rageFrom } from './game';
+import { PATCH_NOTES } from './patchNotes';
 import { isCoreIcon } from './pixelIcons';
 import { draw, drawSelectScene, previewSprite } from './render';
 import type { Character } from './character';
@@ -146,6 +150,7 @@ type Panel =
   | 'rename'
   | 'bank'
   | 'inspect'
+  | 'patch'
   | null;
 
 const villagerPanel = (role: VillagerRole): Panel =>
@@ -550,6 +555,65 @@ const DebuffBar = ({ game, now }: { game: Game; now: number }) => {
       ))}
       {channel && <span className={styles.debuffNote}>Nordlys!</span>}
     </div>
+  );
+};
+
+/** Prompts and progress for the things to do in Villmarka */
+const VillmarkHints = ({
+  game,
+  now,
+  hidden,
+}: {
+  game: Game;
+  now: number;
+  hidden: boolean;
+}) => {
+  if (hidden) return null;
+  const ore = game.nearbyOre;
+  const race = game.race;
+  return (
+    <>
+      {race && (
+        <div className={styles.hmFloat}>
+          <strong>Villmarksløpet {(now - race.started).toFixed(1)} s</strong>
+          <span>
+            Sjekkpunkt {race.next + 1}/{VILLMARK_RACE.checkpoints.length}
+          </span>
+        </div>
+      )}
+      {game.mining ? (
+        <span className={styles.villagerHint}>
+          Hogger Stjernemalm… {game.miningLeft.toFixed(1)} s
+        </span>
+      ) : ore ? (
+        <button
+          type="button"
+          className={styles.villagerHint}
+          disabled={ore.wait > 0}
+          onClick={() => game.mineOre(ore.i)}
+        >
+          {ore.wait > 0 ? (
+            `Steinen er tom. Prøv igjen om ${Math.ceil(ore.wait)} s`
+          ) : (
+            <>
+              Trykk <kbd>B</kbd> for å hogge Stjernemalm
+            </>
+          )}
+        </button>
+      ) : game.nearbyRaceStart ? (
+        <button
+          type="button"
+          className={styles.villagerHint}
+          onClick={() => game.startRace()}
+        >
+          Trykk <kbd>B</kbd> for å starte Villmarksløpet
+        </button>
+      ) : game.resting > 0 ? (
+        <span className={styles.villagerHint}>
+          Varmer deg ved bålet… {Math.round(game.resting * 100)} %
+        </span>
+      ) : null}
+    </>
   );
 };
 
@@ -1194,7 +1258,12 @@ const GameView = ({
         setPanel((p) => (p === 'map' ? null : 'map'));
       } else if (key === 'b') {
         const folk = game.nearbyFolk;
-        if (folk && !game.nearbyVillager && !game.nearbyAuction) {
+        const ore = game.nearbyOre;
+        if (ore) {
+          game.mineOre(ore.i);
+        } else if (game.nearbyRaceStart) {
+          game.startRace();
+        } else if (folk && !game.nearbyVillager && !game.nearbyAuction) {
           game.talkTo(folk.i);
         } else if (game.nearbyAuction) {
           setPanel((p) => (p === 'auction' ? null : 'auction'));
@@ -1361,6 +1430,21 @@ const GameView = ({
           <Hint touch={touch} content="Kart (M)">
             <Button flat aria-label="Kart" onPress={() => setPanel('map')}>
               <PxIcon icon={MapIcon} />
+            </Button>
+          </Hint>
+          <Hint touch={touch} content="Nytt i Juleverdenen">
+            <Button
+              flat
+              aria-label="Nytt"
+              onPress={() => {
+                game.markPatchSeen(PATCH_NOTES[0].version);
+                setPanel('patch');
+              }}
+            >
+              <PxIcon icon={Newspaper} />
+              {(game.c.patchSeen ?? 0) < PATCH_NOTES[0].version && (
+                <span className={cx(styles.count, styles.countNew)}>!</span>
+              )}
             </Button>
           </Hint>
           {MENU.filter(([key]) => !raid || key !== 'raids').map(
@@ -1823,6 +1907,7 @@ const GameView = ({
             )}
           </div>
         )}
+        <VillmarkHints game={game} now={now} hidden={Boolean(panel)} />
         {!panel && !villager && !auction && folk && (
           <button
             type="button"
@@ -2128,6 +2213,7 @@ const GameView = ({
             rename: 'Bytt navn',
             bank: 'Bank',
             inspect: 'Inspiser',
+            patch: 'Nytt i Juleverdenen',
             shop: `Handel med ${
               VILLAGERS.find((villager) => villager.id === shopVillager)
                 ?.name ?? VILLAGERS[0].name
@@ -2170,6 +2256,7 @@ const GameView = ({
           />
         )}
         {panel === 'inspect' && <InspectPanel game={game} />}
+        {panel === 'patch' && <PatchNotesPanel />}
         {panel === 'help' && <HelpPanel onClose={() => setPanel(null)} />}
         {panel === 'map' &&
           (game.raid ? (
@@ -2238,7 +2325,9 @@ const JuleRpg = ({ onComplete }: Props) => {
           if (
             !entry ||
             !entry.mode ||
-            !['elo', 'time', 'dps', 'arena3', 'arena5'].includes(entry.mode) ||
+            !['elo', 'time', 'dps', 'arena3', 'arena5', 'race'].includes(
+              entry.mode,
+            ) ||
             typeof entry.value !== 'number' ||
             !Number.isFinite(entry.value)
           )

@@ -436,7 +436,7 @@ export const BASE_HP: Record<Cls, number> = {
 export const SPEED = 220;
 export const BLOCK_SPEED = 90;
 /** Bump when deploying, so players still on older code are asked to reload */
-export const GAME_VERSION = 3;
+export const GAME_VERSION = 4;
 
 export const INVENTORY_SIZE = 32;
 export const BANK_SIZE = 64;
@@ -923,7 +923,7 @@ const isDragonRaidSource = (source?: RaidKind) =>
 
 export const materialSource = (kind: MaterialKind) =>
   kind === 'himmelsplint'
-    ? 'Ekspert-raids og Villmarka'
+    ? 'Ekspert-raids'
     : kind === 'tindehjerte'
       ? 'Det forbannede redet'
       : RAID_DEFS[kind].name;
@@ -2270,6 +2270,14 @@ export const obstaclesIn = (id: RegionId): Obstacle[] => {
       ...GATES.filter((g) => g.region === r.id).map((g) => g.spawn),
       ...VILLAGERS.filter((v) => insideShape(r, v.x, v.y)),
       ...BAM_TYPES.filter((b) => b.region === r.id).flatMap((b) => b.lairs),
+      ...(r.id === 'villmark'
+        ? [
+            ...VILLMARK_FIRES,
+            ...VILLMARK_ORES,
+            VILLMARK_RACE.start,
+            ...VILLMARK_RACE.checkpoints,
+          ]
+        : []),
     ];
     const list: Obstacle[] = [];
     for (let tries = 0; list.length < count && tries < count * 20; tries++) {
@@ -2390,9 +2398,56 @@ export type BamDef = {
   color: string;
   /** Fixed places in its biome where it can appear */
   lairs: Vec[];
+  /** Runs from players instead of fighting */
+  flee?: boolean;
+  /** Every hit counts as 1, whatever its damage */
+  hits?: boolean;
+  /** Seconds it stays before it slips away */
+  lifetime?: number;
 };
 
 export const BAM_PVP_RADIUS = 900;
+
+/** Campfires in Villmarka: rest by one for Bålvarme */
+export const VILLMARK_FIRES = [
+  { x: 11200, y: 2300 },
+  { x: 12900, y: 1300 },
+  { x: 12300, y: 5600 },
+  { x: 11300, y: 5000 },
+];
+
+/** Glowing Stjernemalm rocks that can be mined for gold */
+export const VILLMARK_ORES = [
+  { x: 10950, y: 900 },
+  { x: 11600, y: 1100 },
+  { x: 12400, y: 700 },
+  { x: 13200, y: 2200 },
+  { x: 12100, y: 2800 },
+  { x: 11200, y: 3200 },
+  { x: 13100, y: 3600 },
+  { x: 11900, y: 4700 },
+  { x: 12900, y: 5000 },
+  { x: 10900, y: 6100 },
+  { x: 12600, y: 6600 },
+  { x: 13200, y: 7100 },
+];
+
+/** Villmarksløpet: start by the entrance, then every checkpoint in order */
+export const VILLMARK_RACE = {
+  start: { x: 10950, y: 3600 },
+  checkpoints: [
+    { x: 11600, y: 2000 },
+    { x: 12800, y: 900 },
+    { x: 13100, y: 3200 },
+    { x: 12500, y: 5300 },
+    { x: 11500, y: 6800 },
+    { x: 11000, y: 4600 },
+  ],
+};
+
+export const FIRE_R = 120;
+export const ORE_R = 90;
+export const RACE_R = 90;
 
 export const BAM_TYPES: BamDef[] = [
   {
@@ -2479,6 +2534,29 @@ export const BAM_TYPES: BamDef[] = [
       { x: 12700, y: 4200 },
       { x: 11700, y: 6400 },
     ],
+  },
+  {
+    id: 'gullrein',
+    name: 'Gullreinen',
+    region: 'villmark',
+    level: 80,
+    hp: 10,
+    dmg: 0,
+    speed: 200,
+    radius: 900,
+    respawn: 600,
+    color: '#ffd54f',
+    lairs: [
+      { x: 11300, y: 1600 },
+      { x: 12700, y: 2400 },
+      { x: 11800, y: 3800 },
+      { x: 13000, y: 4400 },
+      { x: 11600, y: 5800 },
+      { x: 12800, y: 7000 },
+    ],
+    flee: true,
+    hits: true,
+    lifetime: 120,
   },
 ];
 
@@ -2621,7 +2699,7 @@ export const HJORT = {
 export const REDET = {
   name: 'Tindeørnen',
   level: 90,
-  hp: 57_000_000,
+  hp: 45_600_000,
   maxPlayers: 5,
   minLevel: 65,
   /** Reach of each Dobbelklo claw */
@@ -2640,7 +2718,7 @@ export const BAKERI = {
   dmgScale: 7,
   speed: 100,
   bosses: ['Deigmesteren', 'Glasurheksa', 'Ovnen'],
-  hardHp: [11_500_000, 13_100_000, 16_400_000],
+  hardHp: [9_200_000, 10_500_000, 13_100_000],
   shieldHp: 25000,
 };
 
@@ -2740,7 +2818,7 @@ export const HARD = {
   berserkEvery: 20,
   berserkStep: 0.25,
   pause: 10,
-  dragonHp: 4.9,
+  dragonHp: 3.9,
   /** Bosses ready their next attack this much sooner */
   haste: 1.3,
 };
@@ -2782,7 +2860,7 @@ export const RAID_DEFS: Record<
     gear: 45,
     hard: {
       level: 75,
-      hp: 41_000_000,
+      hp: 32_800_000,
       timeLimit: 1080,
       gear: 82,
       minGear: 72,
@@ -2799,7 +2877,7 @@ export const RAID_DEFS: Record<
     hp: BAKERI.hp,
     hard: {
       level: 70,
-      hp: 11_500_000,
+      hp: 9_200_000,
       timeLimit: 360,
       gear: 80,
       minGear: 70,
@@ -2818,7 +2896,7 @@ export const RAID_DEFS: Record<
     gear: 62,
     hard: {
       level: 80,
-      hp: 41_000_000,
+      hp: 32_800_000,
       timeLimit: 1080,
       gear: 85,
       minGear: 75,
@@ -2865,7 +2943,7 @@ export const RAID_DEFS: Record<
     gear: 85,
     hard: {
       level: 85,
-      hp: 46_000_000,
+      hp: 36_800_000,
       timeLimit: 1080,
       gear: 88,
       minGear: 78,

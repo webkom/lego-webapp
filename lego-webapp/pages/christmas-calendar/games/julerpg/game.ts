@@ -108,8 +108,13 @@ import {
   isWalkable,
   makeCharm,
   makeLootBag,
-  makeMaterial,
   BAM_PVP_RADIUS,
+  VILLMARK_FIRES,
+  VILLMARK_ORES,
+  VILLMARK_RACE,
+  FIRE_R,
+  ORE_R,
+  RACE_R,
   makeSetItem,
   makeWeapon,
   CLASS_WEAPON,
@@ -206,6 +211,10 @@ const BOLT_BURST_DMG = 0.3;
 const BOLT_BURST_HEAL = 0.15;
 const EXPOSE_BONUS = 0.05;
 const EXPOSE_TIME = 8;
+const FROSTBITE_BONUS = 0.25;
+const SHRED_STEP = 0.03;
+const SHRED_MAX = 5;
+const SHRED_TIME = 20;
 const QUEUE_BEAT = 3;
 const QUEUE_STALE = 8;
 const QUEUE_PATIENCE = 45;
@@ -219,6 +228,13 @@ const DUEL_INVITE_TTL = 30;
 const ELO_START = 1000;
 const ELO_K = 32;
 const SCROLL_DROP = 0.4;
+const FIRE_BONUS = 0.05;
+const FIRE_TIME = 600;
+const REST_TIME = 5;
+const MINE_TIME = 3;
+const ORE_COOLDOWN = 180;
+const RACE_REWARD = 5000;
+const FLEE_R = 450;
 
 /** One id from [id, weight] pairs, more weight meaning more likely */
 const pickByWeight = (entries: [number, number][]) => {
@@ -395,9 +411,16 @@ export type Enemy = {
   /** World boss damage per player since the fight began, for the DPS meter */
   damage?: Record<number, number>;
   engagedAt?: number;
+  /** When a fleeing world creature appeared */
+  spawnedAt?: number;
   steer?: number;
   exposedUntil?: number;
   exposeBonus?: number;
+  /** Forfrysning: its own bonus, on top of Svekket, plus stacking Knust rustning */
+  frostbiteUntil?: number;
+  frostbite?: number;
+  shred?: number;
+  shredUntil?: number;
   weak?: { until: number; power: number };
   slowUntil?: number;
   vx?: number;
@@ -509,7 +532,13 @@ const SHARED_FX = new Set([
 
 export type QueueKind = RaidKind | ArenaKind;
 
-export type LeaderboardMode = 'elo' | 'time' | 'dps' | 'arena3' | 'arena5';
+export type LeaderboardMode =
+  | 'elo'
+  | 'time'
+  | 'dps'
+  | 'arena3'
+  | 'arena5'
+  | 'race';
 export type LeaderboardEntry = {
   mode: LeaderboardMode;
   kind?: RaidKind;
@@ -1237,6 +1266,11 @@ export class Game {
   private nextBleed = 0;
   private bleedTick = HJORT.bleedTick;
   private nextHmTick = 0;
+  fireUntil = 0;
+  restStart = 0;
+  mining: { i: number; x: number; y: number; start: number } | null = null;
+  private oreReady = new Map<number, number>();
+  race: { next: number; started: number } | null = null;
   private reflectAt = new Map<number, number>();
   private nextTempTick = 0;
   private nextTail = 0;
@@ -1455,6 +1489,10 @@ export class Game {
       bam.id = `bam:${def.id}`;
       bam.bam = def;
       bam.displayName = def.name;
+      if (def.flee) {
+        bam.dead = true;
+        bam.respawnAt = performance.now() / 1000 + def.respawn * rand(0.2, 1);
+      }
       this.bams.push(bam);
     });
     relay.onMessage = (message) => this.receive(message);
@@ -1489,7 +1527,7 @@ export class Game {
     const better =
       !old ||
       entry.mode === 'elo' ||
-      (entry.mode === 'time'
+      (entry.mode === 'time' || entry.mode === 'race'
         ? entry.value < old.value
         : entry.value > old.value);
     if (!better) return false;
@@ -1506,7 +1544,9 @@ export class Game {
           Boolean(entry.hard) === hard,
       )
       .sort((a, b) =>
-        mode === 'time' ? a.value - b.value : b.value - a.value,
+        mode === 'time' || mode === 'race'
+          ? a.value - b.value
+          : b.value - a.value,
       );
   }
 
@@ -3147,7 +3187,8 @@ export class Game {
         this.queuers.delete(from);
         break;
       case 'expose':
-      case 'weak': {
+      case 'weak':
+      case 'frostbite': {
         if (from === this.uid || !Array.isArray(data.ids)) break;
         const ids = data.ids as string[];
         const until = now + Math.min(20, num(data.for));
@@ -3155,7 +3196,12 @@ export class Game {
         [...this.enemies, ...this.bams]
           .filter((e) => ids.includes(e.id))
           .forEach((e) =>
-            this.markEnemy(e, data.t as 'expose' | 'weak', until, power),
+            this.markEnemy(
+              e,
+              data.t as 'expose' | 'weak' | 'frostbite',
+              until,
+              power,
+            ),
           );
         break;
       }
@@ -3331,7 +3377,9 @@ export class Game {
         if (
           entry &&
           typeof entry.uid === 'number' &&
-          ['elo', 'time', 'dps', 'arena3', 'arena5'].includes(entry.mode)
+          ['elo', 'time', 'dps', 'arena3', 'arena5', 'race'].includes(
+            entry.mode,
+          )
         )
           this.recordLeaderboard(entry);
         break;
@@ -3500,6 +3548,8 @@ export class Game {
         bam.ang = num(data.ang, bam.ang);
         bam.hp = num(data.hp, bam.hp);
         bam.maxHp = num(data.maxHp, bam.maxHp);
+        if (bam.bam?.flee && bam.dead && !data.dead)
+          this.say(`${bam.bam.name} er sett i Villmarka!`, now);
         bam.dead = Boolean(data.dead);
         bam.respawnAt = now + num(data.respawnIn);
         bam.engagedUntil = now + num(data.engagedIn);
@@ -4717,6 +4767,9 @@ export class Game {
     if (exposed) {
       dmg *= 1 + (enemy.exposeBonus ?? EXPOSE_BONUS) + this.mod('exposePower');
     }
+    if (now < (enemy.frostbiteUntil ?? 0)) dmg *= 1 + (enemy.frostbite ?? 0);
+    if (now < (enemy.shredUntil ?? 0))
+      dmg *= 1 + SHRED_STEP * (enemy.shred ?? 0);
     if (now < enemy.stunnedUntil) dmg *= 1 + this.mod('stunnedDmg');
     if (this.mod('weakHeal') && this.weakOf(enemy, now)) {
       this.healWeakest(dmg * this.mod('weakHeal'), now);
@@ -4742,9 +4795,10 @@ export class Game {
     if (!this.raid) {
       if (enemy.bam) {
         enemy.engagedUntil = now + 5;
+        const hit = enemy.bam.hits ? 1 : dmg;
         if (this.bamHostId(enemy.bam) === this.uid) {
-          enemy.hp -= dmg;
-          this.bamDamage(enemy, this.uid, dmg, now);
+          enemy.hp -= hit;
+          this.bamDamage(enemy, this.uid, hit, now);
           enemy.threat.set(
             this.uid,
             (enemy.threat.get(this.uid) ?? 0) + threat,
@@ -4754,7 +4808,7 @@ export class Game {
           this.send(regionRoom(enemy.bam.region), {
             t: 'bam_hit',
             id: enemy.id,
-            v: dmg,
+            v: hit,
           });
         }
       } else {
@@ -4770,6 +4824,188 @@ export class Game {
     return dmg;
   }
 
+  // Villmarka ---------------------------------------------------------------
+
+  private stepVillmark(now: number) {
+    if (this.raid || this.duel || this.dead) {
+      this.restStart = 0;
+      this.mining = null;
+      if (this.race && this.dead)
+        this.endRace('Du døde, løpet er avbrutt.', now);
+      return;
+    }
+    const inside = this.region.id === 'villmark';
+    const fire =
+      inside &&
+      VILLMARK_FIRES.some((f) => dist(f.x, f.y, this.x, this.y) < FIRE_R);
+    if (!fire || now - this.lastHurt < REST_TIME) this.restStart = 0;
+    else if (!this.restStart) this.restStart = now;
+    else if (this.restStart > 0 && now - this.restStart >= REST_TIME) {
+      this.restStart = -1;
+      this.hp = this.maxHp;
+      this.fireUntil = now + FIRE_TIME;
+      this.say('Du har varmet deg ved bålet. Bålvarme i 10 minutter!', now);
+    }
+    const mining = this.mining;
+    if (mining) {
+      if (
+        dist(this.x, this.y, mining.x, mining.y) > 10 ||
+        this.lastHurt > mining.start
+      ) {
+        this.mining = null;
+        this.say('Hoggingen ble avbrutt.', now);
+      } else if (now - mining.start >= MINE_TIME) {
+        this.mining = null;
+        this.oreReady.set(mining.i, now + ORE_COOLDOWN);
+        const gold = Math.round(rand(3000, 6000));
+        this.c.gold += gold;
+        this.toastGold(gold, now);
+        this.save();
+      }
+    }
+    const race = this.race;
+    if (!race) return;
+    if (!inside) {
+      this.endRace('Du forlot Villmarka, løpet er avbrutt.', now);
+      return;
+    }
+    const goal = VILLMARK_RACE.checkpoints[race.next];
+    if (dist(goal.x, goal.y, this.x, this.y) > RACE_R) return;
+    race.next += 1;
+    if (race.next < VILLMARK_RACE.checkpoints.length) {
+      this.say(
+        `Sjekkpunkt ${race.next}/${VILLMARK_RACE.checkpoints.length}!`,
+        now,
+      );
+      return;
+    }
+    const time = Math.round((now - race.started) * 100) / 100;
+    this.race = null;
+    this.say(`Villmarksløpet fullført på ${time.toFixed(1)} s!`, now);
+    this.publishLeaderboard({
+      mode: 'race',
+      value: time,
+      name: this.name,
+      uid: this.uid,
+      at: Date.now(),
+    });
+    if (!this.c.raceDone) {
+      this.c.raceDone = true;
+      this.c.gold += RACE_REWARD;
+      this.toastGold(RACE_REWARD, now);
+    }
+    this.save();
+  }
+
+  private endRace(text: string, now: number) {
+    this.race = null;
+    this.say(text, now);
+  }
+
+  /** A Stjernemalm rock within reach, and whether it can be mined yet */
+  get nearbyOre() {
+    if (this.raid || this.duel || this.region.id !== 'villmark') return null;
+    const i = VILLMARK_ORES.findIndex(
+      (o) => dist(o.x, o.y, this.x, this.y) < ORE_R,
+    );
+    if (i < 0) return null;
+    const wait = (this.oreReady.get(i) ?? 0) - this.clock;
+    return { i, wait: Math.max(0, wait) };
+  }
+
+  /** Seconds until each rock can be mined again, for drawing them dim */
+  oreWait(i: number) {
+    return Math.max(0, (this.oreReady.get(i) ?? 0) - this.clock);
+  }
+
+  mineOre(i: number) {
+    if (this.mining || this.oreWait(i) > 0 || this.dead) return;
+    this.mining = { i, x: this.x, y: this.y, start: this.clock };
+  }
+
+  get nearbyRaceStart() {
+    const start = VILLMARK_RACE.start;
+    return (
+      !this.raid &&
+      !this.duel &&
+      !this.race &&
+      this.region.id === 'villmark' &&
+      dist(start.x, start.y, this.x, this.y) < RACE_R
+    );
+  }
+
+  startRace() {
+    if (!this.nearbyRaceStart) return;
+    this.race = { next: 0, started: this.clock };
+    this.say('Villmarksløpet har startet! Løp til sjekkpunkt 1.', this.clock);
+  }
+
+  get miningLeft() {
+    return this.mining
+      ? Math.max(0, MINE_TIME - (this.clock - this.mining.start))
+      : 0;
+  }
+
+  get resting() {
+    return this.restStart > 0
+      ? Math.min(1, (this.clock - this.restStart) / REST_TIME)
+      : 0;
+  }
+
+  markPatchSeen(version: number) {
+    if ((this.c.patchSeen ?? 0) >= version) return;
+    this.c.patchSeen = version;
+    this.save();
+  }
+
+  /** Gullreinen runs from whoever comes close, and slips away after a while */
+  private stepFleeing(bam: Enemy, def: BamDef, dt: number, now: number) {
+    if (now - (bam.spawnedAt ?? now) > (def.lifetime ?? 120)) {
+      Object.assign(bam, {
+        dead: true,
+        respawnAt: now + def.respawn,
+        damage: undefined,
+        engagedAt: undefined,
+      });
+      bam.threat.clear();
+      return;
+    }
+    const chasers = [
+      ...(this.region.id === def.region ? [this.selfMember] : []),
+      ...[...this.remotes.values()].filter(
+        (r) => r.zone === WORLD && regionAt(r.x, r.y).id === def.region,
+      ),
+    ]
+      .filter((p) => !p.dead && dist(p.x, p.y, bam.x, bam.y) < FLEE_R)
+      .sort(
+        (a, b) => dist(a.x, a.y, bam.x, bam.y) - dist(b.x, b.y, bam.x, bam.y),
+      );
+    const near = chasers[0];
+    if (near) {
+      bam.engagedUntil = now + 3;
+      const away = Math.atan2(bam.y - near.y, bam.x - near.x);
+      const turn = [0, 0.6, -0.6, 1.3, -1.3, Math.PI / 2, -Math.PI / 2].find(
+        (t) => {
+          const x = bam.x + Math.cos(away + t) * 200;
+          const y = bam.y + Math.sin(away + t) * 200;
+          return isWalkable(x, y) && regionAt(x, y).id === def.region;
+        },
+      );
+      const a = away + (turn ?? Math.PI);
+      this.stepToward(
+        bam,
+        bam.x + Math.cos(a) * 200,
+        bam.y + Math.sin(a) * 200,
+        def.speed,
+        dt,
+      );
+      return;
+    }
+    if (dist(bam.x, bam.y, bam.home.x, bam.home.y) < 30)
+      bam.home = def.lairs[Math.floor(Math.random() * def.lairs.length)];
+    this.stepToward(bam, bam.home.x, bam.home.y, def.speed * 0.4, dt);
+  }
+
   private bamDamage(bam: Enemy, from: number, dmg: number, now: number) {
     bam.engagedAt ??= now;
     bam.damage ??= {};
@@ -4782,6 +5018,7 @@ export class Game {
     return (
       this.bams.find(
         (bam) =>
+          !bam.bam?.hits &&
           bam.damage &&
           bam.engagedAt !== undefined &&
           dist(bam.x, bam.y, this.x, this.y) < BAM_PVP_RADIUS,
@@ -4802,7 +5039,7 @@ export class Game {
     const contributors = weighted.map(([id]) => id);
     if (!contributors.includes(this.uid)) contributors.push(this.uid);
     const scrollFor =
-      Math.random() < SCROLL_DROP ? pickByWeight(weighted) : null;
+      !def.hits && Math.random() < SCROLL_DROP ? pickByWeight(weighted) : null;
     const charmFor =
       def.id === 'urelgen'
         ? pickByWeight(
@@ -4831,6 +5068,18 @@ export class Game {
   ) {
     const first = !(this.c.bamKills[def.id] > 0);
     this.c.bamKills[def.id] = (this.c.bamKills[def.id] ?? 0) + 1;
+    if (def.flee) {
+      const gold = Math.round(rand(10000, 20000) * (1 + this.mod('gold')));
+      this.c.gold += gold;
+      this.toastGold(gold, now);
+      this.say(
+        `Du fikk en Gullsekk med ${gold.toLocaleString('nb-NO')} gull!`,
+        now,
+      );
+      if (Math.random() < 0.3) this.gain(rollMobLoot(80), now, true);
+      this.save();
+      return;
+    }
     const gold = Math.round(
       mobGold(def.level)[1] * 40 * (1 + this.mod('gold')),
     );
@@ -4905,8 +5154,6 @@ export class Game {
       v: gold,
     });
     if (Math.random() < CHARM_DROP_MOB) this.gain(makeCharm(enemy.lvl), now);
-    if (enemy.region === 'villmark' && Math.random() < 0.02)
-      this.gain(makeMaterial('himmelsplint', 1), now);
     if (Math.random() < 0.35) {
       const item = rollMobLoot(enemy.lvl);
       this.gain(item, now);
@@ -5383,7 +5630,11 @@ export class Game {
   }
 
   private mod(key: Mod) {
-    return (mods(this.c)[key] ?? 0) + this.buff(key);
+    const fire =
+      (key === 'dmg' || key === 'speed') && this.clock < this.fireUntil
+        ? FIRE_BONUS
+        : 0;
+    return (mods(this.c)[key] ?? 0) + this.buff(key) + fire;
   }
 
   /** The part of a mod that comes from short buffs and conditions */
@@ -5498,13 +5749,13 @@ export class Game {
 
   private debuff(
     targets: Enemy[],
-    kind: 'expose' | 'weak' | 'slow' | 'stun',
+    kind: 'expose' | 'weak' | 'frostbite' | 'slow' | 'stun',
     time: number,
     now: number,
     power = 0,
   ) {
     const until = now + time * (1 + this.mod('debuffTime'));
-    if (kind === 'expose' || kind === 'weak') {
+    if (kind === 'expose' || kind === 'weak' || kind === 'frostbite') {
       targets.forEach((e) => this.markEnemy(e, kind, until, power));
       if (targets.length) {
         this.shareMark(
@@ -5530,11 +5781,19 @@ export class Game {
 
   private markEnemy(
     e: Enemy,
-    kind: 'expose' | 'weak',
+    kind: 'expose' | 'weak' | 'frostbite',
     until: number,
     power: number,
   ) {
     const now = this.clock;
+    if (kind === 'frostbite') {
+      e.frostbite = power || FROSTBITE_BONUS;
+      e.frostbiteUntil = Math.max(e.frostbiteUntil ?? 0, until);
+      const shredded = now < (e.shredUntil ?? 0) ? (e.shred ?? 0) : 0;
+      e.shred = Math.min(SHRED_MAX, shredded + 1);
+      e.shredUntil = now + SHRED_TIME;
+      return;
+    }
     if (kind === 'expose') {
       const bonus = power || EXPOSE_BONUS;
       const active = now < (e.exposedUntil ?? 0);
@@ -5888,7 +6147,7 @@ export class Game {
 
   private shareMark(
     ids: string[],
-    kind: 'expose' | 'weak',
+    kind: 'expose' | 'weak' | 'frostbite',
     time: number,
     power: number,
   ) {
@@ -6466,7 +6725,7 @@ export class Game {
           this.say('Ingen fiende i nærheten.', now);
           return false;
         }
-        this.debuff([target], 'expose', 8, now, 0.2);
+        this.debuff([target], 'frostbite', 8, now, FROSTBITE_BONUS);
         this.showFx({
           kind: 'frostmark',
           x: target.x,
@@ -7158,6 +7417,7 @@ export class Game {
     this.stepDots(now);
     this.stepBleed(now);
     this.stepHmSelf(now);
+    this.stepVillmark(now);
     this.stepThrall(dt, now);
     if (this.combo > 0 && now - this.comboAt > COMBO_DECAY_AFTER) {
       this.combo -= 1;
@@ -7785,9 +8045,15 @@ export class Game {
             nextAttack: now + 2,
             damage: undefined,
             engagedAt: undefined,
+            spawnedAt: now,
           });
+          if (def.flee) this.say(`${def.name} er sett i Villmarka!`, now);
           bam.threat.clear();
         }
+        continue;
+      }
+      if (def.flee) {
+        this.stepFleeing(bam, def, dt, now);
         continue;
       }
       if (this.stepRush(bam, dt, now)) continue;
@@ -8399,8 +8665,17 @@ export class Game {
   /** What a player carries right now, for their bar, party frames and rings */
   playerDebuffs(id: number, now: number): DebuffView[] {
     const raid = this.raid;
-    if (!raid) return [];
     const out: DebuffView[] = [];
+    if (id === this.uid && now < this.fireUntil)
+      out.push({
+        key: 'balvarme',
+        icon: 'glod',
+        color: '#ff9f43',
+        label: 'Bålvarme',
+        tip: '+5 % skade og +5 % fart fra et bål i Villmarka.',
+        left: this.fireUntil - now,
+      });
+    if (!raid) return out;
     const ft = this.ft(now);
     const hjort = raid.hjort;
     if (hjort) {

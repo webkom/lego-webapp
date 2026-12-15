@@ -3536,6 +3536,18 @@
   font-size: var(--font-size-sm);
 }
 
+.patchNotes ul {
+  display: grid;
+  gap: 4px;
+  margin: 4px 0 8px;
+  padding-left: 18px;
+  line-height: 1.35;
+}
+
+.patchNotes section + section {
+  margin-top: var(--spacing-md);
+}
+
 .hmFloat {
   position: absolute;
   top: 120px;

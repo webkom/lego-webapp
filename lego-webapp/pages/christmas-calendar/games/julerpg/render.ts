@@ -42,6 +42,11 @@ import {
   obstaclesIn,
   REDET,
   pathOf,
+  VILLMARK_FIRES,
+  VILLMARK_ORES,
+  VILLMARK_RACE,
+  FIRE_R,
+  RACE_R,
   PATH,
 } from './data';
 import {
@@ -838,6 +843,21 @@ export const vinterdragenSprite = () =>
   });
 
 const BAM_ART: Record<string, Art> = {
+  gullrein: {
+    rows: STAG.rows,
+    palette: {
+      g: '#ffd54f',
+      b: '#ffb300',
+      v: '#fff3c4',
+      h: '#c8961c',
+      H: '#fff8e1',
+      k: '#3e2a10',
+      E: '#e0a72e',
+      n: '#5d4112',
+      w: '#ffffff',
+      d: '#a87412',
+    },
+  },
   urelgen: {
     rows: [
       '.........a.a.a..',
@@ -2448,6 +2468,83 @@ const BAKERI_ROOMS: Room[] = [
     pillar: 'stalagmite',
   },
 ];
+
+const VILLMARK_X = 10400;
+
+/** Campfires, Stjernemalm and the race course in Villmarka */
+const drawVillmark = (
+  ctx: CanvasRenderingContext2D,
+  game: Game,
+  now: number,
+) => {
+  VILLMARK_FIRES.forEach((f, i) => {
+    glow(ctx, f.x, f.y, FIRE_R, '#ff9f43', 0.35 + 0.08 * Math.sin(now * 7 + i));
+    ctx.save();
+    ctx.translate(f.x, f.y);
+    ctx.fillStyle = '#5d4037';
+    ctx.rotate(0.5);
+    ctx.fillRect(-28, -6, 56, 12);
+    ctx.rotate(-1);
+    ctx.fillRect(-28, -6, 56, 12);
+    ctx.restore();
+    for (let k = 0; k < 5; k++) {
+      const t = (now * 1.6 + k / 5) % 1;
+      square(
+        ctx,
+        f.x + Math.sin(k * 2.3 + now * 3) * 10,
+        f.y - 8 - t * 40,
+        PX * (3 - t * 2),
+        t < 0.4 ? '#ffd54f' : '#ff7043',
+      );
+    }
+  });
+  VILLMARK_ORES.forEach((o, i) => {
+    const ready = game.oreWait(i) === 0;
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+    disc(ctx, o.x + 6, o.y + 14, 34, 12);
+    ctx.fill();
+    ctx.fillStyle = '#4e4b5c';
+    disc(ctx, o.x, o.y, 32, 24);
+    ctx.fill();
+    if (ready)
+      glow(
+        ctx,
+        o.x,
+        o.y - 8,
+        60,
+        '#7fe3ff',
+        0.35 + 0.1 * Math.sin(now * 3 + i),
+      );
+    [
+      [-12, -10],
+      [6, -18],
+      [14, -4],
+    ].forEach(([dx, dy]) =>
+      square(ctx, o.x + dx, o.y + dy, PX * 3, ready ? '#b3f0ff' : '#6d6a80'),
+    );
+  });
+  const race = game.race;
+  const { start, checkpoints } = VILLMARK_RACE;
+  ctx.fillStyle = '#5d4037';
+  ctx.fillRect(start.x - 3, start.y - 90, 6, 90);
+  for (let k = 0; k < 4; k++)
+    for (let j = 0; j < 3; j++) {
+      ctx.fillStyle = (k + j) % 2 ? '#ffffff' : '#141018';
+      ctx.fillRect(start.x + 3 + k * 12, start.y - 90 + j * 12, 12, 12);
+    }
+  checkpoints.forEach((c, i) => {
+    const next = race?.next === i;
+    ctx.save();
+    ctx.globalAlpha = next ? 0.6 + 0.3 * Math.sin(now * 8) : 0.25;
+    ctx.strokeStyle = next ? '#ffe27a' : '#f4f7fb';
+    ctx.lineWidth = next ? 8 : 4;
+    ctx.beginPath();
+    ctx.ellipse(c.x, c.y, RACE_R, RACE_R * 0.5, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+    if (next || !race) text(ctx, String(i + 1), c.x, c.y - 30, '#f4f7fb', 18);
+  });
+};
 
 const drawBakeriMechanics = (
   ctx: CanvasRenderingContext2D,
@@ -5443,9 +5540,21 @@ const drawEnemy = (
     ctx.stroke();
     ctx.restore();
   }
-  if (now < (e.exposedUntil ?? 0)) {
+  const marks = [
+    now < (e.exposedUntil ?? 0) && 'svekket',
+    now < (e.frostbiteUntil ?? 0) && 'forfryst',
+    now < (e.shredUntil ?? 0) && `rustning −${(e.shred ?? 0) * 3}%`,
+  ].filter(Boolean);
+  if (marks.length) {
     later((c) =>
-      text(c, '▼ svekket', e.x, top - (boss ? 6 : 20), '#c792ea', 11),
+      text(
+        c,
+        `▼ ${marks.join(' · ')}`,
+        e.x,
+        top - (boss ? 6 : 20),
+        '#c792ea',
+        11,
+      ),
     );
   }
   if (boss) return;
@@ -7232,8 +7341,10 @@ export const draw = (canvas: HTMLCanvasElement, game: Game, now: number) => {
 
   drawGround(b, game, now, view);
   if (game.raid?.terrain.length) drawTerrain(b, game, now);
-  if (!game.raid && !game.duel)
+  if (!game.raid && !game.duel) {
     game.bags.forEach((bag) => drawBag(b, bag, now));
+    if (view.cx + view.w / 2 > VILLMARK_X) drawVillmark(b, game, now);
+  }
 
   const tele = new Map(game.tele.map((t) => [t.id, t]));
   lastTele.forEach((t, id) => {

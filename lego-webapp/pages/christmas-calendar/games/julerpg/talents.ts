@@ -1292,7 +1292,7 @@ export const TALENT_TREES: Record<Cls, Talent[][]> = {
           's2',
           'forfrysning',
           'Forfrysning',
-          'Fienden du sikter på tar 20% mer skade fra alle i 8 s.',
+          'Fienden du sikter på tar 25% mer skade fra alle i 8 s, i tillegg til Svekket. Knuser også rustningen: +3% skade per Forfrysning i 20 s, opptil 5 ganger.',
           Thermometer,
           20,
         ),

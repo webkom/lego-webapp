@@ -87,6 +87,7 @@ import {
   vendorSellPrice,
 } from './data';
 import { PARTY_SIZE, partyGroups } from './game';
+import { PATCH_NOTES } from './patchNotes';
 import { previewSprite, raidBossSprite } from './render';
 import type {
   ArenaKind,
@@ -572,7 +573,7 @@ const itemDescription = (item: Item) =>
 
 const MATERIAL_USE: Record<MaterialKind, string> = {
   himmelsplint:
-    'Oppgraderer Guddommelig utstyr og trengs for å opphøye Himmelsk +9. Dropper fra Ekspert-raids og Villmarka.',
+    'Oppgraderer Guddommelig utstyr og trengs for å opphøye Himmelsk +9. Dropper fra Ekspert-raids.',
   tindehjerte:
     'Opphøyer et Himmelsk nivå 80-plagg på +9 til Guddommelig. Dropper fra Det forbannede redet.',
   redet:
@@ -1967,6 +1968,7 @@ const LB_MODES: { id: LeaderboardMode; label: string }[] = [
   { id: 'elo', label: 'Duell' },
   { id: 'arena3', label: '3v3' },
   { id: 'arena5', label: '5v5' },
+  { id: 'race', label: 'Villmarksløpet' },
 ];
 
 const PVP_MODES: Partial<Record<LeaderboardMode, DuelMode>> = {
@@ -1989,20 +1991,26 @@ export const LeaderboardPanel = ({
     Boolean(RAID_DEFS[kind].hardOnly) ||
     (hardPick && Boolean(RAID_DEFS[kind].hard));
   const pvp = PVP_MODES[mode];
-  const rows = pvp
-    ? game.leaderboardTop(mode)
-    : game.leaderboardTop(mode, kind, hard);
+  const race = mode === 'race';
+  const rows =
+    pvp || race
+      ? game.leaderboardTop(mode)
+      : game.leaderboardTop(mode, kind, hard);
   const own =
     mode === 'time' || mode === 'dps'
       ? game.personalBest(kind, mode, hard)
-      : undefined;
+      : race
+        ? rows.find((entry) => entry.uid === game.uid)?.value
+        : undefined;
   const target = game.duelTarget;
   const value = (entry: number) =>
     pvp
       ? `${Math.round(entry)} ${pvp === '1v1' ? 'Elo' : 'rating'}`
-      : mode === 'time'
-        ? clearTime(entry)
-        : `${Math.round(entry)} DPS`;
+      : race
+        ? `${entry.toFixed(1)} s`
+        : mode === 'time'
+          ? clearTime(entry)
+          : `${Math.round(entry)} DPS`;
 
   return (
     <div className={styles.panelBody}>
@@ -2034,6 +2042,11 @@ export const LeaderboardPanel = ({
             </span>
           )}
         </div>
+      ) : race ? (
+        <p className={styles.itemMeta}>
+          Start ved flagget ved inngangen til Villmarka og løp gjennom alle
+          sjekkpunktene.
+        </p>
       ) : (
         <div className={styles.lbTabs}>
           {(Object.keys(RAID_DEFS) as RaidKind[]).map((id) => (
@@ -2043,7 +2056,7 @@ export const LeaderboardPanel = ({
           ))}
         </div>
       )}
-      {!pvp && RAID_DEFS[kind].hard && !RAID_DEFS[kind].hardOnly && (
+      {!pvp && !race && RAID_DEFS[kind].hard && !RAID_DEFS[kind].hardOnly && (
         <div className={styles.lbTabs}>
           <Button flat={hard} onPress={() => setHard(false)}>
             Normal
@@ -2059,7 +2072,9 @@ export const LeaderboardPanel = ({
             ? 'Ingen har duellert ennå.'
             : pvp
               ? 'Ingen har spilt denne arenaen ennå.'
-              : 'Ingen har klart denne raiden ennå.'}
+              : race
+                ? 'Ingen har løpt Villmarksløpet ennå.'
+                : 'Ingen har klart denne raiden ennå.'}
         </p>
       ) : (
         <ul className={styles.itemList}>
@@ -2892,3 +2907,41 @@ export const HelpPanel = ({ onClose }: { onClose?: () => void }) => (
     )}
   </div>
 );
+
+export const PatchNotesPanel = () => {
+  const [open, setOpen] = useState<string | null>(null);
+  return (
+    <div className={cx(styles.panelBody, styles.patchNotes)}>
+      {PATCH_NOTES.map((note) => (
+        <section key={note.version}>
+          <strong className={styles.helpHeading}>
+            Versjon {note.version}: {note.title}
+          </strong>
+          <span className={styles.itemMeta}>{note.date}</span>
+          <ul>
+            {note.items.map((item) => (
+              <li key={item}>{item}</li>
+            ))}
+          </ul>
+          {note.raids?.map((raid) => {
+            const key = `${note.version}-${raid.name}`;
+            return (
+              <div key={key}>
+                <Button flat onPress={() => setOpen(open === key ? null : key)}>
+                  {open === key ? '▾' : '▸'} {raid.name}
+                </Button>
+                {open === key && (
+                  <ul>
+                    {raid.mechanics.map((line) => (
+                      <li key={line}>{line}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            );
+          })}
+        </section>
+      ))}
+    </div>
+  );
+};

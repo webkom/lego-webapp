@@ -41,6 +41,10 @@ export type Character = {
   listings: Listing[];
   bamKills: Record<string, number>;
   bossClears: Record<string, number>;
+  /** Has finished Villmarksløpet at least once */
+  raceDone?: boolean;
+  /** Newest patch note version this player has read */
+  patchSeen?: number;
   tutorialDone?: boolean;
   raidHintSeen?: boolean;
   gates?: string[];
