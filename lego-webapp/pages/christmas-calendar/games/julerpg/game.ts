@@ -12081,14 +12081,15 @@ export class Game {
       };
     }
     raid.adds = raid.adds.filter((add) => add.variant !== 'turret');
-    Array.from({ length: 6 }, (_, i) => {
-      const a = (i / 6) * Math.PI * 2;
+    const drones = raid.hard ? 5 : 6;
+    Array.from({ length: drones }, (_, i) => {
+      const a = (i / drones) * Math.PI * 2;
       const spread = raid.hard ? Math.min(420, raid.arenaR - 70) : 330;
       const turret = makeEnemy(
         'soldat',
         ARENA.x + Math.cos(a) * spread,
         ARENA.y + Math.sin(a) * spread,
-        MECHA.turretHp * (raid.hard ? 100 : 1),
+        MECHA.turretHp * (raid.hard ? 60 : 1),
         MECHA.level,
       );
       turret.variant = 'turret';

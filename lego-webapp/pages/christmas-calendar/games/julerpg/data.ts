@@ -2621,7 +2621,7 @@ export const HJORT = {
 export const REDET = {
   name: 'Tindeørnen',
   level: 90,
-  hp: 70_000_000,
+  hp: 57_000_000,
   maxPlayers: 5,
   minLevel: 65,
   /** Reach of each Dobbelklo claw */
@@ -2640,7 +2640,7 @@ export const BAKERI = {
   dmgScale: 7,
   speed: 100,
   bosses: ['Deigmesteren', 'Glasurheksa', 'Ovnen'],
-  hardHp: [14_000_000, 16_000_000, 20_000_000],
+  hardHp: [11_500_000, 13_100_000, 16_400_000],
   shieldHp: 25000,
 };
 
@@ -2740,7 +2740,7 @@ export const HARD = {
   berserkEvery: 20,
   berserkStep: 0.25,
   pause: 10,
-  dragonHp: 6,
+  dragonHp: 4.9,
   /** Bosses ready their next attack this much sooner */
   haste: 1.3,
 };
@@ -2782,12 +2782,12 @@ export const RAID_DEFS: Record<
     gear: 45,
     hard: {
       level: 75,
-      hp: 50_000_000,
+      hp: 41_000_000,
       timeLimit: 1080,
       gear: 82,
       minGear: 72,
       maxPlayers: 5,
-      mini: { name: 'Vaktroboten', hp: 10_000_000 },
+      mini: { name: 'Vaktroboten', hp: 8_200_000 },
     },
   },
   bakeri: {
@@ -2799,7 +2799,7 @@ export const RAID_DEFS: Record<
     hp: BAKERI.hp,
     hard: {
       level: 70,
-      hp: 14_000_000,
+      hp: 11_500_000,
       timeLimit: 360,
       gear: 80,
       minGear: 70,
@@ -2818,11 +2818,11 @@ export const RAID_DEFS: Record<
     gear: 62,
     hard: {
       level: 80,
-      hp: 50_000_000,
+      hp: 41_000_000,
       timeLimit: 1080,
       gear: 85,
       minGear: 75,
-      mini: { name: 'Steinvokteren', hp: 10_000_000 },
+      mini: { name: 'Steinvokteren', hp: 8_200_000 },
     },
   },
   dragon6: {
@@ -2840,7 +2840,7 @@ export const RAID_DEFS: Record<
       timeLimit: 1320,
       gear: 90,
       minGear: 80,
-      mini: { name: 'Frostormen', hp: 15_000_000 },
+      mini: { name: 'Frostormen', hp: 12_300_000 },
     },
   },
   dragon20: {
@@ -2865,11 +2865,11 @@ export const RAID_DEFS: Record<
     gear: 85,
     hard: {
       level: 85,
-      hp: 56_000_000,
+      hp: 46_000_000,
       timeLimit: 1080,
       gear: 88,
       minGear: 78,
-      mini: { name: 'Nordlysuglen', hp: 11_000_000 },
+      mini: { name: 'Nordlysuglen', hp: 9_000_000 },
     },
   },
   redet: {
@@ -2889,7 +2889,7 @@ export const RAID_DEFS: Record<
       timeLimit: 420,
       gear: 92,
       minGear: 82,
-      mini: { name: 'Vokterørnen', hp: 14_000_000 },
+      mini: { name: 'Vokterørnen', hp: 11_500_000 },
     },
   },
 };
