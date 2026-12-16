@@ -12,6 +12,9 @@ function startServer() {
   let app = express();
 
   app.get('/healthz', healthCheck);
+  app.use((req, res, next) =>
+    req.path.endsWith('.map') ? res.sendStatus(404) : next(),
+  );
   apply(app);
 
   app = serve(app, { port });

@@ -17,6 +17,7 @@ import Nattevakt from '~/pages/christmas-calendar/games/Nattevakt/Nattevakt';
 import SnowballStand from '~/pages/christmas-calendar/games/SnowballStand/SnowballStand';
 import SubwaySurfers from '~/pages/christmas-calendar/games/SubwaySurfers/SubwaySurfers';
 import Timeline from '~/pages/christmas-calendar/games/Timeline/Timeline';
+import ForsteEksamen from '~/pages/christmas-calendar/games/forsteeksamen/ForsteEksamen';
 import JuleRpg from '~/pages/christmas-calendar/games/julerpg/JuleRpg';
 import JuleRts from '~/pages/christmas-calendar/games/julerts/JuleRts';
 import { updateChristmasSlots } from '~/redux/actions/UserActions';
@@ -47,6 +48,7 @@ const games: Record<string, ComponentType<GameProps>> = {
   '15': Julekroa,
   '16': Nattevakt,
   '17': SnowballStand,
+  '18': ForsteEksamen,
 };
 
 const GameDisplay = () => {

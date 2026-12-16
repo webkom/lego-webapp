@@ -27,7 +27,7 @@ ENV SENTRY_URL=${SENTRY_URL}
 ENV SENTRY_RELEASE=${RELEASE}
 ENV NODE_ENV=production
 
-RUN pnpm build
+RUN NODE_OPTIONS=--max-old-space-size=4096 pnpm build
 
 FROM node:26-alpine
 
