@@ -69,6 +69,10 @@ export const activeQuests = (g: Game) =>
 const pick = <T>(list: T[], seed: number) =>
   list[Math.abs(Math.floor(seed)) % list.length];
 
+/** Stable per-NPC seed: ids like crowd-1 and crowd-2 must not share a line */
+const hash = (s: string) =>
+  [...s].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) | 0, 0);
+
 const HINT_INTROS = [
   'Ok, ett tips jeg fikk av en på femte:',
   'Dette kom på eksamen i fjor, jeg sverger:',
@@ -140,9 +144,10 @@ export const stranger = (
   where: string,
 ): Dialog => {
   const lines = LINES[where] ?? LINES.realfag;
-  const line = pick(lines, id.length * 7 + g.d.day * 13 + g.d.clock / 30);
+  const seed = hash(id);
+  const line = pick(lines, seed * 7 + g.d.day * 13 + g.d.clock / 30);
   if (once(g, `${id}-${g.d.day}`) && g.d.hintsToday < 6) {
-    const roll = mulberry(g.d.seed + id.length * 31 + g.d.day)();
+    const roll = mulberry(g.d.seed + seed * 31 + g.d.day)();
     if (roll < 0.35) {
       const tip = hint(g);
       if (tip)

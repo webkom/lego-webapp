@@ -3,6 +3,7 @@ import cx from 'classnames';
 import { BookOpen, Hand, Maximize, Volume2, VolumeX } from 'lucide-react';
 import { useEffect, useReducer, useRef, useState } from 'react';
 import { getMove, isMoveKey, runLoop } from '../engine/loop';
+import Cutscene from './Cutscene';
 import styles from './ForsteEksamen.module.css';
 import { EXAM_END, tabbedOut, tickExam } from './exam';
 import {
@@ -84,12 +85,7 @@ const Intro = ({ g, touch }: { g: Game; touch: boolean }) => (
       <li>
         Les bøker og øvingseksamener. Spørsmålene på eksamen kommer derfra.
       </li>
-      <li>
-        Du trenger 5 av 10 riktige for å bestå (E på NTNU-skalaen), og du må
-        ikke bli tatt for fusk.
-      </li>
-      <li>Husk vekkerklokka, legitimasjon, oppmelding og Safe Exam Browser.</li>
-      <li>Bytter du fane under eksamen, ser vakta det.</li>
+      <li>Du trenger 5 av 10 riktige for å bestå (E på NTNU-skalaen).</li>
     </ul>
     <p className={styles.small}>
       {touch
@@ -193,7 +189,7 @@ const GameView = ({ game: g, onPassed }: Props) => {
         sfx.tick();
       }
       setAmbience(
-        ['splash', 'intro', 'night', 'result'].includes(g.mode)
+        ['splash', 'cutscene', 'intro', 'night', 'result'].includes(g.mode)
           ? null
           : g.d.place,
       );
@@ -297,7 +293,7 @@ const GameView = ({ game: g, onPassed }: Props) => {
         style={{ '--n': g.nausea } as CSSProperties}
       />
 
-      {!['splash', 'intro', 'night', 'result'].includes(g.mode) && (
+      {!['splash', 'cutscene', 'intro', 'night', 'result'].includes(g.mode) && (
         <div className={styles.hud}>
           <strong>
             {DAYS[g.d.day]} {clockText(g.d.clock)}
@@ -421,10 +417,13 @@ const GameView = ({ game: g, onPassed }: Props) => {
           {g.mode === 'splash' && (
             <Splash
               onStart={() => {
-                g.mode = 'intro';
+                g.mode = 'cutscene';
                 sfx.page();
               }}
             />
+          )}
+          {g.mode === 'cutscene' && (
+            <Cutscene onDone={() => (g.mode = 'intro')} />
           )}
           {g.mode === 'intro' && <Intro g={g} touch={touch} />}
           {g.mode === 'night' && <Night g={g} />}

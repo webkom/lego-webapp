@@ -177,7 +177,7 @@ const Box = ({
   <div className={cx(styles.box, styles.panel, wide && styles.wide)}>
     {onSkip && (
       <button type="button" className={styles.skip} onClick={onSkip}>
-        ⏩ Spol fram
+        Spol fram
       </button>
     )}
     {title && <h3>{title}</h3>}
@@ -516,9 +516,15 @@ export const WakeUp = ({ g }: { g: Game }) => {
         <button
           type="button"
           className={styles.hold}
-          onPointerDown={() => (holding.current = true)}
+          onPointerDown={(e) => {
+            e.preventDefault();
+            e.currentTarget.setPointerCapture(e.pointerId);
+            holding.current = true;
+          }}
           onPointerUp={() => (holding.current = false)}
-          onPointerLeave={() => (holding.current = false)}
+          onPointerCancel={() => (holding.current = false)}
+          onLostPointerCapture={() => (holding.current = false)}
+          onContextMenu={(e) => e.preventDefault()}
         >
           <i style={{ width: `${hold * 100}%` }} />
           <span>Stå opp (hold inne)</span>
@@ -735,10 +741,6 @@ export const ExamScreen = ({ g }: { g: Game }) => {
     return (
       <div className={cx(styles.laptop, styles.inspera)}>
         <h3>Laptopen er klar</h3>
-        <p className={styles.small}>
-          Husk: bytter du fane eller app under eksamen, regnes det som at du ser
-          på notater.
-        </p>
         <div className={styles.examActions}>
           <button type="button" onClick={() => chooseSeb(g, true)}>
             Start Safe Exam Browser

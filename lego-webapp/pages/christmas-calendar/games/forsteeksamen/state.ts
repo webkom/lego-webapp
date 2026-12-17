@@ -32,6 +32,7 @@ export const MECHA = { x: 7, y: 6.5 };
 
 export type Mode =
   | 'splash'
+  | 'cutscene'
   | 'intro'
   | 'world'
   | 'dialog'
