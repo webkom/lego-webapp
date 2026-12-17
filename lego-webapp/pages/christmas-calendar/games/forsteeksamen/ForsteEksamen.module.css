@@ -62,9 +62,14 @@
   position: fixed;
   inset: 0;
   z-index: 301;
+  box-sizing: border-box;
+  width: 100vw;
+  max-width: 100vw;
   height: 100dvh;
+  margin: 0;
   padding: env(safe-area-inset-top) env(safe-area-inset-right)
     env(safe-area-inset-bottom) env(safe-area-inset-left);
+  background: #10131c;
   -webkit-touch-callout: none;
 }
 
@@ -570,7 +575,7 @@ button:disabled {
 
 .splash {
   overflow: hidden;
-  background: linear-gradient(#0d1b3a, #24477a 82%, #e8eef6 82%);
+  background: linear-gradient(#0d1b3a, #24477a);
   cursor: pointer;
 }
 
@@ -1184,29 +1189,176 @@ button:disabled {
   color: #1d2733;
 }
 
-.windows {
-  justify-content: center;
+.installWindow {
+  width: min(420px, 100%);
+  overflow: hidden;
+  border: 10px solid #2b2b33;
+  border-radius: 10px;
+  box-shadow: 0 0 0 3px #000;
+  font-family: system-ui, sans-serif;
+}
+
+.installWindow h3,
+.installWindow p {
+  margin: 0;
+}
+
+.windowsUpdate,
+.windowsCrash {
+  position: relative;
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  min-height: 260px;
+  gap: 10px;
+  padding: 24px 20px;
   background: #0067c0;
   color: #fff;
   text-align: center;
 }
 
-.windows .small {
-  color: #cfe3ff;
+.windowsCrash {
+  background: #0078d7;
 }
 
-.bar {
-  width: min(320px, 100%);
-  height: 10px;
+.winClose {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  padding: 0 6px;
+  border: none;
+  background: none;
+  color: #fff;
+  font: inherit;
+  font-size: 1.25rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.winExit {
+  margin-top: 4px;
+  padding: 5px 12px;
+  border: 1px solid rgb(255 255 255 / 50%);
+  border-radius: 4px;
+  background: rgb(255 255 255 / 12%);
+  color: #fff;
+  font: inherit;
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.crashFace {
+  font-size: 3rem;
+  line-height: 1;
+}
+
+.winLogo {
+  display: grid;
+  grid-template-columns: repeat(2, 18px);
+  gap: 3px;
+}
+
+.winLogo i {
+  width: 18px;
+  height: 18px;
+  background: #fff;
+}
+
+.installSub {
+  color: #cfe3ff;
+  font-size: 0.85rem;
+}
+
+.winBar {
+  width: 100%;
+  height: 8px;
   background: rgb(255 255 255 / 25%);
 }
 
-.bar i {
+.winBar i {
   display: block;
   height: 100%;
   background: #fff;
+  transition: width 0.15s linear;
+}
+
+.winPct {
+  font-size: 2rem;
+  font-weight: 300;
+}
+
+.installHint {
+  color: #cfe3ff;
+  font-size: 0.78rem;
+}
+
+.sebInstaller {
+  background: #f0f0f0;
+  color: #161616;
+}
+
+.setupTitle {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 10px;
+  background: #24527a;
+  color: #fff;
+  font-size: 0.8rem;
+}
+
+.setupClose {
+  font-weight: 700;
+}
+
+.setupBody {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+}
+
+.setupHead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.setupHead h3 {
+  font-size: 1rem;
+}
+
+.sebIcon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border: 2px solid #1f4f82;
+  border-radius: 6px;
+  background: #2e6fb5;
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 800;
+}
+
+.setupBar {
+  width: 100%;
+  height: 18px;
+  padding: 2px;
+  border: 1px solid #8a8a8a;
+  background: #fff;
+}
+
+.setupBar i {
+  display: block;
+  height: 100%;
+  background: repeating-linear-gradient(90deg, #2e9b3f 0 8px, #3fbf55 8px 10px);
+  transition: width 0.15s linear;
+}
+
+.setupDetail {
+  color: #333;
+  font-size: 0.78rem;
 }
 
 .examHead {
@@ -1433,20 +1585,41 @@ button:disabled {
 /* Phones ------------------------------------------------------------------------- */
 
 .touch .hud {
+  gap: 2px;
   min-width: 0;
-  padding: 6px 8px;
-  font-size: 0.72rem;
+  max-width: 46vw;
+  padding: 4px 6px;
+  font-size: 0.6rem;
+}
+
+.touch .hud strong {
+  font-size: 0.68rem;
 }
 
 .touch .bag {
-  max-width: 160px;
+  max-width: none;
+  gap: 2px;
+}
+
+.touch .bag i {
+  padding: 0 2px;
+  border-width: 1px;
+  font-size: 0.5rem;
+}
+
+.touch .stat {
+  gap: 4px;
+  font-size: 0.6rem;
 }
 
 .touch .meter {
-  width: 80px;
+  width: 44px;
+  height: 6px;
+  border-width: 1px;
 }
 
 .touch .overlay {
+  align-items: flex-start;
   padding: 6px;
 }
 

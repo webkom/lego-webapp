@@ -12,6 +12,7 @@ import {
   DialogBox,
   BusStop,
   ExamScreen,
+  InstallBar,
   Menu,
   PracticeSession,
   ResultScreen,
@@ -435,6 +436,7 @@ const GameView = ({ game: g, onPassed }: Props) => {
           )}
           {g.mode === 'study' && <BookSession g={g} />}
           {g.mode === 'practice' && <PracticeSession g={g} />}
+          {g.mode === 'install' && g.install && <InstallBar g={g} />}
           {g.mode === 'bus' && (
             <BusStop g={g} onClose={() => (g.mode = 'world')} />
           )}

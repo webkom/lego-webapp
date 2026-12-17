@@ -26,6 +26,9 @@ export type ExamState = {
   /** Start-up: pick a browser, then maybe install SEB and update Windows on the spot */
   seb: 'ask' | 'install' | 'update' | 'ok';
   setupUntil: number;
+  /** Interrupted Windows update comes back to bite you mid-exam */
+  crashAt: number | null;
+  crashUntil: number;
   whisper: { side: 'left' | 'right'; text: string; until: number } | null;
   toilet: { chat: boolean; until: number } | null;
   batteryDiesAt: number | null;
@@ -121,6 +124,8 @@ export const newExam = (g: Game): ExamState => {
   return {
     seb: 'ask',
     setupUntil: 0,
+    crashAt: g.d.windowsBroken ? EXAM_START + 25 + rand() * 90 : null,
+    crashUntil: 0,
     whisper: null,
     toilet: null,
     batteryDiesAt:
@@ -203,7 +208,7 @@ export const tickExam = (g: Game, dt: number) => {
   if (e.seb === 'install' || e.seb === 'update') {
     g.d.clock += dt * (e.seb === 'install' ? 8 : 6);
     if (g.time < e.setupUntil) return;
-    if (e.seb === 'install' && !g.d.windows) {
+    if (e.seb === 'install' && !g.d.windows && !g.d.windowsBroken) {
       e.seb = 'update';
       e.setupUntil = g.time + 3;
       sfx.warn();
@@ -226,6 +231,17 @@ export const tickExam = (g: Game, dt: number) => {
     );
   }
   g.d.clock += dt * RATE;
+  if (e.crashAt !== null && g.d.clock >= e.crashAt) {
+    e.crashAt = null;
+    e.answers = e.answers.map(() => null);
+    e.current = 0;
+    e.crashUntil = g.time + 2.5;
+    sfx.failed();
+    e.message = {
+      text: 'PC-en krasjet! Inspera startet på nytt, og alle svarene er borte. Klokka tikker.',
+      at: e.crashUntil,
+    };
+  }
   if (Math.random() < dt * g.drowsy * 0.06) {
     const nap = Math.round(8 + Math.random() * 10);
     g.d.clock += nap;
@@ -286,7 +302,7 @@ export const chooseSeb = (g: Game, safe: boolean) => {
     sfx.warn();
     return;
   }
-  if (!g.d.windows) {
+  if (!g.d.windows && !g.d.windowsBroken) {
     e.seb = 'update';
     e.setupUntil = g.time + 3;
     sfx.warn();

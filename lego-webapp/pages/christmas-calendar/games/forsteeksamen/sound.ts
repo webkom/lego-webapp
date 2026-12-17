@@ -43,6 +43,7 @@ export const setMuted = (value: boolean) => {
   localStorage.setItem(KEY, value ? '1' : '0');
   if (value) {
     stopAmbience();
+    stopMusic();
     void audio?.suspend();
   } else {
     void audio?.resume();
@@ -114,6 +115,9 @@ const notes = (
 let place: PlaceId | null = null;
 let loops: AudioScheduledSourceNode[] = [];
 let timers: number[] = [];
+let chiptuneBus: GainNode | null = null;
+let musicTimer: number | null = null;
+let musicLoops: AudioScheduledSourceNode[] = [];
 let level = 1;
 
 const stopAmbience = () => {
@@ -176,11 +180,117 @@ const every = (min: number, max: number, fn: () => void) => {
 
 const amb = () => ambience;
 
+const stopMusic = () => {
+  if (musicTimer !== null) {
+    window.clearInterval(musicTimer);
+    musicTimer = null;
+  }
+  musicLoops.forEach((n) => {
+    try {
+      n.stop();
+    } catch {
+      return;
+    }
+  });
+  musicLoops = [];
+  if (chiptuneBus && audio) {
+    const bus = chiptuneBus;
+    chiptuneBus = null;
+    bus.gain.setTargetAtTime(0, audio.currentTime, 0.05);
+    window.setTimeout(() => bus.disconnect(), 300);
+  }
+};
+
+/** A slow, muffled lo-fi loop that keeps playing across places */
+const startMusic = () => {
+  if (musicTimer !== null || chiptuneBus) return;
+  const a = ctx();
+  if (!a || !ambience || muted) return;
+  const bus = a.createGain();
+  const lofi = a.createBiquadFilter();
+  lofi.type = 'lowpass';
+  lofi.frequency.value = 850;
+  lofi.Q.value = 0.7;
+  bus.connect(lofi).connect(ambience);
+  chiptuneBus = bus;
+  if (noiseBuffer) {
+    const hiss = a.createBufferSource();
+    hiss.buffer = noiseBuffer;
+    hiss.loop = true;
+    const filter = a.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = 1400;
+    filter.Q.value = 0.4;
+    const gain = a.createGain();
+    gain.gain.value = 0.01;
+    hiss.connect(filter).connect(gain).connect(bus);
+    hiss.start();
+    musicLoops.push(hiss);
+  }
+  const step = 60 / 90 / 2;
+  const melody: [number, number][] = [
+    [659, 0],
+    [784, 2],
+    [523, 6],
+    [440, 8],
+    [523, 10],
+    [659, 14],
+    [698, 16],
+    [880, 18],
+    [523, 22],
+    [587, 24],
+    [784, 26],
+    [494, 30],
+  ];
+  const bass: [number, number][] = [
+    [131, 0],
+    [110, 8],
+    [87, 16],
+    [98, 24],
+  ];
+  const loop = step * 32;
+  const play = () => {
+    if (muted || !place) return;
+    melody.forEach(([f, i]) => {
+      tone(f, i * step, step * 3, 0.025, 'triangle', undefined, bus);
+      // A slightly sharp copy makes the tape-warble chorus
+      tone(
+        f * 1.004,
+        i * step + 0.008,
+        step * 2.8,
+        0.012,
+        'triangle',
+        undefined,
+        bus,
+      );
+    });
+    bass.forEach(([f, i]) =>
+      tone(f, i * step, step * 6, 0.035, 'triangle', undefined, bus),
+    );
+    for (let i = 0; i < 7; i++)
+      noise(
+        Math.random() * (loop - 0.2),
+        0.015,
+        0.012,
+        2500 + Math.random() * 3500,
+        'highpass',
+        amb(),
+      );
+  };
+  play();
+  musicTimer = window.setInterval(play, loop * 1000);
+};
+
 export const setAmbience = (to: PlaceId | null, force = false) => {
   if (to === place && !force) return;
   stopAmbience();
   place = to;
-  if (!to || !ctx()) return;
+  if (!to) {
+    stopMusic();
+    return;
+  }
+  if (!ctx()) return;
+  startMusic();
   if (to === 'hybel') {
     hum(58, 0.03);
     hum(116, 0.01);
@@ -318,6 +428,7 @@ export const sfx = {
     tone(90, 0, 0.18, 0.2, 'sine', 60);
     noise(0, 0.15, 0.08, 1200);
   },
+  doorEnter: () => notes([392, 523, 659], 0.06, 0.12, 0.07, 'square'),
   bus: () => {
     noise(0, 1.4, 0.15, 220);
     tone(70, 0, 1.4, 0.08, 'sawtooth', 55);

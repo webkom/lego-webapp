@@ -490,7 +490,12 @@ export const draw = (
     Math.floor(canvas.width / (across * PX)),
     Math.floor(canvas.height / (9.5 * PX)),
   );
-  const scale = Math.max(1, fit, close);
+  // Portrait phones are taller than the scene: zoom in enough to fill the height
+  const cover =
+    canvas.width <= canvas.height
+      ? Math.ceil(Math.max(canvas.width / w, canvas.height / h))
+      : 0;
+  const scale = Math.max(1, fit, close, cover);
   const follow = (size: number, view: number, at: number) =>
     size * scale <= view
       ? Math.floor((view - size * scale) / 2)
@@ -725,14 +730,16 @@ export const draw = (
       }),
     );
   }
-  s.doors.forEach((d) =>
-    label(
-      `${d.inward.x > 0 ? '◀' : d.inward.x < 0 ? '▶' : d.inward.y > 0 ? '▲' : '▼'} ${d.label}`,
-      { x: d.x, y: d.y + (d.inward.y > 0 ? 0.35 : 0.2) },
-      '#b3e5fc',
-      8,
-    ),
-  );
+  s.doors
+    .filter((d) => d.to !== 'skogen')
+    .forEach((d) =>
+      label(
+        `${d.inward.x > 0 ? '◀' : d.inward.x < 0 ? '▶' : d.inward.y > 0 ? '▲' : '▼'} ${d.label}`,
+        { x: d.x, y: d.y + (d.inward.y > 0 ? 0.35 : 0.2) },
+        '#b3e5fc',
+        8,
+      ),
+    );
   if (s.id === 'skogen' && g.raidActive) {
     label(
       SHOUTS[Math.floor(now / 2.6) % SHOUTS.length],

@@ -38,6 +38,7 @@ export type Mode =
   | 'menu'
   | 'study'
   | 'practice'
+  | 'install'
   | 'bus'
   | 'alarm'
   | 'night'
@@ -96,6 +97,7 @@ export type Data = {
   studentweb: boolean;
   seb: boolean;
   windows: boolean;
+  windowsBroken: boolean;
   registered: boolean;
   wentOut: boolean;
   studied: number;
@@ -154,6 +156,7 @@ const fresh = (seed: number): Data => ({
   studentweb: false,
   seb: false,
   windows: false,
+  windowsBroken: false,
   registered: false,
   wentOut: false,
   studied: 0,
@@ -184,6 +187,12 @@ export class Game {
   study: { book: Book; qs: Question[]; facts: Question[]; eff: number } | null =
     null;
   practice: { set: PracticeSet; qs: Question[]; eff: number } | null = null;
+  install: {
+    job: 'seb' | 'windows';
+    minutes: number;
+    start: number;
+    until: number;
+  } | null = null;
   exam: ExamState | null = null;
   result: Result | null = null;
   toast: { text: string; at: number } | null = null;
@@ -296,6 +305,12 @@ export class Game {
 
   update(dt: number, move: Vec) {
     this.time += dt;
+    if (this.mode === 'install' && this.install) {
+      const inst = this.install;
+      const duration = inst.until - inst.start;
+      const left = Math.max(0, inst.until - (this.time - dt));
+      this.pass((Math.min(dt, left) * inst.minutes) / duration);
+    }
     if (this.mode === 'world' || this.mode === 'dialog') {
       this.walkAbout(dt);
       if (this.d.place === 'sluppenUte') this.drive(dt);
@@ -402,6 +417,7 @@ export class Game {
     const target = SCENES[door.to].doors.find((d) => d.id === door.toDoor)!;
     if (this.d.place === 'a3') this.d.seat = null;
     sfx.door();
+    sfx.doorEnter();
     this.arrive(door.to, {
       x: target.x + target.inward.x * 1.1,
       y: target.y + target.inward.y * 1.1,
@@ -935,23 +951,47 @@ export class Game {
         'Du meldte deg til eksamen i StudentWeb. BankID tok lengre tid enn selve oppmeldingen.',
       );
     }
+    const home = job === 'seb' && !this.atUni;
+    this.install = {
+      job,
+      minutes: job === 'seb' ? (home ? 60 : 20) : 40,
+      start: this.time,
+      until: this.time + (job === 'seb' ? (home ? 18 : 6) : 9),
+    };
+    this.mode = 'install';
+  }
+
+  finishInstall() {
+    const job = this.install?.job;
+    if (!job) return;
+    this.install = null;
+    this.mode = 'menu';
     if (job === 'seb') {
-      if (!this.atUni) {
-        this.pass(15);
-        return this.say(
-          'Hjemme-wifien er for treg. Installasjonen står fast på 3 %.',
-        );
-      }
       this.d.seb = true;
-      this.pass(20);
+      sfx.seb();
       return this.say(
-        'Safe Exam Browser er installert. Den krevde administratorpassordet ditt fire ganger.',
+        this.atUni
+          ? 'Safe Exam Browser er installert. Den krevde administratorpassordet ditt fire ganger.'
+          : 'Safe Exam Browser er endelig installert. Hjemme-wifien brukte en evighet.',
       );
     }
     this.d.windows = true;
-    this.pass(40);
+    this.d.windowsBroken = false;
     this.say(
       'Windows oppdaterte seg og startet på nytt tre ganger. Nå er den klar.',
+    );
+  }
+
+  abortInstall(go: boolean) {
+    if (!this.install) return;
+    if (this.install.job === 'windows') this.d.windowsBroken = true;
+    this.install = null;
+    this.mode = go ? 'world' : 'menu';
+    sfx.click();
+    this.say(
+      go
+        ? 'Du slo av PC-en og gikk. Windows-oppdateringen ble avbrutt.'
+        : 'Windows-oppdateringen ble avbrutt før den ble ferdig.',
     );
   }
 

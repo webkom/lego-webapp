@@ -222,7 +222,7 @@ export const StudyMenu = ({ g, onClose }: { g: Game; onClose: () => void }) => {
             label: g.d.seb
               ? 'Safe Exam Browser ✓'
               : 'Installer Safe Exam Browser',
-            hint: uni ? '20 min' : 'trenger god wifi',
+            hint: uni ? '20 min' : '60 min, treg wifi',
             disabled: g.d.seb,
             onSelect: () => g.laptop('seb'),
           },
@@ -611,6 +611,124 @@ export const Dance = ({ g }: { g: Game }) => {
   );
 };
 
+const SebInstaller = ({
+  pct,
+  slow,
+  clock,
+}: {
+  pct: number;
+  slow: boolean;
+  clock: string;
+}) => (
+  <div className={cx(styles.installWindow, styles.sebInstaller)}>
+    <header className={styles.setupTitle}>
+      <span>Safe Exam Browser Setup</span>
+      <span className={styles.setupClose}>×</span>
+    </header>
+    <div className={styles.setupBody}>
+      <div className={styles.setupHead}>
+        <span className={styles.sebIcon}>SEB</span>
+        <div>
+          <h3>Installerer Safe Exam Browser</h3>
+          <p className={styles.small}>
+            {slow ? 'Hjemme-wifien er for treg ...' : 'Kopierer filer ...'}
+          </p>
+        </div>
+      </div>
+      <div className={styles.setupBar}>
+        <i style={{ width: `${pct}%` }} />
+      </div>
+      <p className={styles.setupDetail}>
+        {Math.round(pct)} % fullført ·{' '}
+        {slow ? 'treg wifi, hold ut' : 'krever administratorpassord'}
+      </p>
+      <p className={styles.small}>Klokka er {clock}</p>
+    </div>
+  </div>
+);
+
+const WINDOWS_STEPS = [
+  'Ser etter oppdateringer',
+  'Laster ned oppdateringer',
+  'Installerer oppdateringer',
+];
+
+const WindowsUpdate = ({
+  pct,
+  clock,
+  onAbort,
+  onShutdown,
+}: {
+  pct: number;
+  clock: string;
+  onAbort?: () => void;
+  onShutdown?: () => void;
+}) => {
+  const stage = Math.min(3, Math.floor(pct / (100 / 3)) + 1);
+  return (
+    <div className={cx(styles.installWindow, styles.windowsUpdate)}>
+      {onAbort && (
+        <button
+          type="button"
+          className={styles.winClose}
+          aria-label="Avbryt Windows-oppdateringen"
+          onClick={onAbort}
+        >
+          ×
+        </button>
+      )}
+      <div className={styles.winLogo} aria-hidden>
+        <i />
+        <i />
+        <i />
+        <i />
+      </div>
+      <h3>Oppdaterer Windows</h3>
+      <p className={styles.installSub}>
+        {stage} av 3 · {WINDOWS_STEPS[stage - 1]}
+      </p>
+      <div className={styles.winBar}>
+        <i style={{ width: `${pct}%` }} />
+      </div>
+      <strong className={styles.winPct}>{Math.round(pct)} %</strong>
+      <p className={styles.installHint}>
+        Ikke slå av datamaskinen. Klokka er {clock}
+      </p>
+      {onShutdown && (
+        <button type="button" className={styles.winExit} onClick={onShutdown}>
+          Slå av PC-en og gå
+        </button>
+      )}
+    </div>
+  );
+};
+
+export const InstallBar = ({ g }: { g: Game }) => {
+  const job = g.install!;
+  const done = g.time >= job.until;
+  const slow = job.job === 'seb' && !g.atUni;
+  const progress = Math.min(
+    1,
+    Math.max(0, (g.time - job.start) / (job.until - job.start)),
+  );
+  const pct = progress * 100;
+  useEffect(() => {
+    if (!done) return;
+    const timer = window.setTimeout(() => g.finishInstall(), 500);
+    return () => window.clearTimeout(timer);
+  }, [done, g]);
+  return job.job === 'seb' ? (
+    <SebInstaller pct={pct} slow={slow} clock={clockText(g.d.clock)} />
+  ) : (
+    <WindowsUpdate
+      pct={pct}
+      clock={clockText(g.d.clock)}
+      onAbort={() => g.abortInstall(false)}
+      onShutdown={() => g.abortInstall(true)}
+    />
+  );
+};
+
 export const ExamScreen = ({ g }: { g: Game }) => {
   const e = g.exam!;
   if (e.seb === 'ask')
@@ -631,27 +749,28 @@ export const ExamScreen = ({ g }: { g: Game }) => {
         </div>
       </div>
     );
-  if (e.seb === 'install' || e.seb === 'update')
+  if (e.seb === 'install' || e.seb === 'update') {
+    const pct = Math.min(
+      100,
+      Math.max(
+        0,
+        (1 - (e.setupUntil - g.time) / (e.seb === 'install' ? 4 : 3)) * 100,
+      ),
+    );
+    return e.seb === 'install' ? (
+      <SebInstaller pct={pct} slow={false} clock={clockText(g.d.clock)} />
+    ) : (
+      <WindowsUpdate pct={pct} clock={clockText(g.d.clock)} />
+    );
+  }
+  if (g.time < e.crashUntil)
     return (
-      <div className={cx(styles.laptop, styles.windows)}>
-        <h3>
-          {e.seb === 'install'
-            ? 'Installerer Safe Exam Browser ...'
-            : 'Oppdaterer Windows (1 av 3)'}
-        </h3>
-        <p>
-          {e.seb === 'install'
-            ? 'Du skulle ha installert den før eksamen. Eksamenswifien er treg. Klokka tikker.'
-            : 'Ikke slå av datamaskinen. Vakta ser medlidende på deg.'}
-        </p>
-        <div className={styles.bar}>
-          <i
-            style={{
-              width: `${Math.min(100, (1 - (e.setupUntil - g.time) / (e.seb === 'install' ? 4 : 3)) * 100)}%`,
-            }}
-          />
-        </div>
-        <p className={styles.small}>Klokka er {clockText(g.d.clock)}</p>
+      <div className={cx(styles.installWindow, styles.windowsCrash)}>
+        <span className={styles.crashFace}>:(</span>
+        <h3>PC-en din fikk et problem og må starte på nytt</h3>
+        <p>Windows-oppdateringen ble aldri fullført.</p>
+        <p className={styles.installSub}>Inspera starter på nytt ...</p>
+        <p className={styles.installHint}>Klokka er {clockText(g.d.clock)}</p>
       </div>
     );
   if (e.toilet)
