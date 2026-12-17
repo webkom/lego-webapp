@@ -1,7 +1,10 @@
-import { Flex } from '@webkom/lego-bricks';
+import { Flex, Skeleton } from '@webkom/lego-bricks';
+import { useEffect, useRef, useState } from 'react';
 import { navigate } from 'vike/client/router';
+import { Link } from '~/components/Link';
 import { useCurrentUser } from '~/redux/slices/auth';
 import utilStyles from '~/styles/utilities.module.css';
+import { useFeatureFlag } from '~/utils/useFeatureFlag';
 import styles from './CalendarDisplay.module.css';
 import CandyCaneProgress from './CandyCaneProgress';
 import calendarUrl from './Julekalender.svg?url';
@@ -10,6 +13,7 @@ import useWindowSwing, {
   OPEN_LEAF,
   tiltHandlers,
 } from './useWindowSwing';
+import type { MouseEvent } from 'react';
 
 const TOTAL_SLOTS = 24;
 
@@ -59,13 +63,31 @@ const CalendarDisplay = ({
   const currentUser = useCurrentUser();
   const completedSlots = new Set(currentUser?.christmasSlots ?? []);
   const overlayRef = useWindowSwing(completedSlots.size);
+  const override = useFeatureFlag('webkom-calendar-override');
+  const clickableDays = override ? TOTAL_SLOTS : openDays;
+  const imageRef = useRef<HTMLImageElement>(null);
+  const [imageSettled, setImageSettled] = useState(false);
+
+  useEffect(() => {
+    if (imageRef.current?.complete) setImageSettled(true);
+  }, []);
 
   return (
     <div className={`${styles.container} ${className ?? ''}`}>
-      <h3 className={utilStyles.frontPageHeader}>Julekalender</h3>
+      <Link href="/christmas-calendar">
+        <h3 className={utilStyles.frontPageHeader}>Julekalender</h3>
+      </Link>
 
       <div className={styles.calendar}>
-        <img src={calendarUrl} alt="Julekalender" className={styles.image} />
+        {!imageSettled && <Skeleton className={styles.skeleton} />}
+        <img
+          ref={imageRef}
+          src={calendarUrl}
+          alt="Julekalender"
+          className={styles.image}
+          onLoad={() => setImageSettled(true)}
+          onError={() => setImageSettled(true)}
+        />
         <svg
           ref={overlayRef}
           viewBox="0 0 1600 1000"
@@ -84,12 +106,13 @@ const CalendarDisplay = ({
                 <polygon points={completed ? OPEN_LEAF : CLOSED_LEAF} />
               </g>
             );
-            if (day > openDays) return calendarWindow;
+            if (day > clickableDays) return calendarWindow;
             return (
               <a
                 key={day}
                 href={`/christmas-calendar/${day}`}
                 aria-label={`Luke ${day}`}
+                onClick={onDayClick}
                 {...(completed ? undefined : tiltHandlers)}
               >
                 {calendarWindow}

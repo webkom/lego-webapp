@@ -1,0 +1,244 @@
+@import url('styles/custom-media.css');
+
+.game {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--spacing-md);
+  width: 100%;
+  max-width: 520px;
+  margin: 0 auto;
+}
+
+.panel {
+  width: 100%;
+  border: 3px solid var(--color-gray-3);
+  border-radius: var(--border-radius-md);
+  background: var(--lego-card-color);
+  color: var(--lego-font-color);
+  font-family: 'Courier New', monospace;
+  font-weight: bold;
+}
+
+.status {
+  composes: panel;
+  display: flex;
+  justify-content: space-between;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-xs) var(--spacing-md);
+}
+
+.deltaUp {
+  color: var(--success-color);
+}
+
+.deltaDown {
+  color: var(--danger-color);
+}
+
+.stage {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  border: 4px solid #2b3a4a;
+  border-radius: var(--border-radius-md);
+  background: #16283a;
+}
+
+.canvas {
+  display: block;
+  width: 100%;
+  aspect-ratio: 280 / 240;
+  cursor: grab;
+  image-rendering: pixelated;
+  touch-action: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+}
+
+.dragging {
+  cursor: grabbing;
+}
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-sm);
+  background: rgb(22 40 58 / 72%);
+}
+
+.notice {
+  composes: dialog from '../IceTower/IceTower.module.css';
+  width: auto;
+  max-width: 92%;
+  min-height: 0;
+  text-align: center;
+}
+
+.notice p {
+  margin: var(--spacing-xs) 0 0;
+  font-size: var(--font-size-sm);
+}
+
+.summaryList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: var(--spacing-xs);
+  padding-top: var(--spacing-xs);
+  border-top: 2px dashed #c8d4e0;
+  font-size: var(--font-size-xs);
+  line-height: 1.3;
+  text-align: left;
+}
+
+.summaryRow {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--spacing-md);
+}
+
+.timerRow {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  width: 100%;
+}
+
+.timerTrack {
+  flex: 1;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--border-gray);
+}
+
+.timerFill {
+  height: 100%;
+  background: #86c6e8;
+  transition: width 0.1s linear;
+}
+
+.timerLow {
+  background: var(--danger-color);
+}
+
+.timerText {
+  min-width: 2.5rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: bold;
+  text-align: right;
+}
+
+.controls {
+  composes: panel;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-sm) var(--spacing-md);
+}
+
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+}
+
+.stepButton,
+.guessInput,
+.submitButton {
+  height: 40px;
+  border: 3px solid var(--color-gray-3);
+  border-radius: var(--border-radius-md);
+  font-family: inherit;
+  font-size: var(--font-size-lg);
+  font-weight: bold;
+}
+
+.stepButton,
+.submitButton {
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+}
+
+/* Chunky press-down buttons to match the pixel art */
+.stepButton {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  box-shadow: 0 3px 0 var(--color-gray-3);
+  background: var(--lego-background-color);
+  color: var(--lego-font-color);
+}
+
+.stepButton:hover:not(:disabled) {
+  background: var(--additive-background);
+}
+
+.guessInput {
+  width: 5rem;
+  padding: 0 var(--spacing-xs);
+  background: var(--lego-background-color);
+  color: var(--lego-font-color);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.guessInput:focus {
+  border-color: #d1201b;
+  outline: none;
+}
+
+.submitButton {
+  padding: 0 var(--spacing-md);
+  border-color: #8e0f0c;
+  box-shadow: 0 3px 0 #8e0f0c;
+  background: #d1201b;
+  color: #fff;
+}
+
+.submitButton:hover:not(:disabled) {
+  background: #e0302a;
+}
+
+.stepButton:active:not(:disabled),
+.submitButton:active:not(:disabled) {
+  box-shadow: none;
+  transform: translateY(3px);
+}
+
+.stepButton:focus-visible,
+.submitButton:focus-visible {
+  outline: 2px solid var(--lego-font-color);
+  outline-offset: 2px;
+}
+
+.submitButton:disabled {
+  border-color: var(--color-gray-3);
+  box-shadow: 0 3px 0 var(--color-gray-3);
+  background: var(--color-gray-2);
+  color: var(--secondary-font-color);
+  cursor: not-allowed;
+}
+
+.stepButton:disabled,
+.guessInput:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+@media (--small-viewport) {
+  .prompt {
+    width: 100%;
+    text-align: center;
+  }
+}

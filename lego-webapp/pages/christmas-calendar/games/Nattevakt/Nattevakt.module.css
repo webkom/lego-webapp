@@ -1,0 +1,1651 @@
+@import url('styles/custom-media.css');
+
+/*
+ * Spillet har faste, mørke farger (det er natt), så det ser likt ut
+ * i lys og mørk modus. Knapper og avstander bruker styles/variables.css.
+ */
+
+.game {
+  --ink: #050505;
+  --amber: #ffb84a;
+
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+  width: 100%;
+  max-width: 900px;
+  margin: 0 auto;
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  user-select: none;
+}
+
+.cow {
+  flex-shrink: 0;
+  image-rendering: pixelated;
+}
+
+.link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: #c9c9c9;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* Alle skjermene har samme størrelse som vaktrommet */
+.screenBox,
+.viewport,
+.cinema {
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border: 4px solid #111;
+  border-radius: var(--border-radius-lg);
+  background: #000;
+  color: #e9e9e9;
+}
+
+/* På mobil i høyformat blir 16:9 bare et smalt bånd, så der er alt høyere */
+@media (--small-viewport) {
+  .screenBox,
+  .cinema {
+    aspect-ratio: 4 / 5;
+  }
+
+  .victoryKro {
+    width: 80%;
+    height: 22%;
+  }
+
+  /* Kuene krymper og knappene står midt på, så alt får plass */
+  .sleepers {
+    gap: 0;
+    transform: scale(0.62);
+    transform-origin: 50% 100%;
+  }
+
+  .victoryContent {
+    gap: 6px;
+  }
+
+  .victoryContent .menuButtons {
+    justify-content: center;
+  }
+
+  .thanksBubble {
+    font-size: var(--font-size-sm);
+  }
+
+  .credits {
+    display: none;
+  }
+
+  .viewport {
+    aspect-ratio: 1;
+  }
+}
+
+.mute {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  z-index: 80;
+  padding: 4px 8px;
+  border: 1px solid rgb(255 255 255 / 30%);
+  border-radius: var(--border-radius-md);
+  background: rgb(0 0 0 / 50%);
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+/* ================== Tittelmeny ================== */
+
+.menu {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-lg);
+  padding: var(--spacing-lg);
+  background:
+    radial-gradient(circle at 25% 50%, rgb(120 0 0 / 35%), transparent 55%),
+    #050505;
+}
+
+.menuCow {
+  flex-shrink: 0;
+  animation: menuFlicker 4s steps(1) infinite;
+}
+
+/* Abaku blinker av og på, som et dårlig lysrør */
+@keyframes menuFlicker {
+  0%,
+  100% {
+    opacity: 0.85;
+  }
+
+  42% {
+    opacity: 0.15;
+  }
+
+  44% {
+    opacity: 0.85;
+  }
+
+  47% {
+    opacity: 0.3;
+  }
+
+  48% {
+    opacity: 0.9;
+  }
+}
+
+.menuText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  color: #f2f2f2;
+  font-size: clamp(1.8rem, 5vw, 3rem);
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  text-shadow:
+    0 0 12px rgb(255 40 40 / 60%),
+    3px 3px 0 #400;
+}
+
+.warning {
+  margin: 0;
+  color: #ff8a8a;
+  font-size: var(--font-size-sm);
+}
+
+.menuButtons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-sm);
+}
+
+.help {
+  margin: 0;
+  color: #9a9a9a;
+  font-size: var(--font-size-xs);
+}
+
+@media (--small-viewport) {
+  .menu {
+    flex-direction: column;
+    justify-content: center;
+    gap: var(--spacing-sm);
+    padding: var(--spacing-sm);
+  }
+
+  .menuCow canvas {
+    width: 110px !important;
+    height: 110px !important;
+  }
+}
+
+/* ================== Natt-kort og morgen ================== */
+
+.card,
+.morning {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-md);
+  animation: fadeIn 1s ease both;
+}
+
+.cardTime {
+  font-size: clamp(2.5rem, 9vw, 5rem);
+  font-weight: 900;
+}
+
+.cardNight {
+  color: #bdbdbd;
+  font-size: var(--font-size-lg);
+}
+
+.morning {
+  background: radial-gradient(circle at 50% 120%, #ffb84a, #3a1d05 60%, #000);
+}
+
+.morning .cardTime {
+  animation: pulse 1s ease-in-out infinite alternate;
+}
+
+@keyframes pulse {
+  to {
+    transform: scale(1.06);
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ================== Vaktrommet ================== */
+
+.viewport {
+  cursor: default;
+  touch-action: none;
+}
+
+/* Rommet er 160 % så bredt som skjermen; vi flytter det sidelengs når du snur deg */
+.office {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 160%;
+  height: 100%;
+}
+
+.officeWall {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(transparent 70%, #1a1612 70%),
+    repeating-linear-gradient(90deg, #2b2620 0 60px, #241f1a 60px 62px);
+}
+
+.posterEmployee,
+.posterReadme,
+.calendar {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 6px;
+  border: 2px solid #111;
+  color: #222;
+  font-size: 10px;
+  transform: rotate(-3deg);
+  box-shadow: 2px 3px 0 rgb(0 0 0 / 50%);
+}
+
+.posterEmployee {
+  top: 14%;
+  left: 37%;
+  background: #d9cfb8;
+}
+
+.posterReadme {
+  top: 18%;
+  left: 47%;
+  gap: 4px;
+  width: 9%;
+  background: #e8e2d2;
+  transform: rotate(4deg);
+}
+
+.posterReadme b {
+  font-family: Georgia, serif;
+  font-size: 14px;
+}
+
+.posterReadme i {
+  color: #a11;
+  font-style: normal;
+}
+
+.calendar {
+  top: 12%;
+  left: 58%;
+  display: grid;
+  grid-template-columns: repeat(6, 8px);
+  gap: 2px;
+  background: #f1ece0;
+  transform: rotate(1deg);
+}
+
+.calendar b {
+  grid-column: 1 / -1;
+  text-align: center;
+}
+
+.calendar i {
+  width: 8px;
+  height: 8px;
+  background: #ccc;
+}
+
+.calendar i.crossed {
+  background: #b31515;
+}
+
+/* Døråpningene: gangen utenfor er helt svart til du skrur på lyset */
+.doorway {
+  position: absolute;
+  top: 14%;
+  bottom: 30%;
+  width: 13%;
+  overflow: hidden;
+  border: 6px solid #3a342c;
+  border-bottom: none;
+  background: #000;
+}
+
+.left {
+  left: 3%;
+}
+
+.right {
+  right: 3%;
+}
+
+.hall {
+  position: absolute;
+  inset: 0;
+  background: #000;
+}
+
+/* Lampen sitter i dørkarmen, så lyset faller utover gulvet i gangen */
+.hall.lit {
+  background:
+    radial-gradient(
+      ellipse 90% 60% at 50% 100%,
+      rgb(255 230 170 / 85%),
+      transparent
+    ),
+    linear-gradient(transparent 70%, #5a5244 70%), #1e1a14;
+}
+
+/* Kua som står og venter i døra */
+.visitor {
+  position: absolute;
+  left: 50%;
+  bottom: -8%;
+  width: 150%;
+  transform: translateX(-50%);
+}
+
+/* Strømbrudd: to lysende øyne i mørket */
+.eyes {
+  position: absolute;
+  top: 38%;
+  left: 50%;
+  display: flex;
+  gap: 18px;
+  transform: translateX(-50%);
+}
+
+.eyes i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #fff6c0;
+  box-shadow: 0 0 12px 4px #ffd84a;
+}
+
+/* Metalldøra som går ned */
+.shutter {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(#5d6670 0 14px, #3e454d 14px 18px);
+  transform: translateY(-102%);
+  transition: transform 0.25s ease-in;
+}
+
+.shutter.closed {
+  transform: translateY(0);
+}
+
+.panel {
+  position: absolute;
+  top: 34%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 8px;
+  border: 3px solid #111;
+  border-radius: 6px;
+  background: #4a443b;
+}
+
+.panelLeft {
+  left: 17.5%;
+}
+
+.panelRight {
+  right: 17.5%;
+}
+
+.doorButton,
+.lightButton {
+  width: 58px;
+  height: 46px;
+  border: 3px solid #111;
+  border-radius: 50%;
+  color: #111;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: 0 3px 0 #111;
+  touch-action: none;
+}
+
+.doorButton {
+  background: #6d1d1d;
+}
+
+.doorButton.on {
+  background: #ff3b3b;
+  box-shadow:
+    0 0 14px #ff3b3b,
+    0 3px 0 #111;
+}
+
+.lightButton {
+  background: #8a8a7a;
+}
+
+.lightButton.on {
+  background: #fff6c0;
+  box-shadow:
+    0 0 14px #fff6c0,
+    0 3px 0 #111;
+}
+
+.doorButton:disabled,
+.lightButton:disabled {
+  cursor: not-allowed;
+  filter: brightness(0.3);
+}
+
+.desk {
+  position: absolute;
+  left: 32%;
+  bottom: 0;
+  width: 36%;
+  height: 30%;
+  border-top: 6px solid #2a241d;
+  background: linear-gradient(#4a3a2a, #2a2018);
+}
+
+.fan {
+  position: absolute;
+  top: -70px;
+  left: 8%;
+  width: 70px;
+  height: 70px;
+  border: 4px solid #222;
+  border-radius: 50%;
+  background: #333;
+}
+
+.blades {
+  position: absolute;
+  inset: 6px;
+  border-radius: 50%;
+  background: conic-gradient(
+    #888 0 20%,
+    transparent 20% 33%,
+    #888 33% 53%,
+    transparent 53% 66%,
+    #888 66% 86%,
+    transparent 86%
+  );
+  animation: spin 0.25s linear infinite;
+}
+
+.blades.stopped {
+  animation-duration: 3s;
+  animation-iteration-count: 1;
+  animation-fill-mode: forwards;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.screen {
+  position: absolute;
+  top: -90px;
+  left: 36%;
+  width: 28%;
+  height: 90px;
+  border: 5px solid #111;
+  background: #0b1a0b;
+  box-shadow: 0 0 20px rgb(60 255 60 / 15%);
+}
+
+.coffee {
+  position: absolute;
+  top: -34px;
+  right: 18%;
+  width: 26px;
+  height: 32px;
+  border: 3px solid #111;
+  border-radius: 0 0 6px 6px;
+  background: #b31515;
+}
+
+.papers {
+  position: absolute;
+  top: 18%;
+  left: 40%;
+  width: 20%;
+  height: 30%;
+  background: #cfc8b4;
+  transform: rotate(6deg);
+}
+
+.blackout {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  background: rgb(0 0 0 / 94%);
+  pointer-events: none;
+}
+
+/* Mørkt ute ved kantene, litt lys over skrivebordet */
+.vignette {
+  position: absolute;
+  inset: 0;
+  z-index: 25;
+  background: radial-gradient(
+    ellipse at 50% 60%,
+    transparent 30%,
+    rgb(0 0 0 / 75%) 100%
+  );
+  pointer-events: none;
+}
+
+.hudTop {
+  position: absolute;
+  top: 10px;
+  left: 14px;
+  right: 14px;
+  z-index: 60;
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--font-size-lg);
+  pointer-events: none;
+  text-shadow: 0 2px 0 #000;
+}
+
+.clock {
+  font-size: 1.6rem;
+}
+
+.hudPower {
+  position: absolute;
+  left: 14px;
+  bottom: 12px;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-shadow: 0 2px 0 #000;
+  pointer-events: none;
+}
+
+.bars {
+  display: flex;
+  gap: 2px;
+}
+
+.bars i {
+  width: 9px;
+  height: 16px;
+  border: 1px solid #555;
+}
+
+.bars i.bar {
+  border-color: #3cff6a;
+  background: #3cff6a;
+}
+
+.bars i.bar:nth-child(4) {
+  border-color: #ffb84a;
+  background: #ffb84a;
+}
+
+.bars i.bar:nth-child(5) {
+  border-color: #ff3b3b;
+  background: #ff3b3b;
+}
+
+.camToggle {
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  z-index: 70;
+  padding: 6px 24px;
+  border: 2px solid rgb(255 255 255 / 40%);
+  border-radius: var(--border-radius-md);
+  background: rgb(20 20 20 / 80%);
+  color: #e9e9e9;
+  font: inherit;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transform: translateX(-50%);
+}
+
+.camToggle.on {
+  border-color: var(--amber);
+}
+
+/* ================== Kameraene ================== */
+
+.monitor {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  grid-template-columns: 1.6fr 1fr;
+  gap: 8px;
+  padding: 44px 10px 46px;
+  background: #0a0a0a;
+  animation: flipUp 0.18s ease-out both;
+}
+
+@keyframes flipUp {
+  from {
+    transform: translateY(60%) scaleY(0.4);
+    opacity: 0;
+  }
+}
+
+@media (--small-viewport) {
+  .monitor {
+    grid-template-columns: 1fr;
+    grid-template-rows: 1fr 1fr;
+    padding-bottom: 50px;
+  }
+
+  /* Kartet er lite på mobil: bare kameranummeret, ikke romnavnet */
+  .mapRoom span,
+  .mapTitle {
+    display: none;
+  }
+
+  .mapRoom b {
+    font-size: 9px;
+  }
+
+  .mapYou {
+    font-size: 9px;
+  }
+}
+
+.feed {
+  position: relative;
+  overflow: hidden;
+  border: 2px solid #333;
+  background: #000;
+}
+
+.room {
+  position: absolute;
+  inset: 0;
+  filter: grayscale(0.6) brightness(0.55) contrast(1.2);
+}
+
+.roomDisk {
+  background:
+    linear-gradient(transparent 62%, #1e5a1a 62% 66%, #163f13 66% 100%) 0 0 /
+      55% 100% no-repeat,
+    linear-gradient(transparent 66%, #2f2a22 66%),
+    #4a3f30;
+}
+
+.roomSal {
+  background:
+    radial-gradient(ellipse 12% 6% at 25% 78%, #5a3a22 98%, transparent),
+    radial-gradient(ellipse 12% 6% at 70% 82%, #5a3a22 98%, transparent),
+    linear-gradient(transparent 60%, #2a3a2a 60%), #3d3428;
+}
+
+.roomKjokken {
+  background:
+    linear-gradient(
+        90deg,
+        transparent 10%,
+        #555c63 10% 30%,
+        transparent 30% 38%,
+        #555c63 38% 58%,
+        transparent 58%
+      )
+      0 30% / 100% 36% no-repeat,
+    linear-gradient(transparent 66%, #444 66%),
+    #6b7279;
+}
+
+.roomKjol {
+  background:
+    repeating-linear-gradient(90deg, #9fc6d8 0 18%, #7fa8bb 18% 20%), #8fb8cb;
+}
+
+.roomGang {
+  background:
+    linear-gradient(transparent 55%, #3a342c 55%),
+    linear-gradient(90deg, #1a1612 0 18%, transparent 18% 82%, #1a1612 82%),
+    #2b2620;
+}
+
+.camCow {
+  position: absolute;
+  bottom: 6%;
+  width: 34%;
+  filter: brightness(1.4);
+}
+
+/* Kameraet ved døra: rett utenfor vaktrommet, dørkarmen på begge sider */
+.roomDor {
+  background:
+    linear-gradient(transparent 70%, #3a342c 70%),
+    linear-gradient(
+      90deg,
+      #4a4238 0 10%,
+      #1a1612 10% 13%,
+      transparent 13% 87%,
+      #1a1612 87% 90%,
+      #4a4238 90%
+    ),
+    #221e18;
+}
+
+/* Står det en ku rett utenfor døra, er den stor og nær kameraet */
+.roomDor .camCow {
+  left: 22% !important;
+  bottom: -14%;
+  width: 56%;
+}
+
+.static {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+  mix-blend-mode: screen;
+  pointer-events: none;
+}
+
+.scanlines {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    transparent 0 2px,
+    rgb(0 0 0 / 35%) 2px 3px
+  );
+  pointer-events: none;
+}
+
+.camLabel {
+  position: absolute;
+  top: 8px;
+  left: 10px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #e9e9e9;
+  font-size: var(--font-size-sm);
+  text-shadow: 0 1px 0 #000;
+}
+
+.rec {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #ff3b3b;
+  animation: blink 1s steps(1) infinite;
+}
+
+@keyframes blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+.map {
+  position: relative;
+  border: 2px solid #333;
+  background:
+    repeating-linear-gradient(
+      transparent 0 19px,
+      rgb(60 255 100 / 6%) 19px 20px
+    ),
+    repeating-linear-gradient(
+      90deg,
+      transparent 0 19px,
+      rgb(60 255 100 / 6%) 19px 20px
+    ),
+    #071007;
+}
+
+.mapTitle {
+  position: absolute;
+  right: 6px;
+  bottom: 4px;
+  color: #3cff6a;
+  font-size: 10px;
+  opacity: 0.7;
+}
+
+.mapRoom {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+  border: 2px solid #3cff6a;
+  background: rgb(60 255 100 / 8%);
+  color: #3cff6a;
+  font: inherit;
+  font-size: 10px;
+  line-height: 1.1;
+  cursor: pointer;
+}
+
+.mapRoom b {
+  font-size: 11px;
+}
+
+.mapRoom.active {
+  background: #3cff6a;
+  color: #041004;
+}
+
+.mapYou {
+  position: absolute;
+  left: 40%;
+  bottom: 4%;
+  width: 20%;
+  padding: 4px 0;
+  border: 2px dashed var(--amber);
+  color: var(--amber);
+  font-size: 11px;
+  font-weight: 700;
+  text-align: center;
+}
+
+/* ================== Jumpscare og game over ================== */
+
+.scare {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #200;
+  animation: redFlash 0.12s steps(1) 10;
+}
+
+@keyframes redFlash {
+  50% {
+    background: #900;
+  }
+}
+
+/* Kua spretter rett mot deg og rister */
+.scareCow {
+  width: 74%;
+  animation:
+    lunge 0.35s cubic-bezier(0.2, 1.6, 0.4, 1) both,
+    shake 0.06s linear 0.35s infinite;
+}
+
+@keyframes lunge {
+  from {
+    transform: scale(0.15) translateY(30%);
+  }
+
+  to {
+    transform: scale(1.15);
+  }
+}
+
+@keyframes shake {
+  0% {
+    transform: scale(1.15) translate(0, 0);
+  }
+
+  25% {
+    transform: scale(1.15) translate(-6px, 4px);
+  }
+
+  50% {
+    transform: scale(1.15) translate(5px, -5px);
+  }
+
+  75% {
+    transform: scale(1.15) translate(-4px, -3px);
+  }
+}
+
+.gameOver {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-md);
+  padding: var(--spacing-md);
+  background:
+    repeating-linear-gradient(transparent 0 2px, rgb(255 255 255 / 4%) 2px 3px),
+    #0a0000;
+  text-align: center;
+}
+
+.gameOver h2 {
+  margin: 0;
+  color: #ff3b3b;
+  font-size: clamp(2rem, 7vw, 3.4rem);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+/* ================== Seier ================== */
+
+.victory {
+  /* Lys knapp med mørk tekst, så den synes mot morgenhimmelen */
+  --button-background: rgb(255 250 240 / 90%);
+  --button-background-hover: #fffaf0;
+  --button-color: #2a1a10;
+
+  background: linear-gradient(#24305e, #b5577a 45%, #ffb36b 80%, #ffd99a);
+  color: #2a1a10;
+  text-align: center;
+}
+
+.victory .title {
+  margin: 0;
+  color: #fff;
+  text-shadow: 3px 3px 0 #6b2a1f;
+}
+
+/* Sola står opp bak kroa */
+.sunrise {
+  position: absolute;
+  left: 50%;
+  bottom: -30%;
+  width: 60%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(#fff6c0, #ffd27a 55%, transparent 70%);
+  transform: translateX(-50%);
+  animation: rise 3s ease-out both;
+}
+
+@keyframes rise {
+  from {
+    bottom: -75%;
+  }
+}
+
+/* Kroa som en mørk silhuett mot morgenhimmelen */
+.victoryKro {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 44%;
+  height: 34%;
+  background: #3a1612;
+  clip-path: polygon(0 32%, 50% 0, 100% 32%, 100% 100%, 0 100%);
+  transform: translateX(-50%);
+}
+
+.victoryKro .kroSign {
+  position: absolute;
+  top: 30%;
+  left: 50%;
+  padding: 2px 10px;
+  border: 2px solid #ffcf6a;
+  color: #ffcf6a;
+  font-weight: 900;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.victoryContent {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--spacing-sm);
+  padding: 3% var(--spacing-md) 0;
+}
+
+/* Gamle-Geir takker deg */
+.thanks {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  max-width: 560px;
+}
+
+.thanksBubble {
+  margin: 0;
+  padding: 10px 14px;
+  border: 3px solid #2a1a10;
+  border-radius: 16px;
+  background: #fffaf0;
+  font-weight: 700;
+  text-align: left;
+  animation: fadeIn 0.8s ease 1s both;
+}
+
+.stats {
+  margin: 0;
+  color: #fff;
+  font-weight: 800;
+  text-shadow: 2px 2px 0 #6b2a1f;
+}
+
+/* Kuene sover foran kroa, med deg (Abaku) i midten */
+.sleepers {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 3%;
+  z-index: 3;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 6px;
+}
+
+.sleeper {
+  position: relative;
+  order: 1;
+  filter: brightness(0.85);
+  animation: breathe 1.6s ease-in-out infinite alternate;
+}
+
+.sleeper:nth-child(n + 3) {
+  order: 3;
+}
+
+@keyframes breathe {
+  to {
+    transform: scaleY(0.95);
+  }
+}
+
+.zzz {
+  position: absolute;
+  top: -8px;
+  right: 2px;
+  color: #fff;
+  font-weight: 900;
+  font-style: italic;
+  animation: snore 2s ease-out infinite;
+  animation-delay: inherit;
+}
+
+@keyframes snore {
+  from {
+    opacity: 0;
+    transform: translate(0, 6px) scale(0.7);
+  }
+
+  40% {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+    transform: translate(10px, -18px) scale(1.3);
+  }
+}
+
+.hero {
+  order: 2;
+  margin: 0 var(--spacing-sm);
+  animation: bounce 0.6s ease-in-out infinite alternate;
+}
+
+@keyframes bounce {
+  to {
+    transform: translateY(-6px);
+  }
+}
+
+.credits {
+  position: absolute;
+  left: 12px;
+  bottom: 6px;
+  z-index: 4;
+  color: rgb(255 255 255 / 70%);
+  font-size: var(--font-size-xs);
+}
+
+/* ================== Navnet ditt ================== */
+
+.nameBox {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-md);
+  background: radial-gradient(circle at 50% 30%, #2a1210, #050505 70%);
+  color: #e9e9e9;
+}
+
+.nameLabel {
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.nameInput {
+  width: min(80%, 360px);
+  padding: var(--spacing-sm);
+  border: 2px solid #8a2a20;
+  border-radius: var(--border-radius-md);
+  background: #111;
+  color: #f2f2f2;
+  font: inherit;
+  font-size: var(--font-size-lg);
+  text-align: center;
+}
+
+/* ================== Introen ================== */
+
+.cinema {
+  cursor: pointer;
+}
+
+.cinema::before,
+.cinema::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 50;
+  height: 8%;
+  background: #000;
+}
+
+.cinema::before {
+  top: 0;
+}
+
+.cinema::after {
+  bottom: 0;
+}
+
+.sceneWrap {
+  position: absolute;
+  inset: 0;
+  animation: fadeIn 0.8s ease both;
+}
+
+.shot {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.caption {
+  position: absolute;
+  left: 50%;
+  bottom: 10%;
+  z-index: 60;
+  width: min(90%, 560px);
+  margin: 0;
+  color: #e9e9e9;
+  font-style: italic;
+  text-align: center;
+  text-shadow: 0 2px 4px #000;
+  transform: translateX(-50%);
+  animation: fadeIn 0.8s ease 0.4s both;
+}
+
+.skip {
+  position: absolute;
+  top: 1%;
+  right: 8px;
+  z-index: 70;
+  padding: 2px 10px;
+  border: 1px solid rgb(255 255 255 / 50%);
+  border-radius: 999px;
+  background: none;
+  color: #fff;
+  font: inherit;
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+}
+
+.lamp {
+  position: absolute;
+  top: 8%;
+  left: 50%;
+  width: 60px;
+  height: 30px;
+  border-radius: 60px 60px 0 0;
+  background: #222;
+  transform: translateX(-50%);
+  box-shadow: 0 30px 80px 30px rgb(255 210 120 / 25%);
+}
+
+.nightStreet {
+  background: linear-gradient(#020208, #10182a);
+}
+
+.moon {
+  position: absolute;
+  top: 12%;
+  right: 14%;
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  background: #e9e4c8;
+  box-shadow: 0 0 40px rgb(233 228 200 / 40%);
+}
+
+.kro {
+  position: absolute;
+  left: 46%;
+  bottom: 20%;
+  width: 46%;
+  height: 52%;
+  border: 3px solid #000;
+  background: #2a0d0a;
+}
+
+.kroSign {
+  position: absolute;
+  top: 8%;
+  left: 50%;
+  padding: 2px 10px;
+  border: 2px solid #000;
+  background: #4a3a14;
+  color: #8a7a4a;
+  font-weight: 900;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.kroWindow {
+  position: absolute;
+  top: 34%;
+  left: 10%;
+  width: 22%;
+  height: 26%;
+  background: #ffcf6a;
+  box-shadow: 0 0 30px #ffcf6a;
+  animation: kroFlicker 2.2s steps(1) infinite;
+}
+
+@keyframes kroFlicker {
+  60% {
+    opacity: 0.2;
+  }
+
+  64% {
+    opacity: 1;
+  }
+}
+
+.kroDoor {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: 20%;
+  height: 48%;
+  background: #120604;
+  transform: translateX(-50%);
+}
+
+.ground {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 8%;
+  height: 12%;
+  background: #1a2230;
+}
+
+/* ---------- Hjemme i stua ---------- */
+
+.livingRoom {
+  background: radial-gradient(circle at 30% 30%, #4a3424, #140c06 70%);
+}
+
+.homeWindow {
+  position: absolute;
+  top: 16%;
+  right: 12%;
+  width: 22%;
+  height: 32%;
+  border: 6px solid #5a4030;
+  background:
+    radial-gradient(circle at 30% 40%, #fff 0 2px, transparent 3px) 0 0 / 22px
+      22px,
+    #0e1a2e;
+}
+
+.sofa {
+  position: absolute;
+  left: 14%;
+  bottom: 16%;
+  width: 46%;
+  height: 32%;
+}
+
+.sofaBack {
+  position: absolute;
+  inset: 0 0 40%;
+  border: 3px solid #000;
+  border-radius: 18px 18px 0 0;
+  background: #3f6a3a;
+}
+
+.sofaSeat {
+  position: absolute;
+  inset: 55% -4% 0;
+  border: 3px solid #000;
+  border-radius: 10px;
+  background: #4f7f48;
+}
+
+/* Abaku sitter midt i sofaen */
+.sofaCow {
+  position: absolute;
+  left: 30%;
+  bottom: 22%;
+}
+
+.coffeeTable {
+  position: absolute;
+  left: 58%;
+  bottom: 12%;
+  width: 24%;
+  height: 7%;
+  border: 3px solid #000;
+  background: #6b4426;
+}
+
+/* Telefonen på bordet vibrerer når den ringer */
+.phone {
+  position: absolute;
+  left: 66%;
+  bottom: 19%;
+  width: 40px;
+  height: 64px;
+  padding: 6px 4px;
+  border: 3px solid #000;
+  border-radius: 8px;
+  background: #222;
+  animation: vibrate 0.12s linear infinite alternate;
+}
+
+@keyframes vibrate {
+  to {
+    transform: translateX(3px) rotate(4deg);
+  }
+}
+
+.phoneScreen {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  border-radius: 3px;
+  background: #3fae5a;
+  color: #fff;
+  font-size: 8px;
+  font-weight: 800;
+  text-align: center;
+}
+
+.ring {
+  position: absolute;
+  left: 63%;
+  bottom: 38%;
+  color: #ffe08a;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  animation: pulse 0.5s ease-in-out infinite alternate;
+}
+
+/* ---------- Samtalen med Gamle-Geir ---------- */
+
+.callShot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding: 0 6%;
+  background: radial-gradient(circle at 25% 50%, #2a3a2a, #070907 70%);
+}
+
+.caller {
+  flex: none;
+}
+
+.callBubble {
+  position: relative;
+  max-width: 360px;
+  margin: 0;
+  padding: 14px 18px;
+  border: 3px solid #000;
+  border-radius: 18px;
+  background: #fffaf0;
+  color: #1a1a1a;
+  line-height: 1.4;
+  animation: fadeIn 0.6s ease 0.3s both;
+}
+
+/* Den lille spissen på snakkeboblen, mot Geir */
+.callBubble::before {
+  content: '';
+  position: absolute;
+  top: 40%;
+  left: -16px;
+  border: 8px solid transparent;
+  border-right-color: #000;
+  border-right-width: 14px;
+}
+
+/* ---------- Kjøreturene ---------- */
+
+/* Huset hjemme, med lys i vinduet */
+.home {
+  position: absolute;
+  right: 10%;
+  bottom: 20%;
+  width: 28%;
+  height: 36%;
+  border: 3px solid #000;
+  background: #1f2838;
+  clip-path: polygon(0 30%, 50% 0, 100% 30%, 100% 100%, 0 100%);
+}
+
+.homeLight {
+  position: absolute;
+  left: 38%;
+  top: 50%;
+  width: 24%;
+  height: 24%;
+  background: #ffcf6a;
+  box-shadow: 0 0 20px #ffcf6a;
+}
+
+/* Varebilen fra Julekroa kjører på bakken (bilen har bottom: 44px) */
+.vanLane {
+  position: absolute;
+  left: -4%;
+  right: 0;
+  bottom: calc(20% - 52px);
+  height: 140px;
+}
+
+.doorPlate {
+  position: absolute;
+  top: 18%;
+  left: 50%;
+  padding: 2px 8px;
+  border: 2px solid #000;
+  background: #c9b27a;
+  color: #2a1a10;
+  font-weight: 800;
+  transform: translateX(-50%);
+}
+
+.doorShot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #000;
+}
+
+.bigDoor {
+  position: relative;
+  width: 34%;
+  height: 76%;
+  border: 4px solid #000;
+  background: linear-gradient(90deg, #2a1a10, #3a2414);
+  transform-origin: left center;
+  animation: open 3s ease-in 0.8s forwards;
+}
+
+@keyframes open {
+  to {
+    transform: perspective(600px) rotateY(-75deg);
+  }
+}
+
+.knob {
+  position: absolute;
+  top: 52%;
+  right: 10%;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #8a7a4a;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .menuCow,
+  .blades,
+  .scareCow,
+  .scare,
+  .sceneWrap,
+  .caption,
+  .phone,
+  .ring,
+  .walker,
+  .bigDoor,
+  .kroWindow,
+  .sunrise,
+  .sleeper,
+  .zzz,
+  .hero,
+  .thanksBubble,
+  .rec,
+  .monitor,
+  .morning .cardTime {
+    animation: none;
+  }
+
+  .scareCow {
+    transform: scale(1.2);
+  }
+}
+
+/* Vinduene ved siden av dørene */
+.window {
+  position: absolute;
+  top: 20%;
+  width: 10%;
+  height: 32%;
+  overflow: hidden;
+  border: 6px solid #3a342c;
+  border-radius: 2px;
+  box-shadow: inset 0 0 0 2px #1a1612;
+}
+
+.windowLeft {
+  left: 24%;
+}
+
+.windowRight {
+  right: 24%;
+}
+
+/* Det du ser gjennom glasset: mørkt, eller gangen når lyset er på */
+.pane {
+  position: absolute;
+  inset: 0;
+  background: #05070a;
+}
+
+/*
+ * Gjennom vinduet ser du lyset fra lampen ved døra, som ligger på siden
+ * mot døra: til venstre for venstre vindu og til høyre for høyre vindu
+ */
+.pane.lit {
+  background:
+    radial-gradient(
+      ellipse 80% 70% at 0% 75%,
+      rgb(255 230 170 / 80%),
+      transparent
+    ),
+    linear-gradient(transparent 72%, #5a5244 72%), #14110c;
+}
+
+.windowRight .pane.lit {
+  background:
+    radial-gradient(
+      ellipse 80% 70% at 100% 75%,
+      rgb(255 230 170 / 80%),
+      transparent
+    ),
+    linear-gradient(transparent 72%, #5a5244 72%), #14110c;
+}
+
+/* Kua som går i gangen, litt unna vinduet */
+.walker {
+  position: absolute;
+  left: 50%;
+  bottom: 4%;
+  width: 78%;
+  filter: brightness(0.8);
+  transform: translateX(-50%);
+}
+
+/* Vindussprosser i kryss og et skrått gjenskinn i glasset */
+.glass {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(
+      90deg,
+      transparent calc(50% - 3px),
+      #3a342c calc(50% - 3px) calc(50% + 3px),
+      transparent calc(50% + 3px)
+    ),
+    linear-gradient(
+      transparent calc(50% - 3px),
+      #3a342c calc(50% - 3px) calc(50% + 3px),
+      transparent calc(50% + 3px)
+    ),
+    linear-gradient(
+      120deg,
+      transparent 30%,
+      rgb(255 255 255 / 7%) 38%,
+      transparent 46%
+    );
+  pointer-events: none;
+}

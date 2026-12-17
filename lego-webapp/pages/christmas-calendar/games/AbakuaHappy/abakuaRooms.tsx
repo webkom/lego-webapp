@@ -1,6 +1,9 @@
 import { createContext, useContext } from 'react';
+import {
+  ABAKU_PALETTE,
+  ABAKU_ROWS,
+} from '~/pages/christmas-calendar/games/IceTower/iceTowerSprites';
 import styles from './AbakuaHappy.module.css';
-import { ABAKU_PALETTE, ABAKU_ROWS } from './iceTowerSprites';
 import type { KeyboardEvent, ReactNode } from 'react';
 
 export type ItemId =
