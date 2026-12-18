@@ -100,7 +100,7 @@ const GeoGuessr = ({ onComplete }: Props) => {
           Runde {round + 1} / {rounds}
         </span>
         <span>Poeng: {total}</span>
-        <span>Poengkrav: 18000</span>
+        <span>Poengkrav: 18000 </span>
       </header>
 
       <main className={styles.layout}>
