@@ -1,5 +1,5 @@
-import { MAP_IMAGE, type Point } from './locations';
 import styles from './GeoGuessr.module.css';
+import { MAP_IMAGE, type Point } from './locations';
 import type { MouseEvent } from 'react';
 
 type Props = {
