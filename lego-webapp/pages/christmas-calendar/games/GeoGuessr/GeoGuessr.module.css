@@ -76,15 +76,15 @@
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
   pointer-events: none;
 }
-.marker--guess { background: #e63946; }
-.marker--actual { background: #2a9d8f; }
+.markerguess { background: #e63946; }
+.markeractual { background: #2a9d8f; }
 
-.map-line {
+.mapline {
   position: absolute; inset: 0;
   width: 100%; height: 100%;
   pointer-events: none;
 }
-.map-line line { stroke: #222; stroke-width: 2; stroke-dasharray: 6 6; }
+.mapline line { stroke: #222; stroke-width: 2; stroke-dasharray: 6 6; }
 
 /* --- Sluttskjerm --- */
 .center { height: 100%; display: grid; place-items: center; }

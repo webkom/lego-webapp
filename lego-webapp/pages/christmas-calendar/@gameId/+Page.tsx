@@ -10,6 +10,7 @@ import Abamountle from '~/pages/christmas-calendar/games/Abamountle/Abamountle';
 import Abaorbs from '~/pages/christmas-calendar/games/Abaorbs/Abaorbs';
 import Bodegaen from '~/pages/christmas-calendar/games/Bodegaen/Bodegaen';
 import CircleSpin from '~/pages/christmas-calendar/games/CircleSpin/CircleSpin';
+import GeoGuessr from '~/pages/christmas-calendar/games/GeoGuessr/GeoGuessr';
 import IceTower from '~/pages/christmas-calendar/games/IceTower/IceTower';
 import Inspera from '~/pages/christmas-calendar/games/Inspera/Inspera';
 import Julekroa from '~/pages/christmas-calendar/games/Julekroa/Julekroa';
@@ -49,6 +50,7 @@ const games: Record<string, ComponentType<GameProps>> = {
   '16': Nattevakt,
   '17': SnowballStand,
   '18': ForsteEksamen,
+  '19': GeoGuessr,
 };
 
 const GameDisplay = () => {

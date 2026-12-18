@@ -1,19 +1,15 @@
 import map from './images/GlosKart.png'
 
-// Kartet ditt: legg bildefilen i public/ og skriv filnavnet her.
-export const MAP_IMAGE = map
+export type Point = { x: number; y: number };
+export type Location = Point & { image: string; name?: string };
 
-const images = import.meta.glob('./images/places/*.{jpg,jpeg,png,webp,JPG}', {
+export const MAP_IMAGE: string = map;
+
+const images = import.meta.glob<string>('./images/places/*.{jpg,jpeg,png,webp,JPG}', {
   eager: true,
   import: 'default',
 })
 
-// Bildene dine: legg dem i public/bilder/.
-// x og y er posisjonen på kartet, fra 0 til 1:
-//   x = 0 er venstre kant, x = 1 er høyre kant
-//   y = 0 er toppen,       y = 1 er bunnen
-// Finn koordinatene ved å åpne http://localhost:5173/?rediger
-// og klikke på kartet.
 const KOORDINATER = {
   'abakus.jpg': {x: 0.494, y: 0.789, name: 'Abakus kontoret' },
   'asbest.jpg': {x: 0.302, y: 0.476, name: 'Dør på it-bygget' },
@@ -22,6 +18,7 @@ const KOORDINATER = {
   'carPort.jpg': {x: 0.277, y: 0.508, name: 'Vareinntak elektrobygget' },
   'elektro.jpg': {x: 0.311, y: 0.268, name: 'Inngang elektrobygget' },
   'hoved.jpg': {x: 0.263, y: 0.010, name: 'Hovedbygget' },
+  'katakombe.png': {x: 0.387, y: 0.317, name: 'Katakombene' },
   'lampe.jpg': {x: 0.227, y: 0.084, name: 'Lampe utenfor hovedbygget' },
   'ohma.jpg': {x: 0.277, y: 0.215, name: 'Ohma elektra' },
   'statue.jpg': {x: 0.441, y: 0.562, name: 'Statue vest for Sentralbygg 1' },
@@ -29,17 +26,18 @@ const KOORDINATER = {
   'tre.jpg': {x: 0.326, y: 0.197, name: 'Juletre ved hovedbygget' },
 }
 
-export const LOCATIONS = Object.entries(bilder)
-  .map(([sti, url]) => {
-    const filnavn = sti.split('/').pop()
-    const pos = KOORDINATER[filnavn]
+export const LOCATIONS: Location[] = Object.entries(images)
+  .map(([sti, url]): Location | null => {
+    const filnavn = sti.split('/').pop() ?? '';
+    const pos = KOORDINATER[filnavn];
     if (!pos) {
-      console.warn(`Mangler koordinater for ${filnavn}`)
-      return null
+      console.warn(`Mangler koordinater for ${filnavn}`);
+      return null;
     }
-    return { image: url, ...pos }
+    return { image: url, ...pos };
   })
-  .filter(Boolean)
+  .filter((l): l is Location => l !== null);
 
 // Antall runder per spill (maks antall bilder du har)
-export const ROUNDS = 3
+export const ROUNDS = 5;
+// Kartet ditt: legg bildefilen i public/ og skriv filnavnet her.
