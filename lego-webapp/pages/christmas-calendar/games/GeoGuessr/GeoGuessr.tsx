@@ -1,7 +1,7 @@
 import { useState, useRef } from 'react';
+import styles from './GeoGuessr.module.css';
 import MapImage from './MapImage';
 import { LOCATIONS, ROUNDS, type Point, type Location } from './locations';
-import styles from './GeoGuessr.module.css';
 
 type Props = {
   onComplete?: () => void;

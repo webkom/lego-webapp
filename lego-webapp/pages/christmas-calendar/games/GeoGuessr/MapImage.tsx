@@ -1,6 +1,6 @@
-import type { MouseEvent } from 'react';
 import { MAP_IMAGE, type Point } from './locations';
 import styles from './GeoGuessr.module.css';
+import type { MouseEvent } from 'react';
 
 type Props = {
   guess: Point | null;
