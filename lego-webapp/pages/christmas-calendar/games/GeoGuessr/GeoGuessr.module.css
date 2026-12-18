@@ -25,6 +25,7 @@
   height: 100%;
   display: flex;
   flex-direction: column;
+  color: white;
 }
 
 .hud {
@@ -141,6 +142,7 @@
   padding: 2rem 3rem;
   border-radius: 16px;
   text-align: center;
+  color: white;
 }
 .card ol {
   text-align: left;
