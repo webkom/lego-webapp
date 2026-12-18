@@ -1,5 +1,7 @@
 .game *,
-.card * { box-sizing: border-box; }
+.card * {
+  box-sizing: border-box;
+}
 
 .game button,
 .card button {
@@ -13,13 +15,21 @@
   cursor: pointer;
 }
 .game button:disabled,
-.card button:disabled { background: #555; cursor: not-allowed; }
+.card button:disabled {
+  background: #555;
+  cursor: not-allowed;
+}
 
 /* --- Spill --- */
-.game { height: 100%; display: flex; flex-direction: column; }
+.game {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
 
 .hud {
-  display: flex; justify-content: space-between;
+  display: flex;
+  justify-content: space-between;
   padding: 0.8rem 1.5rem;
   background: #1e1e1e;
   font-weight: 600;
@@ -35,69 +45,135 @@
 }
 
 .photo {
-  display: grid; place-items: center;
+  display: grid;
+  place-items: center;
   background: #000;
   border-radius: 12px;
   overflow: hidden;
   min-height: 0;
 }
-.photo img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.photo img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
 
 .side {
-  display: flex; flex-direction: column; gap: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
   justify-content: center;
 }
 
-.result { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
-.result p { margin: 0; font-size: 1.1rem; }
+.result {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.result p {
+  margin: 0;
+  font-size: 1.1rem;
+}
 
 /* Mobil / smal skjerm: bilde over kart */
 @media (max-width: 800px) {
-  .layout { grid-template-columns: 1fr; }
+  .layout {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* --- Kart --- */
 .map {
   position: relative;
-  line-height: 0;          /* fjerner luft under bildet */
+  line-height: 0; /* fjerner luft under bildet */
   border-radius: 8px;
   overflow: hidden;
   user-select: none;
 }
-.map img { width: 100%; height: auto; display: block; }
-.map--clickable { cursor: crosshair; }
+.map img {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.map--clickable {
+  cursor: crosshair;
+}
 
 .marker {
   position: absolute;
-  width: 18px; height: 18px;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
   border: 3px solid #fff;
   transform: translate(-50%, -50%);
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
   pointer-events: none;
 }
-.markerguess { background: #e63946; }
-.markeractual { background: #2a9d8f; }
+.markerguess {
+  background: #e63946;
+}
+.markeractual {
+  background: #2a9d8f;
+}
 
 .mapline {
-  position: absolute; inset: 0;
-  width: 100%; height: 100%;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   pointer-events: none;
 }
-.mapline line { stroke: #222; stroke-width: 2; stroke-dasharray: 6 6; }
+.mapline line {
+  stroke: #222;
+  stroke-width: 2;
+  stroke-dasharray: 6 6;
+}
 
 /* --- Sluttskjerm --- */
-.center { height: 100%; display: grid; place-items: center; }
-.card { background: #1e1e1e; padding: 2rem 3rem; border-radius: 16px; text-align: center; }
-.card ol { text-align: left; line-height: 1.8; }
-.big { font-size: 2.5rem; font-weight: 700; margin: 0.5rem 0; }
+.center {
+  height: 100%;
+  display: grid;
+  place-items: center;
+}
+.card {
+  background: #1e1e1e;
+  padding: 2rem 3rem;
+  border-radius: 16px;
+  text-align: center;
+}
+.card ol {
+  text-align: left;
+  line-height: 1.8;
+}
+.big {
+  font-size: 2.5rem;
+  font-weight: 700;
+  margin: 0.5rem 0;
+}
 
 /* --- Redigeringsmodus --- */
-.edit { max-width: 1000px; margin: 0 auto; padding: 1.5rem; }
-.edit-map { margin: 1rem 0; }
-.edit-output {
-  display: flex; align-items: center; gap: 1rem;
-  background: #1e1e1e; padding: 0.8rem 1rem; border-radius: 8px;
+.edit {
+  max-width: 1000px;
+  margin: 0 auto;
+  padding: 1.5rem;
 }
-.edit-output code { flex: 1; overflow-x: auto; white-space: nowrap; }
-.edit a { color: #2a9d8f; }
+.edit-map {
+  margin: 1rem 0;
+}
+.edit-output {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  background: #1e1e1e;
+  padding: 0.8rem 1rem;
+  border-radius: 8px;
+}
+.edit-output code {
+  flex: 1;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+.edit a {
+  color: #2a9d8f;
+}

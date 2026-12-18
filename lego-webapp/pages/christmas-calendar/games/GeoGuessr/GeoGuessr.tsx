@@ -53,7 +53,7 @@ const GeoGuessr = ({ onComplete }: Props) => {
   function next() {
     if (round + 1 >= rounds) {
       setFinished(true);
-      if (total>=18000) {
+      if (total >= 18000) {
         onCompleteRef.current?.();
       }
       return;
@@ -96,7 +96,9 @@ const GeoGuessr = ({ onComplete }: Props) => {
   return (
     <div className={styles.game}>
       <header className={styles.hud}>
-        <span>Runde {round + 1} / {rounds}</span>
+        <span>
+          Runde {round + 1} / {rounds}
+        </span>
         <span>Poeng: {total}</span>
         <span>Poengkrav: 18000</span>
       </header>
@@ -120,7 +122,11 @@ const GeoGuessr = ({ onComplete }: Props) => {
           ) : (
             <div className={styles.result}>
               <p>
-                {location.name && <><strong>{location.name}</strong> – </>}
+                {location.name && (
+                  <>
+                    <strong>{location.name}</strong> –{' '}
+                  </>
+                )}
                 {scores[round]} poeng
               </p>
               <button onClick={next}>

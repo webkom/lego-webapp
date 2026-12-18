@@ -1,6 +1,6 @@
 import type { MouseEvent } from 'react';
-import { MAP_IMAGE, type Point } from './locations'
-import styles from './GeoGuessr.module.css'
+import { MAP_IMAGE, type Point } from './locations';
+import styles from './GeoGuessr.module.css';
 
 type Props = {
   guess: Point | null;
@@ -21,14 +21,24 @@ export default function MapImage({ guess, actual, onClick }: Props) {
   }
 
   return (
-    <div className={`${styles.map} ${onClick ? 'map--clickable' : ''}`} onClick={handleClick}>
+    <div
+      className={`${styles.map} ${onClick ? 'map--clickable' : ''}`}
+      onClick={handleClick}
+    >
       <img src={MAP_IMAGE} alt="Kart" draggable={false} />
 
       {/* Linje mellom gjett og fasit */}
       {guess && actual && (
-        <svg className={`${styles.mapline}`} viewBox="0 0 1 1" preserveAspectRatio="none">
+        <svg
+          className={`${styles.mapline}`}
+          viewBox="0 0 1 1"
+          preserveAspectRatio="none"
+        >
           <line
-            x1={guess.x} y1={guess.y} x2={actual.x} y2={actual.y}
+            x1={guess.x}
+            y1={guess.y}
+            x2={actual.x}
+            y2={actual.y}
             vectorEffect="non-scaling-stroke"
           />
         </svg>
@@ -37,7 +47,7 @@ export default function MapImage({ guess, actual, onClick }: Props) {
       {guess && <Marker point={guess} className={`${styles.markerguess}`} />}
       {actual && <Marker point={actual} className={`${styles.markeractual}`} />}
     </div>
-  )
+  );
 }
 
 function Marker({ point, className }: { point: Point; className: string }) {
@@ -46,5 +56,5 @@ function Marker({ point, className }: { point: Point; className: string }) {
       className={`${styles.marker} ${className}`}
       style={{ left: `${point.x * 100}%`, top: `${point.y * 100}%` }}
     />
-  )
+  );
 }

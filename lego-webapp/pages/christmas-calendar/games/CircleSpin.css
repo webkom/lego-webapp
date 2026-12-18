@@ -20,7 +20,7 @@
 .wheel {
   position: relative;
   width: 100vw;
-  aspect-ratio: 1; 
+  aspect-ratio: 1;
   max-width: 40vh;
 }
 
