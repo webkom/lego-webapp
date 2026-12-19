@@ -15,6 +15,7 @@ import IceTower from '~/pages/christmas-calendar/games/IceTower/IceTower';
 import Inspera from '~/pages/christmas-calendar/games/Inspera/Inspera';
 import Julekroa from '~/pages/christmas-calendar/games/Julekroa/Julekroa';
 import Nattevakt from '~/pages/christmas-calendar/games/Nattevakt/Nattevakt';
+import Pepperkakebyen from '~/pages/christmas-calendar/games/Pepperkakebyen/Pepperkakebyen';
 import SnowballStand from '~/pages/christmas-calendar/games/SnowballStand/SnowballStand';
 import SubwaySurfers from '~/pages/christmas-calendar/games/SubwaySurfers/SubwaySurfers';
 import Timeline from '~/pages/christmas-calendar/games/Timeline/Timeline';
@@ -51,6 +52,7 @@ const games: Record<string, ComponentType<GameProps>> = {
   '17': SnowballStand,
   '18': ForsteEksamen,
   '19': GeoGuessr,
+  '20': Pepperkakebyen,
 };
 
 const GameDisplay = () => {

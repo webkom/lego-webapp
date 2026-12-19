@@ -1,0 +1,322 @@
+@import url('styles/custom-media.css');
+
+.game {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--spacing-md);
+  width: 100%;
+  max-width: 488px;
+  margin: 0 auto;
+}
+
+.dialog {
+  composes: dialog from '../IceTower/IceTower.module.css';
+  min-height: 9.5em;
+}
+
+.dialog p {
+  margin: var(--spacing-xs) 0 0;
+}
+
+.status {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--spacing-sm);
+}
+
+.wanted {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-md);
+  margin-top: var(--spacing-xs);
+}
+
+.wanted p {
+  margin: 0;
+}
+
+.posters {
+  display: flex;
+  flex-shrink: 0;
+  gap: var(--spacing-sm);
+}
+
+/* A wanted poster nailed up in the square */
+.poster {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin: 0;
+  padding: 4px 6px 3px;
+  background: #f3e2bf;
+  border: 3px solid #4a2512;
+  border-radius: 2px;
+  box-shadow: 2px 2px 0 #c8d4e0;
+}
+
+.posterTitle,
+.posterName {
+  font-size: 0.68rem;
+  line-height: 1.2;
+  text-transform: uppercase;
+  color: #4a2512;
+  white-space: nowrap;
+}
+
+.posterName {
+  max-width: 92px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-transform: none;
+}
+
+.posterArt {
+  width: 60px;
+  height: 76px;
+  margin: 2px 0;
+  image-rendering: pixelated;
+}
+
+.caught .posterArt {
+  opacity: 0.55;
+}
+
+.stamp {
+  position: absolute;
+  top: 38%;
+  left: 50%;
+  padding: 0 4px;
+  border: 3px solid #d1201b;
+  border-radius: 3px;
+  color: #d1201b;
+  font-size: 0.95rem;
+  text-transform: uppercase;
+  transform: translate(-50%, -50%) rotate(-14deg);
+  background: rgb(243 226 191 / 70%);
+}
+
+.stall {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  border: 4px solid #2b3a4a;
+  border-radius: 4px;
+  background: #2b3a4a;
+}
+
+.canvas {
+  display: block;
+  width: 100%;
+  aspect-ratio: 192 / 160;
+  image-rendering: pixelated;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+}
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-md);
+  padding: var(--spacing-md);
+  background: rgb(43 58 74 / 55%);
+}
+
+.notice {
+  composes: dialog from '../IceTower/IceTower.module.css';
+  width: auto;
+  min-height: 0;
+  text-align: center;
+}
+
+.choices,
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--spacing-sm);
+}
+
+.editor {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--spacing-md);
+  width: 100%;
+}
+
+.editor .dialog {
+  min-height: 0;
+}
+
+.workbench {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: var(--spacing-md);
+  width: 100%;
+}
+
+.board {
+  flex: 0 1 240px;
+  overflow: hidden;
+  border: 4px solid #2b3a4a;
+  border-radius: 4px;
+  background: #2b3a4a;
+}
+
+.boardCanvas {
+  display: block;
+  width: 100%;
+  aspect-ratio: 240 / 304;
+  cursor: crosshair;
+  image-rendering: pixelated;
+  touch-action: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.tools {
+  display: flex;
+  flex: 0 0 176px;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+  font-family: 'Courier New', monospace;
+  font-weight: bold;
+}
+
+.previewBox {
+  align-self: center;
+  overflow: hidden;
+  border: 4px solid #2b3a4a;
+  border-radius: 4px;
+}
+
+.previewCanvas {
+  display: block;
+  width: 84px;
+  height: 92px;
+  image-rendering: pixelated;
+}
+
+.toolGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.toolLabel {
+  font-size: var(--font-size-sm);
+  color: var(--secondary-font-color);
+}
+
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.swatch {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 3px solid #1a2028;
+  border-radius: 6px;
+  background: var(--swatch);
+  box-shadow: inset -3px -3px 0 rgb(0 0 0 / 18%);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.eraser {
+  background:
+    linear-gradient(
+      135deg,
+      transparent 42%,
+      #d1201b 42%,
+      #d1201b 58%,
+      transparent 58%
+    ),
+    #eef3f8;
+}
+
+.chosen {
+  outline: 3px solid #f2b417;
+  outline-offset: 2px;
+}
+
+.toolRow {
+  display: flex;
+  gap: 6px;
+}
+
+.tool {
+  flex: 1;
+  padding: 6px 0;
+  border: 3px solid #1a2028;
+  border-radius: 8px;
+  background: #3a4656;
+  color: #e8eef5;
+  font: inherit;
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.tool:active,
+.toolOn {
+  background: #252d3a;
+  box-shadow: inset 0 0 0 2px #f2b417;
+}
+
+.tool:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.swatch:focus-visible,
+.tool:focus-visible {
+  outline: 3px solid #f2b417;
+  outline-offset: 2px;
+}
+
+@media (--small-viewport) {
+  .dialog {
+    min-height: 11em;
+  }
+
+  .posterArt {
+    width: 45px;
+    height: 57px;
+  }
+
+  .workbench {
+    flex-direction: column;
+    align-items: center;
+  }
+
+  .board {
+    flex-basis: auto;
+    width: min(100%, 220px);
+  }
+
+  .tools {
+    flex-basis: auto;
+    width: 100%;
+  }
+
+  .previewBox {
+    display: none;
+  }
+
+  .swatches {
+    justify-content: center;
+  }
+}
