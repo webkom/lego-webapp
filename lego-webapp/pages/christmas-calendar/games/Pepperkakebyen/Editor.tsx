@@ -9,9 +9,13 @@ import {
   DOUGHS,
   ICING,
   ICING_NAMES,
+  MAX_COLORS,
+  MAX_ICING,
+  MIN_ICING,
   ROWS,
   blank,
   cellIndex,
+  colorsIn,
   decode,
   encode,
   icedCount,
@@ -61,9 +65,11 @@ const Editor = ({ initial, shared, onSave, onCancel }: Props) => {
   const designRef = useRef(design);
   designRef.current = design;
   const last = useRef<Cell | null>(null);
+  /** The drawing as it was when the stroke began, and whether it changed it */
+  const stroke = useRef<{ before: string; changed: boolean } | null>(null);
 
-  const remember = () =>
-    setHistory((h) => [...h.slice(-HISTORY + 1), encode(designRef.current)]);
+  const remember = (before = encode(designRef.current)) =>
+    setHistory((h) => [...h.slice(-HISTORY + 1), before]);
 
   const undo = () => {
     const previous = history.at(-1);
@@ -74,6 +80,7 @@ const Editor = ({ initial, shared, onSave, onCancel }: Props) => {
   };
 
   const clear = () => {
+    if (!icedCount(design)) return;
     remember();
     setDesign(blank(design.bake));
   };
@@ -84,20 +91,36 @@ const Editor = ({ initial, shared, onSave, onCancel }: Props) => {
     setDesign({ bake: level, cells: [...design.cells] });
   };
 
+  const used = colorsIn(design);
+  const full = used.size >= MAX_COLORS;
+  // The chosen color can be one there is no room for after an undo
+  const active = color && full && !used.has(color) ? [...used][0] : color;
+
   const paintCells = (cells: Cell[]) =>
     setDesign((current) => {
+      const inUse = colorsIn(current);
+      if (active && !inUse.has(active) && inUse.size >= MAX_COLORS) {
+        return current;
+      }
       const next = { bake: current.bake, cells: [...current.cells] };
       let changed = false;
+      let iced = icedCount(current);
       cells.forEach(({ x, y }) => {
         const both = mirror ? [x, mirrorX(x)] : [x];
         both.forEach((px) => {
           if (!inShape(px, y)) return;
           const i = cellIndex(px, y);
-          if (next.cells[i] === color) return;
-          next.cells[i] = color;
+          if (next.cells[i] === active) return;
+          // Recoloring is free, but new icing stops when it runs out
+          const adds = active && !next.cells[i];
+          if (adds && iced >= MAX_ICING) return;
+          if (adds) iced += 1;
+          if (!active) iced -= 1;
+          next.cells[i] = active;
           changed = true;
         });
       });
+      if (changed && stroke.current) stroke.current.changed = true;
       return changed ? next : current;
     });
 
@@ -113,7 +136,7 @@ const Editor = ({ initial, shared, onSave, onCancel }: Props) => {
     if (e.button !== 0) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     const cell = cellAt(e);
-    remember();
+    stroke.current = { before: encode(designRef.current), changed: false };
     last.current = cell;
     paintCells([cell]);
   };
@@ -129,20 +152,26 @@ const Editor = ({ initial, shared, onSave, onCancel }: Props) => {
   };
 
   const onPointerUp = () => {
+    // Only strokes that changed something can be undone
+    if (stroke.current?.changed) remember(stroke.current.before);
+    stroke.current = null;
     last.current = null;
   };
 
+  const keys = useRef({ undo, onCancel });
+  keys.current = { undo, onCancel };
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onCancel();
+      if (e.key === 'Escape') keys.current.onCancel();
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault();
-        undo();
+        keys.current.undo();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  });
+  }, []);
 
   useEffect(() => {
     const ctx = board.current?.getContext('2d');
@@ -208,10 +237,12 @@ const Editor = ({ initial, shared, onSave, onCancel }: Props) => {
       <div className={styles.dialog}>
         <div className={styles.status}>
           <strong>Bak din egen</strong>
-          <strong>{iced} prikker glasur</strong>
+          <strong>
+            {iced}/{MAX_ICING} prikker glasur
+          </strong>
         </div>
         <p>
-          Tegn med glasur rett på kaken.{' '}
+          Tegn med glasur rett på kaken, i opptil {MAX_COLORS} farger.{' '}
           {shared
             ? 'Når du sender den ut, går den tur i byen og kan bli etterlyst hos de andre.'
             : 'Logg inn for å dele den med de andre i byen.'}
@@ -247,7 +278,9 @@ const Editor = ({ initial, shared, onSave, onCancel }: Props) => {
           </div>
 
           <div className={styles.toolGroup}>
-            <span className={styles.toolLabel}>Glasur</span>
+            <span className={styles.toolLabel}>
+              Glasur, {used.size} av {MAX_COLORS} farger
+            </span>
             <div className={styles.swatches}>
               {ICING.map((c, i) => (
                 <button
@@ -255,11 +288,12 @@ const Editor = ({ initial, shared, onSave, onCancel }: Props) => {
                   type="button"
                   className={cx(
                     styles.swatch,
-                    color === i + 1 && styles.chosen,
+                    active === i + 1 && styles.chosen,
                   )}
                   style={swatch(c)}
                   aria-label={ICING_NAMES[i]}
-                  aria-pressed={color === i + 1}
+                  aria-pressed={active === i + 1}
+                  disabled={full && !used.has(i + 1)}
                   onClick={() => setColor(i + 1)}
                 />
               ))}
@@ -268,13 +302,28 @@ const Editor = ({ initial, shared, onSave, onCancel }: Props) => {
                 className={cx(
                   styles.swatch,
                   styles.eraser,
-                  color === 0 && styles.chosen,
+                  active === 0 && styles.chosen,
                 )}
                 aria-label="Viskelær"
-                aria-pressed={color === 0}
+                aria-pressed={active === 0}
                 onClick={() => setColor(0)}
               />
             </div>
+            {iced < MIN_ICING && (
+              <span className={styles.toolHint}>
+                Tegn minst {MIN_ICING} prikker før du sender den ut.
+              </span>
+            )}
+            {iced >= MAX_ICING && (
+              <span className={styles.toolHint}>
+                Glasuren er brukt opp. Visk ut litt for å tegne mer.
+              </span>
+            )}
+            {full && (
+              <span className={styles.toolHint}>
+                Visk ut en farge helt for å bytte den.
+              </span>
+            )}
           </div>
 
           <div className={styles.toolGroup}>
@@ -323,7 +372,7 @@ const Editor = ({ initial, shared, onSave, onCancel }: Props) => {
 
       <div className={styles.controls}>
         <Button onPress={onCancel}>Avbryt</Button>
-        <Button dark onPress={() => onSave(design)}>
+        <Button dark disabled={iced < MIN_ICING} onPress={() => onSave(design)}>
           Send ut i byen
         </Button>
       </div>

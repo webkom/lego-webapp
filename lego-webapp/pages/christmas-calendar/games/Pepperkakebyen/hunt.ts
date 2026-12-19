@@ -1,7 +1,7 @@
 import { pick, shuffle } from '../engine/math';
-import { encode, generate, icedCount, lookalike } from './figure';
+import { MIN_ICING, encode, generate, icedCount, lookalike } from './figure';
 import type { Crowd } from './crowd';
-import type { Design } from './figure';
+import type { Design, Level } from './figure';
 
 export type Round = {
   targets: number;
@@ -9,9 +9,8 @@ export type Round = {
   crowd: number;
   /** Lookalikes of each wanted one */
   lookalikes: number;
-  /** How many things differ on a lookalike, and whether only small things */
-  changes: number;
-  subtle: boolean;
+  /** How much a lookalike differs. Busy drawings always get bold changes */
+  level: Level;
   time: number;
   speed: [number, number];
 };
@@ -21,8 +20,7 @@ export const ROUNDS: Round[] = [
     targets: 1,
     crowd: 14,
     lookalikes: 3,
-    changes: 2,
-    subtle: false,
+    level: 'bold',
     time: 45,
     speed: [10, 16],
   },
@@ -30,8 +28,7 @@ export const ROUNDS: Round[] = [
     targets: 1,
     crowd: 20,
     lookalikes: 5,
-    changes: 1,
-    subtle: false,
+    level: 'medium',
     time: 40,
     speed: [12, 20],
   },
@@ -39,8 +36,7 @@ export const ROUNDS: Round[] = [
     targets: 2,
     crowd: 26,
     lookalikes: 4,
-    changes: 1,
-    subtle: true,
+    level: 'small',
     time: 50,
     speed: [14, 24],
   },
@@ -76,7 +72,7 @@ export const stranger = (): Suspect => ({
 /** The wanted ones: people's own drawings when there are any worth hunting */
 export const pickTargets = (count: number, people: Suspect[]) => {
   const seen = new Set<string>();
-  const chosen = shuffle(people.filter((p) => icedCount(p.design) >= 4))
+  const chosen = shuffle(people.filter((p) => icedCount(p.design) >= MIN_ICING))
     .filter((p) => {
       if (seen.has(encode(p.design))) return false;
       seen.add(encode(p.design));
@@ -104,7 +100,7 @@ export const fillRound = (
   targets.forEach((t) => {
     let made = 0;
     for (let attempt = 0; made < round.lookalikes && attempt < 40; attempt++) {
-      const design = lookalike(t.design, round.changes, round.subtle);
+      const design = lookalike(t.design, round.level);
       const key = encode(design);
       if (taken.has(key)) continue;
       taken.add(key);

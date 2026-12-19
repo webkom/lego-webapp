@@ -1,5 +1,6 @@
 import { Button } from '@webkom/lego-bricks';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { usePageContext } from 'vike-react/usePageContext';
 import { useAppSelector } from '~/redux/hooks';
 import { useCurrentUser } from '~/redux/slices/auth';
 import { HEART, HEART_LOST } from '../SnowballStand/sprites';
@@ -80,7 +81,7 @@ const HUNTING: Phase[] = ['hunt', 'caught', 'time', 'hearts'];
 const HINTS = [
   'Finn den etterlyste i folkemengden! Noen av dem er nesten like, så se nøye etter.',
   'Nå skiller dobbeltgjengerne seg bare på én ting. Finn den etterlyste!',
-  'Finn begge! Forskjellen er bare en liten prikk eller en farge.',
+  'Finn begge! Nå er dobbeltgjengerne enda likere.',
 ];
 
 const NOTICES: Partial<Record<Phase, string>> = {
@@ -124,6 +125,9 @@ const Pepperkakebyen = ({ onComplete }: Props) => {
   const uid = currentUser ? Number(currentUser.id) : 0;
   const myName = currentUser?.fullName || 'Deg';
   const shared = Boolean(token && uid);
+  const slot = Number(usePageContext().routeParams.gameId);
+  const loggedIn = Boolean(currentUser);
+  const recorded = Boolean(currentUser?.christmasSlots?.includes(slot));
 
   const [phase, setPhase] = useState<Phase>('intro');
   const [round, setRound] = useState(0);
@@ -149,6 +153,8 @@ const Pepperkakebyen = ({ onComplete }: Props) => {
   // The town's canvas is gone while you draw, and a new one comes back after
   const editing = phase === 'editor';
   const savedHere = useRef(false);
+  /** Your drawing, until the relay is connected and it can be sent */
+  const pending = useRef<string | null>(null);
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
   const roundRef = useRef(round);
@@ -249,12 +255,27 @@ const Pepperkakebyen = ({ onComplete }: Props) => {
   const finishRef = useRef(finish);
   finishRef.current = finish;
 
-  // What you drew last time, and whether you already caught them all
+  // What you drew last time
   useEffect(() => {
     const saved = decode(readLocal(FIGURE_KEY));
     if (saved) setMine(saved);
-    if (readLocal(DONE_KEY)) setPhase('town');
   }, []);
+
+  // Straight to the town if you already caught them all. Logged in, that has
+  // to be on your profile, so a hunt done logged out still has to be won again
+  useEffect(() => {
+    const done = loggedIn ? recorded : Boolean(readLocal(DONE_KEY));
+    if (done && phaseRef.current === 'intro') setPhase('town');
+  }, [loggedIn, recorded]);
+
+  const publish = useCallback(() => {
+    const relay = relayRef.current;
+    const value = pending.current;
+    if (!relay?.connected || !value || !uid) return;
+    relay.push(`${FIGURE_PREFIX}${uid % SHARDS}`, value);
+    relay.send(ROOM, { t: 'figur', d: value });
+    pending.current = null;
+  }, [uid]);
 
   useEffect(() => {
     if (phase === 'intro' || phase === 'town') syncTown();
@@ -268,6 +289,7 @@ const Pepperkakebyen = ({ onComplete }: Props) => {
       if (!connected) return;
       relay.get();
       relay.join(ROOM);
+      publish();
     };
     relay.onServer = ({ shared: entries }) => {
       const found = new Map<number, Suspect>();
@@ -307,7 +329,7 @@ const Pepperkakebyen = ({ onComplete }: Props) => {
       relay.close();
       relayRef.current = null;
     };
-  }, [token, uid]);
+  }, [publish, token, uid]);
 
   useEffect(() => {
     const ctx = canvasRef.current?.getContext('2d');
@@ -482,11 +504,9 @@ const Pepperkakebyen = ({ onComplete }: Props) => {
     setMine(design);
     mineRef.current = design;
     writeLocal(FIGURE_KEY, value);
-    const relay = relayRef.current;
-    if (relay && uid) {
-      relay.push(`${FIGURE_PREFIX}${uid % SHARDS}`, value);
-      relay.send(ROOM, { t: 'figur', d: value });
-    }
+    // Sent now if connected, or as soon as the relay is
+    pending.current = value;
+    publish();
     goToTown();
     setNote('Pepperkakemannen din er ute og går! Den røde pila viser hvor.');
   };

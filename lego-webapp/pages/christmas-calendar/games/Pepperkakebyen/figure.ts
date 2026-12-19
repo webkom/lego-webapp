@@ -66,18 +66,34 @@ export const blank = (bake = 1): Design => ({
 export const encode = (design: Design) =>
   `${design.bake}${design.cells.join('')}`;
 
+export const icedCount = (design: Design) =>
+  design.cells.filter((c) => c > 0).length;
+
+export const colorsIn = (design: Design) =>
+  new Set(design.cells.filter((c) => c > 0));
+
+/** Few colors keep a drawing tidy enough to recognize from across the square */
+export const MAX_COLORS = 3;
+
+/** A little over half the cookie, so there is always dough showing */
+export const MAX_ICING = 80;
+
+/** Fewer than this and there is nothing to put on a wanted poster */
+export const MIN_ICING = 4;
+
 const PATTERN = new RegExp(`^[0-2][0-7]{${COLS * ROWS}}$`);
 
+/** Reads a drawing, and turns away any that break the editor's limits */
 export const decode = (value: unknown): Design | null => {
   if (typeof value !== 'string' || !PATTERN.test(value)) return null;
   const cells = [...value.slice(1)].map((ch, i) =>
     inShape(i % COLS, Math.floor(i / COLS)) ? Number(ch) : 0,
   );
-  return { bake: Number(value[0]), cells };
+  const design = { bake: Number(value[0]), cells };
+  if (icedCount(design) > MAX_ICING) return null;
+  if (colorsIn(design).size > MAX_COLORS) return null;
+  return design;
 };
-
-export const icedCount = (design: Design) =>
-  design.cells.filter((c) => c > 0).length;
 
 type Cells = [number, number][];
 
@@ -184,19 +200,27 @@ const paint = (design: Design, cells: Cells, color: number) =>
 const ACCESSORIES = [SCARF, BELT, CUFFS, BOOTS, HAT, ZIGZAG, STRIPE];
 const BRIGHT = [RED, GREEN, BLUE, YELLOW, PINK, WHITE];
 
-/** A gingerbread person from the bakery, iced at random */
+const COLORFUL = [RED, GREEN, BLUE, YELLOW, PINK];
+
+/** A gingerbread person from the bakery, iced at random in a few colors */
 export const generate = (): Design => {
   const design = blank(pick([0, 1, 1, 1, 2]));
+  const palette =
+    Math.random() < 0.7
+      ? [WHITE, ...shuffle(COLORFUL).slice(0, MAX_COLORS - 1)]
+      : shuffle([...COLORFUL, CHOCOLATE]).slice(0, MAX_COLORS);
   shuffle(ACCESSORIES)
     .slice(0, pick([1, 2, 2, 3]))
-    .forEach((cells) => paint(design, cells, pick(BRIGHT)));
-  paint(design, EYES, pick([WHITE, WHITE, CHOCOLATE, BLUE]));
+    .forEach((cells) => paint(design, cells, pick(palette)));
+  const eyes = [WHITE, CHOCOLATE].find((c) => palette.includes(c));
+  paint(design, EYES, eyes ?? pick(palette));
   if (Math.random() < 0.8) {
-    paint(design, pick([SMILE, SMILE, GRIN]), pick([WHITE, WHITE, RED, PINK]));
+    paint(design, pick([SMILE, SMILE, GRIN]), pick(palette));
   }
-  if (Math.random() < 0.35) paint(design, CHEEKS, pick([PINK, RED]));
+  const blush = [PINK, RED].find((c) => palette.includes(c));
+  if (blush && Math.random() < 0.35) paint(design, CHEEKS, blush);
   BUTTONS.slice(0, pick([0, 2, 3, 3])).forEach((cell) =>
-    paint(design, [cell], pick([RED, GREEN, YELLOW, BLUE, WHITE])),
+    paint(design, [cell], pick(palette)),
   );
   return design;
 };
@@ -275,17 +299,108 @@ const change = (design: Design, subtle: boolean): Design => {
   return next;
 };
 
-/** Almost the same gingerbread person, with a few things changed */
-export const lookalike = (
-  design: Design,
-  changes: number,
-  subtle: boolean,
-): Design => {
+/** How hard a lookalike is to tell apart from the wanted one */
+export type Level = 'bold' | 'medium' | 'small';
+
+const COLORS = [1, 2, 3, 4, 5, 6, 7];
+
+/** Head, arms, belly and legs */
+const REGIONS: ((x: number, y: number) => boolean)[] = [
+  (_, y) => y <= 5,
+  (x, y) => y >= 6 && y <= 9 && (x <= 2 || x >= 10),
+  (x, y) => y >= 6 && y <= 12 && x >= 3 && x <= 9,
+  (_, y) => y >= 13,
+];
+
+/** Lots of loose specks of icing, where one more or less is impossible to see */
+const isBusy = (design: Design) =>
+  blobs(design).filter((blob) => blob.length <= 2).length >= 12;
+
+/**
+ * A change you can see from across the square. On a busy drawing new colors
+ * among the specks drown, so it gets solid icing or a bare patch instead
+ */
+const bold = (design: Design, busy: boolean): Design => {
+  const next = { bake: design.bake, cells: [...design.cells] };
+  const used = [...new Set(design.cells.filter(Boolean))];
+  const kinds = ['bake', 'stamp', 'stamp'];
+  if (busy) kinds.push('wipe', 'wipe');
+  else if (used.length) kinds.push('swap', 'swap', 'region', 'region');
+  const kind = pick(kinds);
+  if (kind === 'bake') {
+    next.bake = (design.bake + pick([1, 2])) % 3;
+  } else if (kind === 'stamp') {
+    paint(next, pick(ACCESSORIES), pick(BRIGHT));
+  } else if (kind === 'swap') {
+    const from = pick(used);
+    const to = pick(COLORS.filter((c) => c !== from));
+    next.cells = next.cells.map((c) => (c === from ? to : c));
+  } else {
+    const inRegion = pick(REGIONS);
+    const color = kind === 'wipe' ? 0 : pick([0, ...COLORS]);
+    next.cells = next.cells.map((c, i) =>
+      c && inRegion(i % COLS, Math.floor(i / COLS)) ? color : c,
+    );
+  }
+  return next;
+};
+
+/** Whether the change is gathered in one place, so it can be seen at a glance */
+const obvious = (before: Design, after: Design) => {
+  if (before.bake !== after.bake) return true;
+  const changed = new Set(
+    before.cells.flatMap((c, i) => (c !== after.cells[i] ? [i] : [])),
+  );
+  // A few specks scattered all over is not enough, but a whole head is
+  const crowded = REGIONS.some(
+    (inRegion) =>
+      [...changed].filter((i) => inRegion(i % COLS, Math.floor(i / COLS)))
+        .length >= 8,
+  );
+  if (crowded) return true;
+  const seen = new Set<number>();
+  let biggest = 0;
+  changed.forEach((start) => {
+    if (seen.has(start)) return;
+    seen.add(start);
+    const queue = [start];
+    let size = 0;
+    while (queue.length) {
+      const i = queue.pop()!;
+      size += 1;
+      const x = i % COLS;
+      const y = Math.floor(i / COLS);
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const nx = x + dx;
+          const ny = y + dy;
+          if (nx < 0 || ny < 0 || nx >= COLS || ny >= ROWS) continue;
+          const j = at(nx, ny);
+          if (changed.has(j) && !seen.has(j)) {
+            seen.add(j);
+            queue.push(j);
+          }
+        }
+      }
+    }
+    biggest = Math.max(biggest, size);
+  });
+  return biggest >= 4;
+};
+
+/** Almost the same gingerbread person, with one thing changed */
+export const lookalike = (design: Design, level: Level): Design => {
+  const busy = isBusy(design);
+  const effective = busy ? 'bold' : level;
   const original = encode(design);
-  for (let attempt = 0; attempt < 20; attempt++) {
-    let next = design;
-    for (let i = 0; i < changes; i++) next = change(next, subtle);
-    if (encode(next) !== original) return next;
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const next =
+      effective === 'bold'
+        ? bold(design, busy)
+        : change(design, level === 'small');
+    if (encode(next) === original) continue;
+    if (effective === 'bold' && !obvious(design, next)) continue;
+    return next;
   }
   return { bake: (design.bake + 1) % 3, cells: [...design.cells] };
 };

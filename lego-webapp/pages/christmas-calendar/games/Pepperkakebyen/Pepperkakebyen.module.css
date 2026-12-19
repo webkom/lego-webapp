@@ -247,6 +247,18 @@
     #eef3f8;
 }
 
+.swatch:disabled {
+  opacity: 0.25;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+.toolHint {
+  font-size: var(--font-size-sm);
+  font-weight: normal;
+  color: var(--secondary-font-color);
+}
+
 .chosen {
   outline: 3px solid #f2b417;
   outline-offset: 2px;

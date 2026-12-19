@@ -45,7 +45,8 @@ const draw = (grid: Grid, outline: string) => {
   const canvas = document.createElement('canvas');
   canvas.width = SPRITE_W;
   canvas.height = SPRITE_H;
-  const ctx = canvas.getContext('2d')!;
+  // Taps read these back pixel by pixel, to hit only what you can see
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
   const filled = (x: number, y: number) =>
     x >= 0 && y >= 0 && x < COLS && y < ROWS && grid[y][x] !== null;
   for (let y = -1; y <= ROWS; y++) {
