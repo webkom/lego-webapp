@@ -12,6 +12,7 @@ import Bodegaen from '~/pages/christmas-calendar/games/Bodegaen/Bodegaen';
 import CircleSpin from '~/pages/christmas-calendar/games/CircleSpin/CircleSpin';
 import IceTower from '~/pages/christmas-calendar/games/IceTower/IceTower';
 import Inspera from '~/pages/christmas-calendar/games/Inspera/Inspera';
+import JubQuiz from '~/pages/christmas-calendar/games/JubileumQuiz/JubileumQuiz';
 import Julekroa from '~/pages/christmas-calendar/games/Julekroa/Julekroa';
 import Nattevakt from '~/pages/christmas-calendar/games/Nattevakt/Nattevakt';
 import SnowballStand from '~/pages/christmas-calendar/games/SnowballStand/SnowballStand';
@@ -49,6 +50,7 @@ const games: Record<string, ComponentType<GameProps>> = {
   '16': Nattevakt,
   '17': SnowballStand,
   '18': ForsteEksamen,
+  '20': JubQuiz,
 };
 
 const GameDisplay = () => {
