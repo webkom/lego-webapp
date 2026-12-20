@@ -1,0 +1,49 @@
+.quiz {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1em;
+  margin: 0 auto;
+  font-family: 'Courier New', Courier, monospace;
+}
+
+.video {
+  width: 100%;
+  max-width: 800px;
+  height: auto;
+  border-radius: 5px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+  border: 2px ridge #8e0f0c;
+}
+
+.form {
+  display: flex;
+  gap: 1em;
+  flex: 1;
+  font-size: 1em;
+  padding: 0.5em;
+  border-radius: 5px;
+  font-family: 'Courier New', Courier, monospace;
+}
+
+.button {
+  background: #d1201b;
+  color: #f2f2f2;
+  border: 1px solid #8e0f0c;
+  border-radius: 0;
+  padding: 8px 16px;
+  font: inherit;
+  font-weight: bold;
+  cursor: pointer;
+  font-family: 'Courier New', Courier, monospace;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+}
+
+.button:active {
+  box-shadow: none;
+}
+
+.input {
+  padding: 0.5em;
+  border: 1px solid #8e0f0c;
+}
