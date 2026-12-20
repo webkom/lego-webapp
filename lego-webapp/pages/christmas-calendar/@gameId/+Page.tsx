@@ -54,6 +54,7 @@ const games: Record<string, ComponentType<GameProps>> = {
   '18': ForsteEksamen,
   '19': GeoGuessr,
   '20': Pepperkakebyen,
+  '21': JubQuiz,
 };
 
 const GameDisplay = () => {
