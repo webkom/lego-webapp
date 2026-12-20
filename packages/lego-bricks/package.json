@@ -46,7 +46,7 @@
     "lint:js": "eslint src",
     "lint:prettier": "prettier '**/*.{ts,tsx,js,css,md,json}' --check",
     "prettier": "prettier '**/*.{ts,tsx,js,css,md,json}' --write",
-    "types": "tsc"
+    "types": "tsc --noEmit"
   },
   "dependencies": {
     "classnames": "catalog:",
