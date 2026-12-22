@@ -13,12 +13,22 @@ export type ServerState = {
   shared: Record<string, { from: number; name: string; value: unknown }[]>;
 };
 
+/** An ordered list of what every player has tried to do. The server sets the id, time and user */
+export type ActionLog = {
+  t: 'log';
+  game: string;
+  now: number;
+  more: boolean;
+  entries: [id: string, uid: number, name: string, action: unknown][];
+};
+
 export class Relay {
   private socket: WebSocket | null = null;
   private rooms = new Set<string>();
   private closed = false;
   onMessage: (message: RelayMessage) => void = () => {};
   onServer: (state: ServerState) => void = () => {};
+  onLog: (log: ActionLog) => void = () => {};
   onStatus: (connected: boolean) => void = () => {};
 
   constructor(private jwt: string) {
@@ -37,6 +47,7 @@ export class Relay {
       try {
         const message = JSON.parse(event.data);
         if (message.t === 'state') this.onServer(message);
+        else if (message.t === 'log') this.onLog(message);
         else this.onMessage(message);
       } catch {
         return;
@@ -63,6 +74,14 @@ export class Relay {
 
   push(key: string, value: unknown) {
     this.raw({ t: 'push', key, value });
+  }
+
+  act(game: string, action: unknown) {
+    this.raw({ t: 'act', game, action });
+  }
+
+  getLog(game: string, after: string | null) {
+    this.raw({ t: 'log', game, after });
   }
 
   private raw(payload: object) {
