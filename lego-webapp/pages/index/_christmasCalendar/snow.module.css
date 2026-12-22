@@ -9,6 +9,10 @@
   z-index: -1;
 }
 
+body:has([data-pause-snow]) .container {
+  display: none;
+}
+
 .snowWrapper {
   position: absolute;
   top: -10%;

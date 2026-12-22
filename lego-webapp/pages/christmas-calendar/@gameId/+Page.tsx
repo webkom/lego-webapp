@@ -5,6 +5,7 @@ import { usePageContext } from 'vike-react/usePageContext';
 import AbaRun from '~/pages/christmas-calendar/games/AbaRun/AbaRun';
 import AbakuaDoors from '~/pages/christmas-calendar/games/AbakuaDoors/AbakuaDoors';
 import AbakuaHappy from '~/pages/christmas-calendar/games/AbakuaHappy/AbakuaHappy';
+import AbakuaSmash from '~/pages/christmas-calendar/games/AbakuaSmash/AbakuaSmash';
 import AbakuaWar from '~/pages/christmas-calendar/games/AbakuaWar/AbakuaWar';
 import Abamountle from '~/pages/christmas-calendar/games/Abamountle/Abamountle';
 import Abaorbs from '~/pages/christmas-calendar/games/Abaorbs/Abaorbs';
@@ -15,7 +16,6 @@ import IceTower from '~/pages/christmas-calendar/games/IceTower/IceTower';
 import Inspera from '~/pages/christmas-calendar/games/Inspera/Inspera';
 import JubQuiz from '~/pages/christmas-calendar/games/JubileumQuiz/JubileumQuiz';
 import Julekroa from '~/pages/christmas-calendar/games/Julekroa/Julekroa';
-import Melkeveien from '~/pages/christmas-calendar/games/Melkeveien/Melkeveien';
 import Nattevakt from '~/pages/christmas-calendar/games/Nattevakt/Nattevakt';
 import Pepperkakebyen from '~/pages/christmas-calendar/games/Pepperkakebyen/Pepperkakebyen';
 import SnowballStand from '~/pages/christmas-calendar/games/SnowballStand/SnowballStand';
@@ -56,7 +56,7 @@ const games: Record<string, ComponentType<GameProps>> = {
   '19': GeoGuessr,
   '20': Pepperkakebyen,
   '21': JubQuiz,
-  '22': Melkeveien,
+  '22': AbakuaSmash,
 };
 
 const GameDisplay = () => {
