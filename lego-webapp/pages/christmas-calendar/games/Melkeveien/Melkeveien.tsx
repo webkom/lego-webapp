@@ -14,6 +14,7 @@ import {
   addTapRipple,
   createWorld,
   fireMilkShot,
+  steerByDrag,
   stepWorld,
   triggerMilkWave,
 } from './engine';
@@ -49,6 +50,7 @@ type HudSnapshot = {
   wonThisRun: boolean;
 };
 
+const FLICK_MS = 300;
 const NARROW_QUERY = '(width <= 540px)';
 
 const useNarrow = () => {
@@ -95,6 +97,10 @@ const Melkeveien = ({ onComplete }: Props) => {
     id: number;
     startX: number;
     startY: number;
+    lastX: number;
+    flickX: number;
+    flickY: number;
+    flickAt: number;
     moved: boolean;
     swipedDown: boolean;
   } | null>(null);
@@ -437,6 +443,10 @@ const Melkeveien = ({ onComplete }: Props) => {
       id: e.pointerId,
       startX: pt.x,
       startY: pt.y,
+      lastX: pt.x,
+      flickX: pt.x,
+      flickY: pt.y,
+      flickAt: e.timeStamp,
       moved: false,
       swipedDown: false,
     };
@@ -449,8 +459,17 @@ const Melkeveien = ({ onComplete }: Props) => {
     const pt = toCanvasPoint(e);
     const dx = pt.x - g.startX;
     const dy = pt.y - g.startY;
+    const step = pt.x - g.lastX;
+    g.lastX = pt.x;
+    if (e.timeStamp - g.flickAt > FLICK_MS) {
+      g.flickY = pt.y;
+      g.flickAt = e.timeStamp;
+      g.flickX = pt.x;
+    }
+    const flickX = pt.x - g.flickX;
+    const flickY = pt.y - g.flickY;
 
-    if (!g.swipedDown && dy > 44 && dy > Math.abs(dx) * 1.15) {
+    if (!g.swipedDown && flickY > 44 && flickY > Math.abs(flickX) * 1.15) {
       g.swipedDown = true;
       g.moved = true;
       triggerMilkWave(worldRef.current);
@@ -459,7 +478,8 @@ const Melkeveien = ({ onComplete }: Props) => {
 
     if (Math.abs(dx) > 7 || Math.abs(dy) > 7) {
       g.moved = true;
-      inputRef.current.pointerSteerX = pt.x;
+      if (e.pointerType === 'mouse') inputRef.current.pointerSteerX = pt.x;
+      else steerByDrag(worldRef.current, inputRef.current, step);
     }
   };
 

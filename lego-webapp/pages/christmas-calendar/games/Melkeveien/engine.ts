@@ -920,6 +920,18 @@ const hurtPlayer = (w: GameWorld) => {
   startDying(w, true);
 };
 
+const TOUCH_STEER_GAIN = 1.7;
+const TOUCH_STEER_LEAD = 180;
+
+export const steerByDrag = (w: GameWorld, input: InputState, dx: number) => {
+  const center = w.player.x + w.player.w / 2;
+  const target = (input.pointerSteerX ?? center) + dx * TOUCH_STEER_GAIN;
+  input.pointerSteerX = Math.max(
+    center - TOUCH_STEER_LEAD,
+    Math.min(center + TOUCH_STEER_LEAD, target),
+  );
+};
+
 export const stepWorld = (w: GameWorld, input: InputState, rawDt: number) => {
   w.events = [];
   const dt = Math.min(0.04, Math.max(0.001, rawDt));
@@ -1097,8 +1109,14 @@ export const stepWorld = (w: GameWorld, input: InputState, rawDt: number) => {
   p.y += p.vy * dt;
 
   // Classic Doodle Jump horizontal wrap-around!
-  if (p.x + p.w < 0) p.x = w.width;
-  else if (p.x > w.width) p.x = -p.w;
+  const lap = w.width + p.w;
+  if (p.x + p.w < 0) {
+    p.x = w.width;
+    if (input.pointerSteerX !== null) input.pointerSteerX += lap;
+  } else if (p.x > w.width) {
+    p.x = -p.w;
+    if (input.pointerSteerX !== null) input.pointerSteerX -= lap;
+  }
 
   // Keep player inside vertical boss arena ceiling during active boss fight
   if (w.boss?.state === 'fighting' && p.y < w.boss.arenaTopY + 18) {
@@ -1625,7 +1643,7 @@ export const stepWorld = (w: GameWorld, input: InputState, rawDt: number) => {
               color: '#d1201b',
               gravity: 340,
               spin: 0,
-              bounces: b.enraged ? 3 : 2,
+              bounces: 1,
             });
             b.attackTimer = 1.4 * cdMult;
           } else if (move === 1) {
@@ -1659,7 +1677,7 @@ export const stepWorld = (w: GameWorld, input: InputState, rawDt: number) => {
                 color: '#f9b759',
                 gravity: 340,
                 spin: 0,
-                bounces: 2,
+                bounces: b.enraged ? 2 : 1,
               });
             }
             w.hazards.push({
