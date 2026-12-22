@@ -76,9 +76,11 @@ const TargetPanel = ({
             hjelper ikke gården så lenge den har det.
           </p>
         )}
-        {target.id === ABAKUA.id && (
+        {target.owner === 'npc' && (
           <p className={styles.text}>
-            Alle angriper de samme kuene her, så gå gjerne sammen.
+            {target.id === ABAKUA.id
+              ? 'Alle angriper de samme kuene her, så gå gjerne sammen.'
+              : 'Alle deler denne gården, så andre kan ha tatt melken før deg.'}
           </p>
         )}
         {own ? (

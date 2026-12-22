@@ -1,6 +1,5 @@
 import { mulberry } from '../engine/math';
 import {
-  ABAKUA,
   BARN_COLORS,
   BUILDING_IDS,
   COWS,
@@ -127,14 +126,13 @@ export type Player = {
   farms: Farm[];
   reports: Report[];
   intel: Intel[];
-  npc: Record<string, NpcHit>;
 };
 
 export type Sim = {
   pail: Pail;
   pailNews: PailNews[];
-  /** Abakua's farm is the same for everyone, so many can wear it down together */
-  abakua?: NpcHit;
+  /** What is left on the computer farms, the same for everyone */
+  npc: Record<string, NpcHit>;
   time: number;
   count: number;
   players: Record<number, Player>;
@@ -165,6 +163,7 @@ export const newSim = (): Sim => ({
     coming: false,
   },
   pailNews: [],
+  npc: {},
   players: {},
   raids: [],
 });
@@ -335,7 +334,7 @@ const arrive = (sim: Sim, raid: Raid, player: Player, now: number) => {
   const owner = npc ? undefined : ownerOf(sim, raid.target);
   if (owner) edit(owner, raid.target, (f) => settle(f, now));
   const farm = npc
-    ? npcFarm(npc, npc.id === ABAKUA.id ? sim.abakua : player.npc[npc.id], now)
+    ? npcFarm(npc, sim.npc[npc.id], now)
     : owner?.farms.find((f) => f.id === raid.target);
   if (!farm) return;
   const name = npc ? npc.name : `${farm.name} (${owner?.name})`;
@@ -385,8 +384,7 @@ const arrive = (sim: Sim, raid: Raid, player: Player, now: number) => {
     }
     const milk = farm.milk - battle.loot;
     const cows = subHerd(farm.cows, battle.killed);
-    if (npc?.id === ABAKUA.id) sim.abakua = { milk, cows, at: now };
-    else if (npc) player.npc[npc.id] = { milk, cows, at: now };
+    if (npc) sim.npc[npc.id] = { milk, cows, at: now };
     if (owner) {
       edit(owner, farm.id, (f) => ({
         ...f,
@@ -473,7 +471,6 @@ const join = (sim: Sim, entry: Entry) => {
     ],
     reports: [],
     intel: [],
-    npc: {},
   };
 };
 

@@ -136,13 +136,13 @@ const visibleTo = (sim: Sim, uid: number, now: number): Sim => {
     count: 0,
     pail: sim.pail,
     pailNews: sim.pailNews,
+    npc: {},
     players: Object.fromEntries(
       Object.values(sim.players).map((player) => [
         player.uid,
         player.uid === uid
           ? {
               ...player,
-              npc: {},
               farms: player.farms.map((farm) => settle(farm, now)),
             }
           : {
@@ -155,7 +155,6 @@ const visibleTo = (sim: Sim, uid: number, now: number): Sim => {
               grewAt: 0,
               reports: [],
               intel: [],
-              npc: {},
               farms: player.farms.map((farm) => ({
                 ...newFarm(farm.id, farm.name, farm, now, 0),
                 dairy: farm.dairy,

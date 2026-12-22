@@ -431,44 +431,9 @@ const NPC_NAMES = [
   'Melkebakken',
   'Fløtehaugen',
   'Smørdalen',
-  'Rømmegrava',
-  'Ystelia',
   'Kalvesund',
-  'Kumyra',
-  'Bjelleåsen',
-  'Klovheim',
-  'Høystakken',
-  'Båsvika',
-  'Mysebu',
-  'Primtoppen',
-  'Skummetjern',
-  'Rautmoen',
-  'Halehaugen',
-  'Kvigeland',
-  'Oksløkka',
-  'Stutestad',
-  'Fjøsvika',
-  'Kefirkollen',
-  'Surmelksmyra',
   'Gressholmen',
-  'Drøvelia',
-  'Kubakken',
-  'Hornnes',
-  'Melkeskaret',
-  'Krakkestad',
-  'Spannvika',
-  'Seterlia',
   'Ostehaugen',
-  'Kløverenga',
-  'Buskapmoen',
-  'Gomleby',
-  'Beitestad',
-  'Vassmelka',
-  'Kremtoppen',
-  'Grøtneset',
-  'Budeielia',
-  'Mølandet',
-  'Tjukkmelkvika',
 ];
 
 const FARM_NAMES = [
@@ -502,18 +467,18 @@ export const ABAKUA = { id: 'abakua', x: 61, y: 54 };
 export const NPCS: Npc[] = (() => {
   const random = mulberry(2312);
   const list: Npc[] = [{ ...ABAKUA, name: 'Abakuas gård', tier: 3 }];
-  while (list.length <= 28) {
+  while (list.length <= NPC_NAMES.length) {
     const spot = {
       x: 4 + Math.floor(random() * (MAP_SIZE - 8)),
       y: 4 + Math.floor(random() * (MAP_SIZE - 8)),
     };
-    if (tooClose(spot, list, 11) || !canBuildOn(spot)) continue;
+    if (tooClose(spot, list, 28) || !canBuildOn(spot)) continue;
     const i = list.length - 1;
     list.push({
       ...spot,
       id: `n${i}`,
       name: NPC_NAMES[i],
-      tier: i < 16 ? 0 : i < 23 ? 1 : 2,
+      tier: i < 4 ? 0 : i < 6 ? 1 : 2,
     });
   }
   return list;
@@ -537,13 +502,12 @@ export const npcFarm = (npc: Npc, hit: NpcHit | undefined, now: number) => {
   return farm;
 };
 
-/** A random free spot on ordinary soil, close to a small computer farm so there is something to raid */
+/** A random free spot on ordinary soil, close to another player */
 export const findSpawn = (taken: Vec[], random: () => number): Vec => {
   const spot = () => ({
     x: 4 + Math.floor(random() * (MAP_SIZE - 8)),
     y: 4 + Math.floor(random() * (MAP_SIZE - 8)),
   });
-  const small = NPCS.filter((n) => n.tier === 0);
   const all = [...taken, ...NPCS];
   let best: Vec | null = null;
   for (let i = 0; i < 2000 || !best; i++) {
@@ -552,7 +516,7 @@ export const findSpawn = (taken: Vec[], random: () => number): Vec => {
     if (i < 2000 && tooClose(s, all, i < 1500 ? 6 : MIN_FARM_DISTANCE))
       continue;
     best = s;
-    if (tooClose(s, small, 18)) break;
+    if (!taken.length || tooClose(s, taken, 18)) break;
   }
   return best;
 };
