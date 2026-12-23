@@ -1,0 +1,951 @@
+@import url('styles/custom-media.css');
+
+/* Scenen, papiret og konvolutten har faste farger, så de er like i mørk modus */
+.game {
+  --ink: #3a2418;
+  --cream: #fff8ea;
+  --kraft: #f1dfc0;
+  --red: #c8232c;
+  --green: #2f6b4f;
+  --gold: #ffd166;
+
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--spacing-md);
+  width: 100%;
+  max-width: 920px;
+  margin: 0 auto;
+}
+
+.dialog {
+  composes: dialog from '../IceTower/IceTower.module.css';
+}
+
+.stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: 620px;
+  overflow: hidden;
+  border: 4px solid #2b3a4a;
+  border-radius: 4px;
+  background: #0b1733;
+}
+
+.scene,
+.scene svg,
+.snow {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.sky {
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-self: start;
+  align-items: center;
+  gap: var(--spacing-md);
+  padding: var(--spacing-xl) var(--spacing-md);
+  text-align: center;
+}
+
+.title {
+  color: var(--cream);
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 3rem;
+  line-height: 1.1;
+  text-shadow: 0 2px 10px rgb(0 0 0 / 60%);
+}
+
+.merry {
+  color: var(--gold);
+  font-size: 5rem;
+  animation: merry 900ms cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--spacing-sm);
+}
+
+/* ---------- Scenen ---------- */
+
+.star {
+  animation: twinkle 3s ease-in-out infinite;
+}
+
+.bulb {
+  animation: twinkle 2.1s ease-in-out infinite;
+}
+
+.topStar {
+  filter: drop-shadow(0 0 6px var(--gold));
+}
+
+.smoke {
+  animation: smoke 4s ease-in-out infinite alternate;
+}
+
+.snow i {
+  position: absolute;
+  top: -10px;
+  width: var(--size);
+  height: var(--size);
+  border-radius: 50%;
+  background: #fff;
+  animation: fall var(--fall) linear infinite;
+}
+
+/* ---------- Postkassen ---------- */
+
+.mailbox {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  z-index: 1;
+  width: 220px;
+  margin-left: -110px;
+}
+
+.flag {
+  transform: rotate(90deg);
+  transform-origin: 135px 76px;
+  transition: transform 500ms cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+
+.full .flag {
+  transform: none;
+}
+
+.lid {
+  transform-origin: 86px 50px;
+}
+
+.box {
+  transform-origin: 80px 108px;
+}
+
+.full .box {
+  animation: rattle 2.8s ease-in-out infinite;
+}
+
+.letOut .lid {
+  animation: lid 900ms ease-in-out both;
+}
+
+.letOut .box {
+  animation: gulp 500ms ease-out both;
+}
+
+.letIn .lid {
+  animation: lid 900ms ease-in-out 3.7s both;
+}
+
+.letIn .box {
+  animation: gulp 600ms ease-out 4.25s both;
+}
+
+/* ---------- Konvolutten ---------- */
+
+.envelope {
+  z-index: 3;
+  /* Hvor langt sprekken i postkassen er under midten av scenen */
+  --slot: 116px;
+
+  position: relative;
+  width: min(440px, 76%);
+  aspect-ratio: 3 / 2;
+}
+
+.flight {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  perspective: 1300px;
+}
+
+.turn {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+}
+
+.front,
+.back {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+}
+
+.front {
+  border: 9px solid;
+  border-image: repeating-linear-gradient(
+      -45deg,
+      var(--stripe-a) 0 12px,
+      var(--cream) 12px 20px,
+      var(--stripe-b) 20px 32px,
+      var(--cream) 32px 40px
+    )
+    9;
+  background: var(--cream);
+  box-shadow: 0 10px 24px rgb(0 0 0 / 40%);
+}
+
+.back {
+  transform: rotateY(180deg);
+}
+
+.back > span {
+  position: absolute;
+  inset: 0;
+}
+
+.lining {
+  background: repeating-linear-gradient(
+    45deg,
+    var(--stripe-a) 0 10px,
+    var(--stripe-b) 10px 20px
+  );
+  box-shadow: 0 10px 24px rgb(0 0 0 / 40%);
+}
+
+.back > .sheet {
+  inset: 6% 6% 8%;
+  background: var(--cream);
+  background-image: repeating-linear-gradient(
+    transparent 0 17px,
+    rgb(58 36 24 / 22%) 17px 19px
+  );
+  background-clip: content-box;
+  padding: 12px 16px;
+}
+
+.pocket {
+  background: linear-gradient(160deg, #f7e9d0, #e6cfa8);
+  clip-path: polygon(0 0, 50% 56%, 100% 0, 100% 100%, 0 100%);
+}
+
+.flap {
+  background: linear-gradient(#ecd8b4, #dcc193);
+  clip-path: polygon(0 0, 100% 0, 50% 62%);
+  transform-origin: top;
+}
+
+.back > .seal {
+  z-index: 2;
+  inset: 50% auto auto 50%;
+  display: grid;
+  place-items: center;
+  width: 68px;
+  height: 68px;
+  margin: -14px 0 0 -34px;
+}
+
+/* To halvdeler, så seglet kan knekke */
+.seal i {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 47% 53% 50% 50% / 52% 48% 54% 46%;
+  background: radial-gradient(circle at 35% 30%, #e2434b, #97161e 75%);
+  box-shadow: inset 0 0 0 6px rgb(75 12 17 / 35%);
+  clip-path: polygon(0 0, 55% 0, 42% 35%, 58% 62%, 47% 100%, 0 100%);
+  color: #ffd9a0;
+  font-size: 1.7rem;
+  font-style: normal;
+}
+
+.seal i + i {
+  clip-path: polygon(100% 0, 55% 0, 42% 35%, 58% 62%, 47% 100%, 100% 100%);
+}
+
+.postage {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 21%;
+}
+
+.postmark {
+  position: absolute;
+  top: 16px;
+  right: 22%;
+  display: grid;
+  place-items: center;
+  width: 62px;
+  height: 62px;
+  border: 2px solid rgb(58 36 24 / 55%);
+  border-radius: 50%;
+  outline: 1px solid rgb(58 36 24 / 45%);
+  outline-offset: -7px;
+  color: rgb(58 36 24 / 65%);
+  font-size: 0.65rem;
+  font-weight: bold;
+  transform: rotate(-16deg);
+}
+
+.address {
+  position: absolute;
+  bottom: 14%;
+  left: 12%;
+  right: 12%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-bottom: 2px solid rgb(58 36 24 / 30%);
+  color: var(--ink);
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 1.4rem;
+  font-style: italic;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.address small {
+  font-size: 0.8rem;
+}
+
+/* ---------- Stjernedryss ---------- */
+
+.sparks {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 4;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.sparks i {
+  position: absolute;
+  font-style: normal;
+  line-height: 0;
+  opacity: 0;
+  animation: spark 900ms cubic-bezier(0.1, 0.7, 0.3, 1) var(--when, 0s);
+}
+
+.slotSparks {
+  top: calc(50% + var(--slot));
+}
+
+.sealSparks {
+  top: 62%;
+}
+
+.merrySparks {
+  top: 70px;
+
+  --when: 250ms;
+}
+
+/*
+ * Ut av postkassen (0-1,1), snu (1,3-2,0), knekk seglet (2,1-2,6), åpne
+ * (2,5-3,0), og opp med brevet mens konvolutten faller bort (3,0-4,5).
+ */
+.open .flight {
+  animation: out-of-box 1.1s both;
+}
+
+.open .slotSparks {
+  --when: 100ms;
+}
+
+.open .turn {
+  animation: turn-over 750ms cubic-bezier(0.5, 0, 0.3, 1.2) 1.3s both;
+}
+
+.open .seal {
+  animation: seal-shake 300ms linear 2.1s;
+}
+
+.open .seal i {
+  animation: seal-left 550ms ease-in 2.4s both;
+}
+
+.open .seal i + i {
+  animation-name: seal-right;
+}
+
+.open .sealSparks {
+  --when: 2.4s;
+}
+
+.open .flap {
+  animation:
+    flap-up 550ms cubic-bezier(0.4, 0, 0.3, 1) 2.5s both,
+    drop 600ms ease-in 3.75s both;
+}
+
+.open .lining,
+.open .pocket {
+  animation: drop 600ms ease-in 3.75s both;
+}
+
+.open .sheet {
+  animation: sheet-out 1.5s ease-in-out 3s both;
+}
+
+/*
+ * Det samme baklengs: brevet ned i konvolutten (0-1,5), lukk (1,4-1,9), segl
+ * (1,9-2,3), snu (2,5-3,2), stemple (3,2-3,5), og ned i postkassen (3,7-4,7).
+ */
+.send .flight {
+  animation: into-box 1s 3.7s both;
+}
+
+.send .lining,
+.send .pocket {
+  animation: drop 600ms ease-in 150ms reverse both;
+}
+
+.send .flap {
+  animation:
+    flap-up 500ms cubic-bezier(0.4, 0, 0.3, 1) 1.4s reverse both,
+    drop 600ms ease-in 150ms reverse both;
+}
+
+.send .sheet {
+  animation: sheet-out 1.5s ease-in-out reverse both;
+}
+
+.send .seal {
+  animation: seal-on 400ms cubic-bezier(0.3, 0, 0.3, 1.4) 1.9s both;
+}
+
+.send .sealSparks {
+  --when: 2.15s;
+}
+
+.send .turn {
+  animation: turn-over 700ms cubic-bezier(0.5, 0, 0.3, 1) 2.5s reverse both;
+}
+
+.send .postmark {
+  animation: postmark 300ms ease-in 3.2s both;
+}
+
+.send .slotSparks {
+  --when: 4.35s;
+}
+
+/* ---------- Brevpapiret ---------- */
+
+.desk {
+  z-index: 2;
+  width: 100%;
+  padding: var(--spacing-lg) var(--spacing-md);
+  outline: none;
+}
+
+.paper {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 10px;
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--stripe-a) 0 14px,
+    var(--cream) 14px 24px,
+    var(--stripe-b) 24px 38px,
+    var(--cream) 38px 48px
+  );
+  box-shadow: 0 14px 34px rgb(0 0 0 / 45%);
+  animation: unfold 600ms cubic-bezier(0.2, 0.9, 0.3, 1.1) both;
+}
+
+.sheetText {
+  padding: var(--spacing-lg);
+  background: var(--cream);
+  color: var(--ink);
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 1.2rem;
+  line-height: 1.6;
+}
+
+.sheetText p {
+  margin: 0;
+}
+
+.sheetText .greeting {
+  overflow-wrap: anywhere;
+  margin-bottom: var(--spacing-sm);
+  font-size: 1.4rem;
+  font-style: italic;
+}
+
+.body {
+  min-height: 7em;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* Tittel og signatur når du skriver selv */
+.line {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: none;
+  border-bottom: 1px dashed rgb(58 36 24 / 40%);
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+
+.line::placeholder {
+  color: rgb(58 36 24 / 60%);
+}
+
+.line:focus-visible {
+  border-bottom: 1px solid var(--stripe-a);
+  outline: 2px dashed var(--stripe-a);
+  outline-offset: 4px;
+}
+
+.sheetText .signature {
+  margin-top: var(--spacing-md);
+  font-size: 1.3rem;
+  font-style: italic;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.input {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: repeating-linear-gradient(
+      transparent 0 calc(1.6em - 1px),
+      rgb(58 36 24 / 20%) calc(1.6em - 1px) 1.6em
+    )
+    local;
+  color: inherit;
+  font: inherit;
+  resize: none;
+}
+
+.input::placeholder {
+  color: rgb(58 36 24 / 60%);
+}
+
+.input:focus-visible {
+  outline: 2px dashed var(--stripe-a);
+  outline-offset: 6px;
+}
+
+.count {
+  display: block;
+  margin-top: var(--spacing-sm);
+  color: #6b5344;
+  font-size: var(--font-size-sm);
+}
+
+/* ---------- Farger og frimerker ---------- */
+
+.stamp {
+  display: block;
+  padding: 3px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 35%);
+}
+
+.stamp svg {
+  display: block;
+  width: 100%;
+}
+
+.options {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--spacing-md) var(--spacing-xl);
+}
+
+.swatch {
+  display: block;
+  height: 48px;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  background: linear-gradient(
+    -45deg,
+    var(--stripe-a) 0 42%,
+    var(--cream) 42% 58%,
+    var(--stripe-b) 58%
+  );
+  box-shadow: 0 1px 3px rgb(0 0 0 / 35%);
+}
+
+.option {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--spacing-md);
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.option legend {
+  width: 100%;
+  margin-bottom: var(--spacing-sm);
+  text-align: center;
+}
+
+.choice {
+  position: relative;
+  width: 48px;
+  cursor: pointer;
+  transition: transform var(--easing-medium);
+}
+
+.choice:hover {
+  transform: translateY(-3px);
+}
+
+.choice input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.choice input:checked + span {
+  outline: 3px solid #f2b417;
+  outline-offset: 2px;
+  transform: rotate(-4deg);
+}
+
+.choice input:focus-visible + span {
+  outline: 3px solid var(--color-blue-6);
+  outline-offset: 2px;
+}
+
+.error {
+  margin: 0;
+  color: var(--danger-color);
+  text-align: center;
+}
+
+@media (--small-viewport) {
+  .stage {
+    min-height: 460px;
+  }
+
+  .mailbox {
+    width: 170px;
+    margin-left: -85px;
+  }
+
+  .envelope {
+    --slot: 82px;
+  }
+
+  .back > .seal {
+    width: 48px;
+    height: 48px;
+    margin: -8px 0 0 -24px;
+  }
+
+  .postmark {
+    width: 50px;
+    height: 50px;
+    font-size: 0.5rem;
+  }
+
+  .color {
+    width: 42px;
+  }
+
+  .swatch {
+    height: 42px;
+  }
+
+  .title {
+    font-size: 2rem;
+  }
+
+  .merry {
+    font-size: 2.8rem;
+  }
+
+  .desk {
+    padding: var(--spacing-md) var(--spacing-sm);
+  }
+
+  .sheetText {
+    padding: var(--spacing-md);
+  }
+
+  .option {
+    gap: var(--spacing-sm);
+  }
+}
+
+@keyframes twinkle {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@keyframes smoke {
+  to {
+    transform: translate(8px, -8px);
+  }
+}
+
+@keyframes fall {
+  to {
+    transform: translate(var(--drift), 1100px);
+  }
+}
+
+@keyframes merry {
+  from {
+    opacity: 0;
+    transform: scale(0.3) rotate(-8deg);
+  }
+}
+
+@keyframes rattle {
+  0%,
+  78%,
+  100% {
+    transform: none;
+  }
+
+  82%,
+  90% {
+    transform: rotate(-3deg);
+  }
+
+  86%,
+  94% {
+    transform: rotate(3deg);
+  }
+}
+
+@keyframes lid {
+  30%,
+  60% {
+    transform: scaleY(0.2);
+  }
+}
+
+@keyframes gulp {
+  40% {
+    transform: scale(1.08, 0.9);
+  }
+
+  70% {
+    transform: scale(0.96, 1.05);
+  }
+}
+
+/* Smal som sprekken først, og så i en bue opp */
+@keyframes out-of-box {
+  from {
+    opacity: 0;
+    transform: translateY(var(--slot)) scale(0.3, 0.02);
+    animation-timing-function: ease-out;
+  }
+
+  8% {
+    opacity: 1;
+  }
+
+  28% {
+    transform: translateY(calc(var(--slot) - 45px)) scale(0.3);
+    animation-timing-function: cubic-bezier(0.3, 0, 0.3, 1);
+  }
+
+  72% {
+    transform: translateY(-45px) rotate(-7deg) scale(1.06);
+    animation-timing-function: ease-in-out;
+  }
+
+  90% {
+    transform: translateY(6px) rotate(2deg);
+  }
+}
+
+@keyframes into-box {
+  from {
+    animation-timing-function: ease-in-out;
+  }
+
+  35% {
+    transform: translateY(-60px) rotate(6deg) scale(0.92);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.7, 0.7);
+  }
+
+  75% {
+    opacity: 1;
+    transform: translateY(calc(var(--slot) - 45px)) rotate(0) scale(0.3);
+    animation-timing-function: ease-in;
+  }
+
+  97% {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+    transform: translateY(var(--slot)) scale(0.3, 0.02);
+  }
+}
+
+@keyframes turn-over {
+  to {
+    transform: rotateY(180deg);
+  }
+}
+
+@keyframes seal-shake {
+  20%,
+  60% {
+    transform: rotate(-9deg) scale(1.08);
+  }
+
+  40%,
+  80% {
+    transform: rotate(9deg) scale(1.08);
+  }
+}
+
+@keyframes seal-left {
+  30% {
+    opacity: 1;
+    transform: translate(-10px, -6px) rotate(-14deg);
+  }
+
+  to {
+    opacity: 0;
+    transform: translate(-46px, 110px) rotate(-80deg);
+  }
+}
+
+@keyframes seal-right {
+  30% {
+    opacity: 1;
+    transform: translate(10px, -6px) rotate(14deg);
+  }
+
+  to {
+    opacity: 0;
+    transform: translate(46px, 110px) rotate(80deg);
+  }
+}
+
+@keyframes seal-on {
+  from {
+    opacity: 0;
+    transform: scale(2.6);
+  }
+}
+
+/* Klaffen må bak brevet når den er åpen, så brevet kan komme opp foran */
+@keyframes flap-up {
+  from {
+    z-index: 1;
+    transform: perspective(700px) rotateX(0);
+  }
+
+  50% {
+    z-index: 1;
+  }
+
+  51% {
+    z-index: -1;
+  }
+
+  to {
+    z-index: -1;
+    transform: perspective(700px) rotateX(180deg);
+  }
+}
+
+/* Opp av konvolutten, foran den, og så mot deg */
+@keyframes sheet-out {
+  50% {
+    z-index: auto;
+    transform: translateY(-88%);
+  }
+
+  51% {
+    z-index: 3;
+  }
+
+  to {
+    z-index: 3;
+    transform: translateY(0) scale(1.4);
+  }
+}
+
+@keyframes drop {
+  60% {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+    translate: 0 240px;
+  }
+}
+
+@keyframes postmark {
+  from {
+    opacity: 0;
+    transform: rotate(-40deg) scale(2.6);
+  }
+}
+
+@keyframes spark {
+  from {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(0.2);
+  }
+
+  60% {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--x)), var(--y)) rotate(140deg);
+  }
+}
+
+/* Tar over der arket fra konvolutten slapp, og bretter seg ut */
+@keyframes unfold {
+  from {
+    transform: perspective(1200px) rotateX(24deg) scale(0.82, 0.7);
+  }
+
+  60% {
+    transform: perspective(1200px) rotateX(-5deg) scale(1.02);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .game *,
+  .game *::before {
+    animation: none;
+    transition: none;
+  }
+
+  .snow {
+    display: none;
+  }
+}
