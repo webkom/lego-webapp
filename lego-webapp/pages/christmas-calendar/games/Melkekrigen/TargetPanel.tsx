@@ -48,17 +48,23 @@ const TargetPanel = ({
   const intel = seen && pail ? { ...seen, fence: 1 } : seen;
   const isProtected = target.protectedUntil > now;
   const attack = attackOf(cows, farm.decor);
-  const carry = carryOf(cows, farm.decor);
+  const carry = carryOf(cows, farm.decor, farm.dairy);
   const own = world.me?.farms.find((f) => f.id === target.id);
   const sendable = { ...farm.cows, speider: own ? farm.cows.speider : 0 };
   const room = own ? world.room(own) : 0;
-  const guess = intel && attack && !own ? fight(cows, intel, farm.decor) : null;
+  const guess =
+    intel && attack && !own ? fight(cows, intel, farm.decor, farm.dairy) : null;
   const barrowMax = Math.min(barrowLoad(farm.dairy), Math.floor(farm.milk));
   const barrow = Math.min(wanted, barrowMax);
   const barrowAway = world.barrowOut(farm);
   const load = Math.floor(Math.min(carry, farm.milk));
   const send = (kind: 'raid' | 'scout' | 'help') => {
-    world.act([kind, farm.id, target.id, ...COW_IDS.map((cow) => cows[cow])]);
+    const herds = COW_IDS.map((cow) => cows[cow]);
+    world.act(
+      kind === 'raid'
+        ? [kind, farm.id, target.id, ...herds, 'more']
+        : [kind, farm.id, target.id, ...herds],
+    );
     setChosen(herd());
   };
   return (
@@ -184,7 +190,7 @@ const TargetPanel = ({
           ))}
           <p className={styles.note}>
             {herdSize(cows)
-              ? `Fremme om ${duration(raidMs(farm, target, cows, target.owner === 'player'))}. ${own ? `Forsvar ${defencePower(cows)}, kan bære ${carry} melk` : `Angrep ${number(attack)}, kan bære ${carry} melk`}.`
+              ? `Fremme om ${duration(raidMs(farm, target, cows, target.owner === 'player'))}. ${own ? `Forsvar ${defencePower(cows)}, kan bære ${number(carry)} melk` : `Angrep ${number(attack)}, kan bære ${number(carry)} melk`}.`
               : 'Velg hvor mange du vil sende.'}
           </p>
           {guess && (
@@ -212,6 +218,7 @@ const TargetPanel = ({
                       target.id,
                       ...COW_IDS.map((cow) => cows[cow]),
                       load,
+                      'more',
                     ]);
                     setChosen(herd());
                   }}

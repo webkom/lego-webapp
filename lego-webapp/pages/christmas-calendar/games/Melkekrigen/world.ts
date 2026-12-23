@@ -17,6 +17,8 @@ import type { Vec } from '../engine/math';
 import type { ActionLog } from '../engine/relay';
 
 const GAME = 'melkekrigen';
+/** Raise it when the rules change, so open tabs are told to reload */
+const VERSION = 2;
 const GUEST_KEY = 'melkekrigen-gjest';
 const REFRESH_EVERY_MS = 20_000;
 const NEWS_DELAY_MS = 250;
@@ -179,6 +181,8 @@ export class World {
   places: Place[] = [];
   /** Called when something new has happened, so the screen doesn't have to wait for the next tick */
   onChange = () => {};
+  /** Someone is playing a newer version */
+  outdated = false;
   private said: Said[] = [];
   synced: boolean;
   private log = hide(newSim());
@@ -212,8 +216,13 @@ export class World {
       this.fetch();
     };
     relay.onLog = (log) => this.receive(log);
-    relay.onMessage = ({ room }) => {
-      if (room !== GAME || this.news) return;
+    relay.onMessage = ({ room, data }) => {
+      if (room !== GAME) return;
+      if (Number(data?.v) > VERSION && !this.outdated) {
+        this.outdated = true;
+        this.onChange();
+      }
+      if (this.news) return;
       this.news = window.setTimeout(() => {
         this.news = 0;
         this.fetch();
@@ -275,7 +284,7 @@ export class World {
   private send(action: unknown) {
     this.relay?.act(GAME, seal(this.uid, this.now, action));
     this.fetch();
-    this.relay?.send(GAME, { t: 'news' });
+    this.relay?.send(GAME, { t: 'news', v: VERSION });
   }
 
   act(action: Action) {

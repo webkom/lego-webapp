@@ -205,15 +205,20 @@ const boost = (decor: number[], bonus: Bonus) =>
 /** `decor` is what stands on the farm the cows come from */
 export const attackOf = (h: Herd, decor: number[] = []) =>
   sumBy(h, (cow) => COWS[cow].attack) * boost(decor, 'attack');
-export const carryOf = (h: Herd, decor: number[] = []) =>
-  Math.floor(sumBy(h, (cow) => COWS[cow].carry) * boost(decor, 'carry'));
-
 // Every browser has to get the exact same answer, which ** and Math.hypot don't promise
 const power = (base: number, exponent: number) => {
   let result = 1;
   for (let i = 0; i < exponent; i++) result *= base;
   return result;
 };
+
+/** 10 % more for each level of the Fjøs the cows are sent from */
+export const carryOf = (h: Herd, decor: number[] = [], dairy = 1) =>
+  Math.floor(
+    sumBy(h, (cow) => COWS[cow].carry) *
+      boost(decor, 'carry') *
+      power(1.1, dairy - 1),
+  );
 export const dist = (a: Vec, b: Vec) =>
   Math.sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y));
 
@@ -359,6 +364,7 @@ export const fight = (
   farm: Pick<Farm, 'cows' | 'fence' | 'milk' | 'decor'>,
   /** What stands on the farm the attackers come from */
   decor: number[],
+  dairy = 1,
 ): Battle => {
   const attack = attackOf(attackers, decor);
   const defence = defenceOf(farm);
@@ -374,7 +380,7 @@ export const fight = (
         clamp(
           farm.milk - SAFE_MILK - bonusOf(farm.decor, 'safe'),
           0,
-          carryOf(subHerd(attackers, lost), decor),
+          carryOf(subHerd(attackers, lost), decor, dairy),
         ),
       )
     : 0;

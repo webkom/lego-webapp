@@ -60,6 +60,8 @@ export type Raid = {
   cows: Herd;
   /** Milk on its way to another farm */
   milk?: number;
+  /** Level of the Fjøs they left, decides how much they carry */
+  dairy?: number;
   sent: number;
   arrive: number;
   /** What happened, unknown to the player until the cows are home */
@@ -148,8 +150,8 @@ export type Action =
   | ['train', string, number, number]
   | ['color' | 'decor', string, number]
   | ['place', string, number, number, number]
-  | ['raid' | 'scout' | 'help', string, string, ...number[]]
-  | ['milk', string, string, ...number[]]
+  | ['scout' | 'help', string, string, ...number[]]
+  | ['raid' | 'milk', string, string, ...number[], 'more']
   | ['barrow', string, string, number]
   | ['settle', string, number, number];
 
@@ -368,6 +370,7 @@ const arrive = (sim: Sim, raid: Raid, player: Player, now: number) => {
       raid.cows,
       hasPail ? { ...farm, fence: 1 } : farm,
       player.farms.find((f) => f.id === raid.farm)?.decor ?? [],
+      raid.dairy,
     );
     pail = hasPail && battle.won && herdSize(battle.lost) < herdSize(raid.cows);
     if (pail) {
@@ -561,8 +564,11 @@ export const apply = (sim: Sim, entry: Entry) => {
     if (!target || target.id === farm.id) return;
     const between = kind === 'help' || kind === 'milk';
     if ((owner === player) !== between) return;
+    // Actions without this were sent before cows could carry more
+    const dairy = action.at(-1) === 'more' ? farm.dairy : undefined;
     if (kind === 'milk') {
-      if (!whole(f, carryOf(cows, farm.decor)) || !f || f > farm.milk) return;
+      const most = carryOf(cows, farm.decor, dairy);
+      if (!whole(f, most) || !f || f > farm.milk) return;
     }
     if (kind === 'help') {
       const size = herdSize(cows);
@@ -587,6 +593,7 @@ export const apply = (sim: Sim, entry: Entry) => {
       ty: target.y,
       cows,
       milk,
+      ...(dairy && { dairy }),
       sent: at,
       arrive:
         at + raidMs(farm, target, cows, Boolean(owner) && kind === 'raid'),

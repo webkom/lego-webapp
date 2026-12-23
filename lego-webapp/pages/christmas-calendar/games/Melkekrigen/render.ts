@@ -4,7 +4,16 @@ import { clamp, mulberry } from '../engine/math';
 import { drawTree } from '../engine/scenery';
 import { abakuPalette, paint } from '../engine/sprites';
 import { barnSprite, castleSprite } from './buildings';
-import { ABAKUA, COWS, COW_IDS, MAP_SIZE, NPCS, dist, herdSize } from './rules';
+import {
+  ABAKUA,
+  COWS,
+  COW_IDS,
+  MAP_SIZE,
+  NPCS,
+  carryOf,
+  dist,
+  herdSize,
+} from './rules';
 import { landAt, landPicture } from './terrain';
 import type { Cow } from './rules';
 import type { Place, World } from './world';
@@ -597,12 +606,13 @@ export const renderMap = (canvas: HTMLCanvasElement, scene: Scene): View => {
     const dx = ((raid.tx - raid.fx) / way) * turn;
     const dy = ((raid.ty - raid.fy) / way) * turn;
     let load = back ? 0 : (raid.milk ?? 0);
+    const more = Math.max(1, load / (carryOf(raid.cows) || 1));
     cows
       .map((cow, i) => {
         const row = Math.floor(i / across);
         const inRow = Math.min(across, cows.length - row * across);
         const side = ((i % across) - (inRow - 1) / 2) * gap;
-        const milk = Math.min(load, COWS[cow].carry);
+        const milk = Math.min(load, COWS[cow].carry * more);
         load -= milk;
         return {
           cow,

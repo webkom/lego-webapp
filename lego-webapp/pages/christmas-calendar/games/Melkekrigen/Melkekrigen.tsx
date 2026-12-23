@@ -110,14 +110,28 @@ const Melkekrigen = ({ onComplete }: Props) => {
 
   if (!world) return null;
 
-  const goal = world.synced && !world.me?.attacked && (
-    <p className={styles.goal}>Angrip en annen spiller for å fullføre luken.</p>
+  const banners = (
+    <>
+      {world.outdated && (
+        <div className={`${styles.goal} ${styles.update}`}>
+          <span>Det er kommet en ny versjon av spillet.</span>
+          <Button size="small" onPress={() => window.location.reload()}>
+            Last inn på nytt
+          </Button>
+        </div>
+      )}
+      {world.synced && !world.me?.attacked && (
+        <p className={styles.goal}>
+          Angrip en annen spiller for å fullføre luken.
+        </p>
+      )}
+    </>
   );
 
   if (!started || !world.me || !farm || !farms) {
     return (
       <div className={styles.page}>
-        {goal}
+        {banners}
         <Splash
           ready={world.synced}
           playing={Boolean(world.me)}
@@ -231,7 +245,7 @@ const Melkekrigen = ({ onComplete }: Props) => {
 
   return (
     <div className={styles.page}>
-      {goal}
+      {banners}
       <div
         className={`${styles.game} ${styles.skin}`}
         role="presentation"

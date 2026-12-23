@@ -27,6 +27,8 @@ import {
   tankRoom,
   trainMs,
   trainShare,
+  carryOf,
+  herd,
 } from './rules';
 import { MAX_QUEUE } from './sim';
 import type { Bonus, Building, Cow, Farm } from './rules';
@@ -43,7 +45,7 @@ const BUILDINGS: Record<
 > = {
   dairy: {
     name: 'Fjøs',
-    desc: 'Lager melk',
+    desc: 'Lager melk, og kuene herfra bærer mer',
     unit: 'melk i timen',
     value: (farm) => number(income(farm) * 60),
   },
@@ -176,6 +178,8 @@ export const BuildingSection = ({
 const TrainForm = ({ world, farm, cow }: SectionProps & { cow: Cow }) => {
   const [wanted, setWanted] = useState(1);
   const c = COWS[cow];
+  const carries = (id: Cow) =>
+    carryOf({ ...herd(), [id]: 1 }, farm.decor, farm.dairy);
   const room = world.room(farm);
   const queueFull = farm.queue.length >= MAX_QUEUE;
   const max = queueFull ? 0 : Math.min(room, Math.floor(farm.milk / c.cost));
@@ -190,7 +194,7 @@ const TrainForm = ({ world, farm, cow }: SectionProps & { cow: Cow }) => {
           <Meter name="Angrep" value={c.attack} max={22} />
           <Meter name="Forsvar" value={c.defence} max={16} />
           <Meter name="Fart" value={c.speed} max={60} />
-          <Meter name="Bærer" value={c.carry} max={60} />
+          <Meter name="Bærer" value={carries(cow)} max={carries('raider')} />
         </dl>
       </div>
       <div className={styles.stack}>
