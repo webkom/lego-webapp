@@ -14,6 +14,7 @@ import GeoGuessr from '~/pages/christmas-calendar/games/GeoGuessr/GeoGuessr';
 import IceTower from '~/pages/christmas-calendar/games/IceTower/IceTower';
 import Inspera from '~/pages/christmas-calendar/games/Inspera/Inspera';
 import JubQuiz from '~/pages/christmas-calendar/games/JubileumQuiz/JubileumQuiz';
+import Julebrev from '~/pages/christmas-calendar/games/Julebrev/Julebrev';
 import Julekroa from '~/pages/christmas-calendar/games/Julekroa/Julekroa';
 import Melkekrigen from '~/pages/christmas-calendar/games/Melkekrigen/Melkekrigen';
 import Melkeveien from '~/pages/christmas-calendar/games/Melkeveien/Melkeveien';
@@ -59,6 +60,7 @@ const games: Record<string, ComponentType<GameProps>> = {
   '21': JubQuiz,
   '22': Melkeveien,
   '23': Melkekrigen,
+  '24': Julebrev,
 };
 
 const GameDisplay = () => {
