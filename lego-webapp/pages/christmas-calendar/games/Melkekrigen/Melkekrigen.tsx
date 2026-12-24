@@ -14,9 +14,10 @@ import MapView from './MapView';
 import styles from './Melkekrigen.module.css';
 import Splash from './Splash';
 import TargetPanel from './TargetPanel';
+import Wonder from './Wonder';
 import { duration, number, percent } from './format';
 import { PixelIcon } from './icons';
-import { income, renameCost, tankRoom } from './rules';
+import { WONDER_OPENS, income, renameCost, tankRoom } from './rules';
 import { NAME_LENGTH, cleanName } from './sim';
 import { isMuted, play, setMuted } from './sound';
 import { fertility } from './terrain';
@@ -28,12 +29,13 @@ type Props = {
   onComplete: () => void;
 };
 
-type Section = 'buildings' | 'cows' | 'decor';
+type Section = 'buildings' | 'cows' | 'decor' | 'wonder';
 
 const TABS: [Section | 'map', string][] = [
   ['buildings', 'Bygninger'],
   ['cows', 'Kuer'],
   ['decor', 'Pynt'],
+  ['wonder', 'Underverk'],
   ['map', 'Kart'],
 ];
 
@@ -42,6 +44,14 @@ const readSeen = (key: string) => {
     return Number(window.localStorage.getItem(key)) || 0;
   } catch {
     return 0;
+  }
+};
+
+const saveSeen = (key: string, value: number) => {
+  try {
+    window.localStorage.setItem(key, String(value));
+  } catch {
+    return;
   }
 };
 
@@ -71,9 +81,11 @@ const Melkekrigen = ({ onComplete }: Props) => {
   >(null);
   const [visiting, setVisiting] = useState<string | null>(null);
   const [intro, setIntro] = useState(false);
+  const [newHelp, setNewHelp] = useState(false);
   const [silent, setSilent] = useState(isMuted);
   useSounds(world, started);
   const seenKey = `melkekrigen-sett-${uid}`;
+  const helpKey = `melkekrigen-hjelp-${uid}`;
 
   useEffect(() => {
     const next = new World(uid, name, token || null, () =>
@@ -83,6 +95,7 @@ const Melkekrigen = ({ onComplete }: Props) => {
     next.tick();
     setWorld(next);
     setSeen(readSeen(`melkekrigen-sett-${uid}`));
+    setNewHelp(!readSeen(`melkekrigen-hjelp-${uid}`));
     const timer = window.setInterval(() => {
       next.tick();
       redraw();
@@ -97,6 +110,16 @@ const Melkekrigen = ({ onComplete }: Props) => {
       next.close();
     };
   }, [uid, name, token]);
+
+  const announce =
+    started &&
+    newHelp &&
+    modal === null &&
+    Boolean(world?.online && world.me) &&
+    (world?.now ?? 0) >= WONDER_OPENS;
+  useEffect(() => {
+    if (announce) setModal('help');
+  }, [announce]);
 
   const farms = world?.me?.farms;
   const farm = farms?.find((f) => f.id === farmId) ?? farms?.[0];
@@ -119,6 +142,11 @@ const Melkekrigen = ({ onComplete }: Props) => {
             Last inn på nytt
           </Button>
         </div>
+      )}
+      {world.winner && (
+        <p className={styles.goal}>
+          {world.winner} vant og bygde Melkeunderverket først.
+        </p>
       )}
       {world.synced && !world.me?.attacked && (
         <p className={styles.goal}>
@@ -197,11 +225,7 @@ const Melkekrigen = ({ onComplete }: Props) => {
     const at = Math.ceil(now);
     setSeen(at);
     setModal('reports');
-    try {
-      window.localStorage.setItem(seenKey, String(at));
-    } catch {
-      return;
-    }
+    saveSeen(seenKey, at);
   };
   const cleanedName = newName === me.name ? me.name : cleanName(newName);
   const namePrice = cleanedName === me.name ? 0 : renameCost(me.renames);
@@ -288,10 +312,11 @@ const Melkekrigen = ({ onComplete }: Props) => {
             </Button>
             <Button
               className={styles.square}
-              aria-label="Hjelp"
+              aria-label={newHelp ? 'Hjelp (1 ny)' : 'Hjelp'}
               onPress={() => setModal('help')}
             >
               <PixelIcon name="help" />
+              {newHelp && <span className={styles.badge}>1</span>}
             </Button>
           </div>
           <div className={styles.facts}>
@@ -424,6 +449,9 @@ const Melkekrigen = ({ onComplete }: Props) => {
             >
               <PixelIcon name={id} />
               {title}
+              {id === 'wonder' && world.invites.length > 0 && (
+                <span className={styles.badge}>{world.invites.length}</span>
+              )}
             </Button>
           ))}
         </nav>
@@ -441,6 +469,9 @@ const Melkekrigen = ({ onComplete }: Props) => {
               }}
               onPlayerName={openPlayerName}
             />
+          )}
+          {tab === 'wonder' && (
+            <Wonder world={world} farm={farm} onShow={showOnMap} />
           )}
           {tab === 'cows' && <CowSection world={world} farm={farm} />}
           {tab === 'buildings' && (
@@ -501,7 +532,16 @@ const Melkekrigen = ({ onComplete }: Props) => {
         >
           {modal === 'reports' && <Reports world={world} onShow={showOnMap} />}
           {modal === 'ranking' && <Ranking world={world} onShow={showOnMap} />}
-          {modal === 'help' && <Guide onDone={closeModal} />}
+          {modal === 'help' && (
+            <Guide
+              onDone={closeModal}
+              showNew={newHelp && !intro}
+              onSeen={() => {
+                setNewHelp(false);
+                saveSeen(helpKey, 1);
+              }}
+            />
+          )}
           {(modal === 'name' || modal === 'player') && (
             <form className={styles.nameForm} onSubmit={saveName}>
               <TextInput

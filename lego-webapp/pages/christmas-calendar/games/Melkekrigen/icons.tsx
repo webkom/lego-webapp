@@ -72,6 +72,20 @@ const ICONS = {
     '.....NN.....',
     '.....NN.....',
   ],
+  wonder: [
+    '....Y..Y....',
+    'W.Y.YYYY.Y.W',
+    'WWYYYRRYYYWW',
+    '.WyyyyyyyyW.',
+    '.RRRRRRRRRR.',
+    'DRWWRRRRWWRD',
+    '.RWKRRRRKWR.',
+    '.RRRSSSSRRR.',
+    '.RRRKSSKRRR.',
+    '.RRRSSSSRRR.',
+    '..DRRRRRRD..',
+    '............',
+  ],
   map: [
     '............',
     'GGG.WWW.GGGG',
@@ -191,7 +205,9 @@ export type IconName = keyof typeof ICONS;
 export const PixelIcon = ({ name }: { name: IconName }) => (
   <img
     className={styles.icon}
-    src={urlOf(paint(`melkekrigen-icon-${name}`, ICONS[name], COLORS))}
+    src={urlOf(
+      paint(`melkekrigen-icon-${ICONS[name].join()}`, ICONS[name], COLORS),
+    )}
     alt=""
   />
 );

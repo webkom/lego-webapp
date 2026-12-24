@@ -15,6 +15,7 @@ const snapshot = (world: World) => {
     incoming: world.incoming.map((r) => r.id),
     report: world.me?.reports[0],
     chat: world.chat.at(-1),
+    teamChat: world.teamChat.at(-1),
   };
 };
 
@@ -45,5 +46,6 @@ export const useSounds = (world: World | null, on: boolean) => {
       else if (kind === 'scout' || kind === 'caught') play('note');
     }
     if (now.chat && now.chat.id !== old.chat?.id) play('chat');
+    if (now.teamChat && now.teamChat.id !== old.teamChat?.id) play('chat');
   });
 };

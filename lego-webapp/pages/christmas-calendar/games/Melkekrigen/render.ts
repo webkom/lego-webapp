@@ -3,7 +3,14 @@ import { startFrame } from '../engine/camera';
 import { clamp, mulberry } from '../engine/math';
 import { drawTree } from '../engine/scenery';
 import { abakuPalette, paint } from '../engine/sprites';
-import { barnSprite, castleSprite } from './buildings';
+import {
+  WONDER_H,
+  WONDER_W,
+  barnSprite,
+  castleSprite,
+  wonderSprite,
+} from './buildings';
+import { emblemSprite } from './emblem';
 import {
   ABAKUA,
   COWS,
@@ -277,7 +284,7 @@ export type Scene = {
 
 const BARN_SIZE = 58;
 /** Around the farms that belong to players */
-export const RING = { me: '#c0392b', player: '#6a3fb5' };
+export const RING = { me: '#c0392b', player: '#6a3fb5', wonder: '#0b8f8f' };
 
 export const mapDpr = () => Math.min(2, window.devicePixelRatio || 1);
 
@@ -401,14 +408,17 @@ export const renderMap = (canvas: HTMLCanvasElement, scene: Scene): View => {
   ctx.restore();
 
   const { now } = world;
-  const walking = [...world.raids, ...world.incoming].map((raid) => ({
-    raid,
-    own: raid.uid === world.uid,
-    back: Boolean(raid.result),
-    home: raid.result?.home ?? 0,
-  }));
-  walking.forEach(({ raid, own }) => {
-    ctx.strokeStyle = own ? '#c0392b' : '#e08a00';
+  const walking = [...world.raids, ...world.mateRaids, ...world.incoming].map(
+    (raid) => ({
+      raid,
+      own: raid.uid === world.uid,
+      enemy: raid.kind === 'raid' && raid.uid !== world.uid,
+      back: Boolean(raid.result),
+      home: raid.result?.home ?? 0,
+    }),
+  );
+  walking.forEach(({ raid, own, enemy }) => {
+    ctx.strokeStyle = own ? '#c0392b' : enemy ? '#e08a00' : RING.wonder;
     ctx.lineWidth = 2 * px;
     ctx.setLineDash([6 * px, 6 * px]);
     ctx.beginPath();
@@ -442,6 +452,13 @@ export const renderMap = (canvas: HTMLCanvasElement, scene: Scene): View => {
       ctx.globalAlpha = 0.8;
       ctx.stroke();
       ctx.globalAlpha = 1;
+    }
+    if (place.wonder !== undefined) {
+      ctx.strokeStyle = RING.wonder;
+      ctx.lineWidth = 5 * px;
+      ctx.beginPath();
+      ctx.arc(x, y, size * 0.9 + 8 * px, 0, Math.PI * 2);
+      ctx.stroke();
     }
     const pail = world.hasPail(place.id);
     if (pail) {
@@ -492,7 +509,32 @@ export const renderMap = (canvas: HTMLCanvasElement, scene: Scene): View => {
         big * 1.08,
       );
     }
-    const important = abakua || pail || place.id === scene.selected;
+    if (place.wonder !== undefined) {
+      const wide = Math.max(size * 0.95, 30 * px);
+      const tall = (wide * WONDER_H) / WONDER_W;
+      ctx.drawImage(
+        wonderSprite(place.wonder, true),
+        x + size * 0.4,
+        y + size * 0.45 - tall,
+        wide,
+        tall,
+      );
+    }
+    if (place.emblem !== undefined) {
+      const wide = Math.max(size * 0.42, 16 * px);
+      ctx.drawImage(
+        emblemSprite(place.emblem),
+        x - size * 0.95 - wide / 2,
+        y - size * 0.85,
+        wide,
+        wide * 1.125,
+      );
+    }
+    const important =
+      abakua ||
+      pail ||
+      place.wonder !== undefined ||
+      place.id === scene.selected;
     if (place.owner === 'npc' && camera.units > 45 && !important) return;
     if (place.owner === 'player' && far && !important) return;
     labels.push(() => {
@@ -505,10 +547,15 @@ export const renderMap = (canvas: HTMLCanvasElement, scene: Scene): View => {
       const top = y + size / 2 + 18 * px;
       ctx.strokeText(place.name, x, top);
       ctx.fillText(place.name, x, top);
-      if (!place.player) return;
+      const more = [
+        place.player,
+        place.wonder !== undefined && `Underverk nivå ${place.wonder}`,
+      ].filter(Boolean) as string[];
       ctx.font = `${11 * px}px sans-serif`;
-      ctx.strokeText(place.player, x, top + 13 * px);
-      ctx.fillText(place.player, x, top + 13 * px);
+      more.forEach((text, i) => {
+        ctx.strokeText(text, x, top + 13 * px * (i + 1));
+        ctx.fillText(text, x, top + 13 * px * (i + 1));
+      });
     });
   });
 
@@ -538,7 +585,7 @@ export const renderMap = (canvas: HTMLCanvasElement, scene: Scene): View => {
       size,
     );
   }
-  walking.forEach(({ raid, own, back, home }) => {
+  walking.forEach(({ raid, enemy, back, home }) => {
     const total = raid.arrive - raid.sent;
     const part = back
       ? clamp((home - now) / total, 0, 1)
@@ -589,7 +636,7 @@ export const renderMap = (canvas: HTMLCanvasElement, scene: Scene): View => {
       return;
     }
 
-    if (!own) {
+    if (enemy) {
       drawHop(cowSprite('raider'), x, y, size);
       return;
     }

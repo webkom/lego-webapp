@@ -1,24 +1,41 @@
 import { Relay } from '../engine/relay';
-import { BUILDING_IDS, NPCS, herd, newFarm, npcTier, settle } from './rules';
+import {
+  BUILDING_IDS,
+  NPCS,
+  WONDER_LEVELS,
+  herd,
+  newFarm,
+  npcTier,
+  settle,
+} from './rules';
 import { hide, hideText, seal, show, showText, unseal } from './seal';
 import {
   advance,
+  allyWonder,
+  isLocked,
   apply,
   barrowOut,
+  byWonder,
   canSettle,
   freeRoom,
+  guestRoom,
+  isOpen,
   nameTaken,
   newSim,
   nextFarmCost,
+  teamName,
+  teamOf,
+  withGuests,
+  wonderAt,
 } from './sim';
 import type { Farm, Herd } from './rules';
-import type { Action, Entry, Player, Raid, Sim } from './sim';
+import type { Action, Entry, Player, Raid, Sim, Team } from './sim';
 import type { Vec } from '../engine/math';
 import type { ActionLog } from '../engine/relay';
 
 const GAME = 'melkekrigen';
 /** Raise it when the rules change, so open tabs are told to reload */
-const VERSION = 2;
+const VERSION = 3;
 const GUEST_KEY = 'melkekrigen-gjest';
 const REFRESH_EVERY_MS = 20_000;
 const NEWS_DELAY_MS = 250;
@@ -37,6 +54,10 @@ export type Place = {
   level: number;
   color: number | null;
   protectedUntil: number;
+  /** Level of Melkeunderverket, if it stands here */
+  wonder?: number;
+  /** The emblem of the alliance that builds it */
+  emblem?: number;
 };
 
 /** A battle that is being fought right now, for those who are watching */
@@ -58,7 +79,8 @@ export type LiveBattle = {
 };
 
 export type ChatLine = { id: string; at: number; name: string; text: string };
-type Said = ChatLine & { uid: number };
+/** With a team it is only for that alliance, and the text is hidden */
+type Said = ChatLine & { uid: number; team?: number };
 
 /** The server drops longer actions */
 const CHAT_BYTES = 110;
@@ -100,9 +122,24 @@ const rankMilk = (sim: Sim, now: number) =>
     .sort((a, b) => b.milk - a.milk || a.uid - b.uid)
     .map(({ uid, name, place }) => ({ uid, name, place, levels: null }));
 
+/** Milk, building time and cows are only for the alliance itself */
+const visibleTeam = (team: Team, uid: number): Team => {
+  if (team.members.includes(uid)) return team;
+  return {
+    ...team,
+    invited: team.invited.filter((id) => id === uid),
+    wonder: team.wonder && { ...team.wonder, paid: 0, until: null, guests: {} },
+  };
+};
+
 const NOBODY = -1;
 
-const visibleRaid = (raid: Raid, uid: number, mine: Set<string>): Raid[] => {
+const visibleRaid = (
+  raid: Raid,
+  uid: number,
+  mine: Set<string>,
+  team?: Team,
+): Raid[] => {
   const blank = { ...raid, cows: herd(), milk: 0, result: undefined };
   if (raid.uid === uid) {
     if (raid.kind !== 'scout' || !raid.result) return [raid];
@@ -126,6 +163,11 @@ const visibleRaid = (raid: Raid, uid: number, mine: Set<string>): Raid[] => {
   if (raid.kind === 'settle') {
     return [{ ...blank, uid: NOBODY, farm: '', fx: 0, fy: 0 }];
   }
+  if (team?.wonder?.farm === raid.target && !raid.result) {
+    if (raid.kind === 'raid') return [blank];
+    const mate = team.members.includes(raid.uid);
+    if (mate && (raid.kind === 'milk' || raid.kind === 'help')) return [raid];
+  }
   if (raid.kind !== 'raid' || !mine.has(raid.target)) return [];
   return [raid.result ? raid : blank];
 };
@@ -133,12 +175,16 @@ const visibleRaid = (raid: Raid, uid: number, mine: Set<string>): Raid[] => {
 /** The world without anything this player shouldn't know */
 const visibleTo = (sim: Sim, uid: number, now: number): Sim => {
   const mine = new Set(sim.players[uid]?.farms.map((f) => f.id));
+  const own = teamOf(sim, uid);
   return {
     time: sim.time,
     count: 0,
     pail: sim.pail,
     pailNews: sim.pailNews,
     npc: {},
+    winner: sim.winner,
+    wonderNews: sim.wonderNews,
+    teams: sim.teams.map((team) => visibleTeam(team, uid)),
     players: Object.fromEntries(
       Object.values(sim.players).map((player) => [
         player.uid,
@@ -168,7 +214,7 @@ const visibleTo = (sim: Sim, uid: number, now: number): Sim => {
             },
       ]),
     ),
-    raids: sim.raids.flatMap((raid) => visibleRaid(raid, uid, mine)),
+    raids: sim.raids.flatMap((raid) => visibleRaid(raid, uid, mine, own)),
   };
 };
 
@@ -246,11 +292,37 @@ export class World {
       name,
       text: `tok Gullspannet fra ${from}`,
     }));
-    const said = this.said.map((line) => ({
-      ...line,
-      name: this.view.players[line.uid]?.name ?? line.name,
+    const said = this.said
+      .filter((line) => !line.team)
+      .map((line) => ({
+        ...line,
+        name: this.view.players[line.uid]?.name ?? line.name,
+      }));
+    const built = this.view.wonderNews.map(({ at, name, level }) => ({
+      id: `underverk-${at}-${name}`,
+      at,
+      name,
+      text:
+        level === WONDER_LEVELS
+          ? 'har bygget hele Melkeunderverket!'
+          : `har bygget nivå ${level} av ${WONDER_LEVELS} på Melkeunderverket`,
     }));
-    return [...said, ...news].sort((a, b) => a.at - b.at).slice(-CHAT_LINES);
+    return [...said, ...news, ...built]
+      .sort((a, b) => a.at - b.at)
+      .slice(-CHAT_LINES);
+  }
+
+  get teamChat(): ChatLine[] {
+    const { team } = this;
+    if (!team?.name) return [];
+    return this.said
+      .filter((l) => l.team === team.id && team.members.includes(l.uid))
+      .map(({ id, at, uid, text }) => ({
+        id,
+        at,
+        name: this.playerName(uid),
+        text: String(showText(text)),
+      }));
   }
 
   get now() {
@@ -272,12 +344,13 @@ export class World {
   }
 
   /** Returns whether it was sent */
-  say(raw: string) {
+  say(raw: string, toTeam: boolean) {
     const text = raw.trim();
     if (!text || !chatFits(text) || !this.connected) return false;
+    if (toTeam && !this.team?.name) return false;
     if (Date.now() - this.saidAt < CHAT_PAUSE_MS) return false;
     this.saidAt = Date.now();
-    this.send(['chat', text]);
+    this.send(toTeam ? ['us', text, this.team!.id] : ['chat', text]);
     return true;
   }
 
@@ -333,12 +406,22 @@ export class World {
       if (!opened || this.used.has(opened.id)) return;
       this.used.add(opened.id);
       const { action } = opened;
-      if (Array.isArray(action) && action[0] === 'chat') {
-        const text = action[1];
+      if (
+        Array.isArray(action) &&
+        (action[0] === 'chat' || action[0] === 'us')
+      ) {
+        const [kind, text, to] = action;
         if (typeof text !== 'string' || !text.trim() || !chatFits(text)) return;
-        this.said = [...this.said, { id, at, uid, name, text }].slice(
-          -CHAT_LINES,
-        );
+        const team = kind === 'us' ? Number(to) : undefined;
+        if (team !== undefined && !(team > 0)) return;
+        const line = { id, at, uid, name, team };
+        this.said = [
+          ...this.said.filter((l) => l.team !== team),
+          ...[
+            ...this.said.filter((l) => l.team === team),
+            { ...line, text: team ? hideText(text) : text },
+          ].slice(-CHAT_LINES),
+        ];
         return;
       }
       news.push({ at, uid, name, action });
@@ -401,6 +484,10 @@ export class World {
             owner: player.uid === this.uid ? 'me' : 'player',
             level: farm.dairy,
             color: farm.color,
+            wonder: wonderAt(this.view, farm.id)?.level,
+            emblem: this.view.teams.find(
+              (t) => t.name && t.wonder?.farm === farm.id,
+            )?.emblem,
             protectedUntil:
               player.protectedUntil > now ? player.protectedUntil : 0,
           }),
@@ -423,6 +510,91 @@ export class World {
     };
   }
 
+  get team() {
+    return teamOf(this.view, this.uid);
+  }
+
+  get teams() {
+    const won = (team: Team) => Number(this.isWinner(team));
+    return [...this.view.teams].sort(
+      (a, b) => won(b) - won(a) || byWonder(a, b),
+    );
+  }
+
+  get invites() {
+    if (this.team?.name) return [];
+    return this.view.teams.filter(
+      (t) => t.invited.includes(this.uid) && isOpen(this.view, t),
+    );
+  }
+
+  get winner() {
+    return this.view.winner?.name;
+  }
+
+  isLocked(team: Team) {
+    return isLocked(this.view, team);
+  }
+
+  isOpen(team: Team) {
+    return isOpen(this.view, team);
+  }
+
+  isWinner(team: Team) {
+    return this.view.winner?.team === team.id;
+  }
+
+  playerName(uid: number) {
+    return this.view.players[uid]?.name ?? 'Ukjent';
+  }
+
+  /** Names of players who aren't in my alliance or invited to it */
+  get invitable() {
+    const { team } = this;
+    return Object.values(this.view.players)
+      .filter(
+        (p) => !team?.members.includes(p.uid) && !team?.invited.includes(p.uid),
+      )
+      .map((p) => p.name)
+      .sort((a, b) => a.localeCompare(b, 'nb'));
+  }
+
+  findPlayer(name: string) {
+    const wanted = name.trim().toLowerCase();
+    return Object.values(this.view.players).find(
+      (p) => p.name.toLowerCase() === wanted,
+    );
+  }
+
+  teamName(team: Team) {
+    return teamName(this.view, team);
+  }
+
+  /** The alliance's wonder, if it stands on this farm and the farm isn't mine */
+  allyWonder(id: string) {
+    return allyWonder(this.view, this.uid, id);
+  }
+
+  wonderAt(id: string) {
+    return wonderAt(this.view, id);
+  }
+
+  isMate(id: string) {
+    const uid = Number(id.split('-')[0]);
+    return uid !== this.uid && Boolean(this.team?.members.includes(uid));
+  }
+
+  guestRoom(id: string) {
+    const wonder = this.allyWonder(id);
+    return wonder ? guestRoom(this.view, this.uid, wonder) : 0;
+  }
+
+  /** The farm the way attackers meet it */
+  defended(farm: Farm): Farm {
+    const all = withGuests(farm, wonderAt(this.view, farm.id));
+    return this.hasPail(farm.id) ? { ...all, fence: 1 } : all;
+  }
+
   get pail() {
     return this.view.pail;
   }
@@ -441,10 +613,19 @@ export class World {
     return this.view.raids.filter((raid) => raid.uid === this.uid);
   }
 
-  get incoming() {
-    const mine = new Set(this.me?.farms.map((f) => f.id));
+  /** Milk and cows the others in the alliance have sent to the wonder */
+  get mateRaids() {
     return this.view.raids
-      .filter((r) => r.kind === 'raid' && !r.result && mine.has(r.target))
+      .filter(
+        (r) => r.uid !== this.uid && (r.kind === 'milk' || r.kind === 'help'),
+      )
+      .sort((a, b) => a.arrive - b.arrive);
+  }
+
+  /** Attacks on my farms and on the alliance's wonder */
+  get incoming() {
+    return this.view.raids
+      .filter((r) => r.kind === 'raid' && !r.result && r.uid !== this.uid)
       .map((r) => ({ ...r, name: this.view.players[r.uid].name }))
       .sort((a, b) => a.arrive - b.arrive);
   }

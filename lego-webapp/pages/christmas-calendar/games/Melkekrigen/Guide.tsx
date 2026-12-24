@@ -1,7 +1,13 @@
 import { Button } from '@webkom/lego-bricks';
 import { useEffect, useRef, useState } from 'react';
 import styles from './Melkekrigen.module.css';
-import { barnSprite, drawBuilding, drawFence, drawTanks } from './buildings';
+import {
+  barnSprite,
+  drawBuilding,
+  drawFence,
+  drawTanks,
+  wonderSprite,
+} from './buildings';
 import { cowSprite, pailSprite } from './render';
 import { COWS, COW_IDS } from './rules';
 import { bucket, drawFir, say, runScene, startScene } from './scene';
@@ -123,13 +129,37 @@ const PAGES: { title: string; text: string; draw: Draw }[] = [
       );
     },
   },
+  {
+    title: 'Underverket er kommet',
+    text: 'Bygg alene eller i en allianse på opptil 7. Du kan bygge fra 25. desember kl. 10:00. Lever melk for å bygge nivåene, og forsvar gården, for angrep kan rive det ned igjen. Først til nivå 15 vinner, men spillet fortsetter.',
+    draw: (ctx, w, now) => {
+      const level = Math.min(15, Math.floor((now % 10) * 2));
+      ctx.drawImage(wonderSprite(level), w / 2 - 36, 3, 72, 95);
+      drawCow(ctx, 'guard', w / 2 - 62, 0, 26);
+      drawCow(ctx, 'raider', w / 2 + 52, hopAt(now));
+      drawCow(ctx, 'strong', w / 2 + 78, hopAt(now + 1));
+    },
+  },
 ];
 
-const Guide = ({ onDone }: { onDone: () => void }) => {
-  const [page, setPage] = useState(0);
+type GuideProps = {
+  onDone: () => void;
+  /** Start on the last page, which is the new one */
+  showNew: boolean;
+  onSeen: () => void;
+};
+
+const Guide = ({ onDone, showNew, onSeen }: GuideProps) => {
+  const [page, setPage] = useState(showNew ? PAGES.length - 1 : 0);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const { title, text, draw } = PAGES[page];
   const last = page === PAGES.length - 1;
+  const seenRef = useRef(onSeen);
+  seenRef.current = onSeen;
+
+  useEffect(() => {
+    if (last) seenRef.current();
+  }, [last]);
 
   useEffect(() => {
     const canvas = canvasRef.current!;

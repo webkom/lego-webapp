@@ -17,6 +17,21 @@ const BASE_DEFENCE = 10;
 const MIN_PLAYER_RAID_MS = 90_000;
 const NPC_RECOVERY_MS = 30 * 60_000;
 
+/** 25 December at 10:00 */
+export const WONDER_OPENS = Date.UTC(2026, 11, 25, 9);
+export const WONDER_LEVELS = 15;
+export const WONDER_BUILD_MS = 4 * 3_600_000;
+export const WONDER_HEALTH = 40_000;
+const WONDER_REPAIR_MS = 4 * 3_600_000;
+const WONDER_DEFENCE = 1.25;
+export const TEAM_SIZE = 7;
+/** From this level nobody new can join the alliance */
+export const TEAM_CLOSES = 12;
+/** From this level everyone is told in the chat */
+export const WONDER_NEWS = 13;
+/** How many cows each of the others in the alliance can keep on the farm */
+export const GUEST_ROOM = 230;
+
 export const COW_IDS = ['speider', 'raider', 'strong', 'guard'] as const;
 export type Cow = (typeof COW_IDS)[number];
 export type Herd = Record<Cow, number>;
@@ -168,6 +183,8 @@ export type Farm = {
   spots: Vec[];
   /** Has Gullspannet */
   pail: boolean;
+  /** Only in battle, when Melkeunderverket helps the defence */
+  wonder?: boolean;
 };
 
 export const herd = (speider = 0, raider = 0, strong = 0, guard = 0): Herd => ({
@@ -262,10 +279,21 @@ export const trainMs = (cow: Cow, farm: Pick<Farm, 'barn' | 'decor'>) =>
 export const fenceBonus = (level: number) =>
   1 + (0.35 * (level - 1)) / (MAX_LEVEL - 1);
 export const defencePower = (h: Herd) => sumBy(h, (cow) => COWS[cow].defence);
-export const defenceOf = (farm: Pick<Farm, 'cows' | 'fence' | 'decor'>) =>
+export const defenceOf = (
+  farm: Pick<Farm, 'cows' | 'fence' | 'decor' | 'wonder'>,
+) =>
   (BASE_DEFENCE + defencePower(farm.cows)) *
   fenceBonus(farm.fence) *
-  boost(farm.decor, 'defence');
+  boost(farm.decor, 'defence') *
+  (farm.wonder ? WONDER_DEFENCE : 1);
+
+/** From 480 000 to 2.2 million, about 20 million for all of them */
+export const wonderCost = (level: number) =>
+  480_000 + Math.round(((level - 1) * 12_800) / 105) * 1000;
+
+/** What is left of the damage, which repairs itself */
+export const damageLeft = (damage: number, since: number) =>
+  Math.max(0, damage - Math.floor((WONDER_HEALTH * since) / WONDER_REPAIR_MS));
 
 const upgradeCost = (level: number) =>
   level >= MAX_LEVEL
@@ -361,7 +389,7 @@ export type Battle = { won: boolean; loot: number; lost: Herd; killed: Herd };
 
 export const fight = (
   attackers: Herd,
-  farm: Pick<Farm, 'cows' | 'fence' | 'milk' | 'decor'>,
+  farm: Pick<Farm, 'cows' | 'fence' | 'milk' | 'decor' | 'wonder'>,
   /** What stands on the farm the attackers come from */
   decor: number[],
   dairy = 1,

@@ -1,15 +1,24 @@
 import { mulberry } from '../engine/math';
+import { isEmblem } from './emblem';
 import {
   BARN_COLORS,
   BUILDING_IDS,
   COWS,
   COW_IDS,
   DECOR,
+  GUEST_ROOM,
   MAP_SIZE,
   NPCS,
   PAIL_START,
   PROTECTION_MS,
   SETTLER_SPEED,
+  TEAM_CLOSES,
+  TEAM_SIZE,
+  WONDER_BUILD_MS,
+  WONDER_HEALTH,
+  WONDER_LEVELS,
+  WONDER_NEWS,
+  WONDER_OPENS,
   addHerd,
   attackOf,
   barnRoom,
@@ -18,12 +27,14 @@ import {
   bonusOf,
   buildingCost,
   carryOf,
+  damageLeft,
   farmCost,
   fight,
   farmName,
   findSpawn,
   herd,
   herdSize,
+  mapHerd,
   newFarm,
   npcFarm,
   queueEnd,
@@ -34,6 +45,7 @@ import {
   tooClose,
   trainMs,
   travelMs,
+  wonderCost,
 } from './rules';
 import { canBuildOn } from './terrain';
 import type { Battle, Farm, Herd, NpcHit } from './rules';
@@ -62,6 +74,8 @@ export type Raid = {
   milk?: number;
   /** Level of the Fjøs they left, decides how much they carry */
   dairy?: number;
+  /** Going to the wonder of someone else in the alliance */
+  ally?: boolean;
   sent: number;
   arrive: number;
   /** What happened, unknown to the player until the cows are home */
@@ -75,6 +89,8 @@ export type Raid = {
     defenders: Herd;
     /** They took Gullspannet */
     pail: boolean;
+    /** Melkeunderverket lost a level */
+    broke?: boolean;
   };
 };
 
@@ -98,8 +114,36 @@ export type Report = {
   loot: number;
   lost: Herd;
   killed: Herd;
-  found?: { milk: number; cows: Herd };
+  found?: { milk: number; cows: Herd; wonder?: number };
   pail?: boolean;
+  /** Damage to Melkeunderverket, and whether it lost a level */
+  damage?: number;
+  broke?: boolean;
+};
+
+export type Wonder = {
+  farm: string;
+  level: number;
+  /** Milk delivered for the level after the one being built */
+  paid: number;
+  /** When the next level is finished */
+  until: number | null;
+  damage: number;
+  hurtAt: number;
+  /** When it got to the level it has, decides who is first when it's even */
+  reachedAt: number;
+  guests: Record<number, Herd>;
+};
+
+/** An alliance, or someone who builds alone */
+export type Team = {
+  id: number;
+  /** Empty for someone who builds alone without an alliance */
+  name: string;
+  members: number[];
+  invited: number[];
+  emblem?: number;
+  wonder: Wonder | null;
 };
 
 /** Doubles the milk on the farm it stands on, and can only be won in battle */
@@ -139,6 +183,10 @@ export type Sim = {
   count: number;
   players: Record<number, Player>;
   raids: Raid[];
+  teams: Team[];
+  wonderNews: { at: number; name: string; level: number }[];
+  /** The first alliance to finish Melkeunderverket */
+  winner?: { team: number; name: string; at: number };
 };
 
 export type Entry = { at: number; uid: number; name: string; action: unknown };
@@ -153,7 +201,10 @@ export type Action =
   | ['scout' | 'help', string, string, ...number[]]
   | ['raid' | 'milk', string, string, ...number[], 'more']
   | ['barrow', string, string, number]
-  | ['settle', string, number, number];
+  | ['settle', string, number, number]
+  | ['ally', string, string]
+  | ['invite' | 'accept' | 'leave' | 'give' | 'emblem', string, number]
+  | ['recall', string];
 
 export const newSim = (): Sim => ({
   time: 0,
@@ -168,6 +219,8 @@ export const newSim = (): Sim => ({
   npc: {},
   players: {},
   raids: [],
+  teams: [],
+  wonderNews: [],
 });
 
 export const cleanName = (raw: unknown) =>
@@ -192,6 +245,72 @@ export const allFarms = (sim: Sim) =>
 const ownerOf = (sim: Sim, farmId: string) =>
   Object.values(sim.players).find((p) => p.farms.some((f) => f.id === farmId));
 
+export const teamOf = (sim: Sim, uid: number) =>
+  sim.teams.find((t) => t.members.includes(uid));
+
+export const wonderAt = (sim: Sim, farmId: string) =>
+  sim.teams.find((t) => t.wonder?.farm === farmId)?.wonder ?? null;
+
+/** The wonder on this farm, if someone else in the alliance has it */
+export const allyWonder = (sim: Sim, uid: number, farmId: string) =>
+  ownerOf(sim, farmId)?.uid !== uid && teamOf(sim, uid)?.wonder?.farm === farmId
+    ? wonderAt(sim, farmId)
+    : null;
+
+/** The level the milk goes to now, or null when it's all paid for */
+const nextLevel = ({ level, until }: Wonder) => {
+  const next = level + (until ? 2 : 1);
+  return next > WONDER_LEVELS ? null : next;
+};
+export const wonderNeeds = (wonder: Wonder) => {
+  const next = nextLevel(wonder);
+  return next ? Math.max(0, wonderCost(next) - wonder.paid) : 0;
+};
+
+export const teamName = (sim: Sim, team: Team) =>
+  team.name || (sim.players[team.members[0]]?.name ?? '');
+
+/** Nobody joins or leaves an alliance that has won or finished its wonder */
+export const isLocked = (sim: Sim, team: Team) =>
+  sim.winner?.team === team.id || team.wonder?.level === WONDER_LEVELS;
+
+export const isOpen = (sim: Sim, team: Team) =>
+  !isLocked(sim, team) &&
+  team.members.length < TEAM_SIZE &&
+  (team.wonder?.level ?? 0) < TEAM_CLOSES;
+
+const startLevel = (wonder: Wonder, now: number) => {
+  if (wonder.until || wonder.level >= WONDER_LEVELS) return;
+  const cost = wonderCost(wonder.level + 1);
+  if (wonder.paid < cost) return;
+  wonder.paid -= cost;
+  wonder.until = now + WONDER_BUILD_MS;
+};
+
+export const byWonder = (a: Team, b: Team) =>
+  (b.wonder?.level ?? -1) - (a.wonder?.level ?? -1) ||
+  (a.wonder?.reachedAt ?? 0) - (b.wonder?.reachedAt ?? 0) ||
+  a.id - b.id;
+
+export const guestRoom = (sim: Sim, uid: number, wonder: Wonder) =>
+  Math.max(
+    0,
+    GUEST_ROOM -
+      herdSize(wonder.guests[uid] ?? herd()) -
+      sim.raids
+        .filter((r) => r.uid === uid && r.ally && r.kind === 'help')
+        .reduce((sum, r) => sum + herdSize(r.cows), 0),
+  );
+
+export const withGuests = (farm: Farm, wonder: Wonder | null): Farm =>
+  wonder
+    ? {
+        ...farm,
+        cows: Object.values(wonder.guests).reduce(addHerd, farm.cows),
+        wonder: wonder.level > 0,
+      }
+    : farm;
+
 const edit = (player: Player, id: string, change: (farm: Farm) => Farm) => {
   player.farms = player.farms.map((f) => (f.id === id ? change(f) : f));
 };
@@ -209,6 +328,7 @@ export const freeRoom = (sim: Sim, farm: Farm) =>
       sim.raids
         .filter(
           (raid) =>
+            !(raid.ally && raid.kind === 'help') &&
             (raid.kind === 'help' ? raid.target : raid.farm) === farm.id,
         )
         .reduce((sum, raid) => sum + herdSize(raid.cows), 0),
@@ -293,8 +413,30 @@ const arrive = (sim: Sim, raid: Raid, player: Player, now: number) => {
     return;
   }
 
+  const allied = raid.ally ? wonderAt(sim, raid.target) : null;
   if (raid.kind === 'help') {
     sim.raids = sim.raids.filter((r) => r !== raid);
+    if (raid.ally && !allyWonder(sim, raid.uid, raid.target)) {
+      sim.raids.push({
+        ...raid,
+        target: raid.farm,
+        fx: raid.tx,
+        fy: raid.ty,
+        tx: raid.fx,
+        ty: raid.fy,
+        ally: false,
+        sent: now,
+        arrive: now + raid.arrive - raid.sent,
+      });
+      return;
+    }
+    if (allied) {
+      allied.guests[raid.uid] = addHerd(
+        allied.guests[raid.uid] ?? herd(),
+        raid.cows,
+      );
+      return;
+    }
     edit(player, raid.target, (f) => {
       const farm = settle(f, now);
       return { ...farm, cows: addHerd(farm.cows, raid.cows) };
@@ -304,21 +446,29 @@ const arrive = (sim: Sim, raid: Raid, player: Player, now: number) => {
 
   if (raid.kind === 'milk') {
     const milk = raid.milk ?? 0;
-    edit(player, raid.target, (f) => {
+    const host = ownerOf(sim, raid.target) ?? player;
+    let extra = milk;
+    if (allied) {
+      extra -= Math.min(milk, wonderNeeds(allied));
+      allied.paid += milk - extra;
+      startLevel(allied, now);
+    }
+    edit(host, raid.target, (f) => {
       const farm = settle(f, now);
-      return { ...farm, milk: farm.milk + milk };
+      return { ...farm, milk: farm.milk + extra };
     });
     const news: Report = {
       id: `${raid.id}`,
       at: now,
       kind: 'milk',
-      name: player.farms.find((f) => f.id === raid.target)?.name ?? '',
+      name: host.farms.find((f) => f.id === raid.target)?.name ?? '',
       won: true,
       loot: milk,
       lost: herd(),
       killed: herd(),
     };
     report(player, news);
+    if (allied) report(host, news);
     raid.result = {
       home: now + raid.arrive - raid.sent,
       lost: herd(),
@@ -335,20 +485,29 @@ const arrive = (sim: Sim, raid: Raid, player: Player, now: number) => {
   const npc = NPCS.find((n) => n.id === raid.target);
   const owner = npc ? undefined : ownerOf(sim, raid.target);
   if (owner) edit(owner, raid.target, (f) => settle(f, now));
-  const farm = npc
+  const home = npc
     ? npcFarm(npc, sim.npc[npc.id], now)
     : owner?.farms.find((f) => f.id === raid.target);
-  if (!farm) return;
+  if (!home) return;
+  const wonder = wonderAt(sim, raid.target);
+  const farm = withGuests(home as Farm, wonder);
   const name = npc ? npc.name : `${farm.name} (${owner?.name})`;
 
   let battle: Battle = { won: false, loot: 0, lost: herd(), killed: herd() };
   let found: Report['found'];
   let pail = false;
+  let damage = 0;
+  let broke = false;
   if (raid.kind === 'scout') {
     battle.won =
       farm.cows.speider + bonusOf(farm.decor, 'spy') <= raid.cows.speider;
-    if (battle.won) found = { milk: Math.floor(farm.milk), cows: farm.cows };
-    else {
+    if (battle.won) {
+      found = {
+        milk: Math.floor(farm.milk),
+        cows: farm.cows,
+        ...(wonder && { wonder: wonder.level }),
+      };
+    } else {
       battle.lost = raid.cows;
       if (owner) {
         report(owner, {
@@ -373,6 +532,18 @@ const arrive = (sim: Sim, raid: Raid, player: Player, now: number) => {
       raid.dairy,
     );
     pail = hasPail && battle.won && herdSize(battle.lost) < herdSize(raid.cows);
+    if (wonder?.level && battle.won) {
+      const decor = player.farms.find((f) => f.id === raid.farm)?.decor;
+      damage = Math.floor(attackOf(subHerd(raid.cows, battle.lost), decor));
+      wonder.damage = damageLeft(wonder.damage, now - wonder.hurtAt) + damage;
+      wonder.hurtAt = now;
+      broke = wonder.damage >= WONDER_HEALTH;
+      if (broke) {
+        wonder.level--;
+        wonder.damage = 0;
+        wonder.reachedAt = now;
+      }
+    }
     if (pail) {
       sim.pailNews = [
         ...sim.pailNews,
@@ -386,7 +557,22 @@ const arrive = (sim: Sim, raid: Raid, player: Player, now: number) => {
       };
     }
     const milk = farm.milk - battle.loot;
-    const cows = subHerd(farm.cows, battle.killed);
+    const share = (group: Herd) =>
+      mapHerd(group, (n, cow) =>
+        Math.max(
+          0,
+          n - Math.round((n * battle.killed[cow]) / (farm.cows[cow] || 1)),
+        ),
+      );
+    const cows = wonder ? share(home.cows) : subHerd(farm.cows, battle.killed);
+    if (wonder) {
+      wonder.guests = Object.fromEntries(
+        Object.entries(wonder.guests).map(([uid, group]) => [
+          uid,
+          share(group),
+        ]),
+      );
+    }
     if (npc) sim.npc[npc.id] = { milk, cows, at: now };
     if (owner) {
       edit(owner, farm.id, (f) => ({
@@ -406,6 +592,7 @@ const arrive = (sim: Sim, raid: Raid, player: Player, now: number) => {
         lost: battle.killed,
         killed: battle.lost,
         pail,
+        ...(damage && { damage, broke }),
       });
     }
   }
@@ -427,9 +614,32 @@ const arrive = (sim: Sim, raid: Raid, player: Player, now: number) => {
       name,
       place: raid.target,
       found,
+      ...(damage && { damage, broke }),
     },
   };
 };
+
+const finishLevel = (sim: Sim, team: Team, wonder: Wonder, now: number) => {
+  wonder.level++;
+  if (wonder.level >= WONDER_NEWS) {
+    sim.wonderNews = [
+      ...sim.wonderNews,
+      { at: now, name: teamName(sim, team), level: wonder.level },
+    ].slice(-20);
+  }
+  wonder.until = null;
+  wonder.reachedAt = now;
+  if (wonder.level === WONDER_LEVELS && !sim.winner) {
+    sim.winner = { team: team.id, name: teamName(sim, team), at: now };
+  }
+  startLevel(wonder, now);
+};
+
+/** The first level that is finished at or before `to` */
+const nextFinished = (sim: Sim, to: number) =>
+  sim.teams
+    .filter((t) => t.wonder?.until && t.wonder.until <= to)
+    .sort((a, b) => a.wonder!.until! - b.wonder!.until! || a.id - b.id)[0];
 
 export const advance = (sim: Sim, to: number) => {
   for (;;) {
@@ -443,6 +653,11 @@ export const advance = (sim: Sim, to: number) => {
       ) {
         next = raid;
       }
+    }
+    const team = nextFinished(sim, next ? dueAt(next) : to);
+    if (team?.wonder?.until) {
+      finishLevel(sim, team, team.wonder, team.wonder.until);
+      continue;
     }
     if (!next) break;
     const now = dueAt(next);
@@ -475,6 +690,144 @@ const join = (sim: Sim, entry: Entry) => {
     reports: [],
     intel: [],
   };
+};
+
+/** The cows go to the first farm, even if the Stall there is full */
+const sendHome = (sim: Sim, wonder: Wonder, uid: number, at: number) => {
+  const cows = wonder.guests[uid];
+  delete wonder.guests[uid];
+  const from = allFarms(sim).find((f) => f.id === wonder.farm);
+  const [farm] = sim.players[uid].farms;
+  if (!from || !cows || !herdSize(cows)) return;
+  sim.raids.push({
+    id: ++sim.count,
+    uid,
+    kind: 'help',
+    farm: from.id,
+    target: farm.id,
+    fx: from.x,
+    fy: from.y,
+    tx: farm.x,
+    ty: farm.y,
+    cows,
+    sent: at,
+    arrive: at + raidMs(from, farm, cows, false),
+  });
+};
+
+const applyTeam = (
+  sim: Sim,
+  player: Player,
+  farm: Farm,
+  at: number,
+  kind: unknown,
+  a: unknown,
+  pay: (cost: number, change: Partial<Farm>) => void,
+) => {
+  const { uid } = player;
+  const team = teamOf(sim, uid);
+  if (kind === 'ally') {
+    const name = cleanName(a);
+    const taken = sim.teams.some(
+      (t) => t !== team && t.name.toLowerCase() === name.toLowerCase(),
+    );
+    if (!name || taken) return;
+    if (team) {
+      if (team.members[0] === uid) team.name = name;
+      return;
+    }
+    sim.teams.push({
+      id: ++sim.count,
+      name,
+      members: [uid],
+      invited: [],
+      wonder: null,
+    });
+  } else if (kind === 'emblem') {
+    if (team?.name && team.members[0] === uid && isEmblem(a)) team.emblem = a;
+  } else if (kind === 'invite') {
+    if (!team?.name || !isOpen(sim, team) || !sim.players[a as number]) return;
+    if (!whole(a, 1e9) || team.members.includes(a)) return;
+    team.invited = [...team.invited.filter((id) => id !== a), a].slice(-20);
+  } else if (kind === 'accept') {
+    const next = sim.teams.find((t) => t.id === a);
+    if (team || !next?.invited.includes(uid) || !isOpen(sim, next)) return;
+    next.members.push(uid);
+    next.invited = next.invited.filter((id) => id !== uid);
+  } else if (kind === 'leave') {
+    if (!team || !whole(a, 1e9) || !team.members.includes(a)) return;
+    if (a !== uid && team.members[0] !== uid) return;
+    if (isLocked(sim, team)) return;
+    const { wonder } = team;
+    const host = wonder && ownerOf(sim, wonder.farm)?.uid === a;
+    if (host && a !== uid) return;
+    if (wonder) {
+      Object.keys(wonder.guests)
+        .map(Number)
+        .filter((id) => host || id === a)
+        .forEach((id) => sendHome(sim, wonder, id, at));
+    }
+    if (host) team.wonder = null;
+    team.members = team.members.filter((id) => id !== a);
+    team.invited = team.invited.filter((id) => id !== a);
+    if (!team.members.length) sim.teams = sim.teams.filter((t) => t !== team);
+  } else if (kind === 'give') {
+    if (at < WONDER_OPENS || !whole(a, 1e9) || !a || a > farm.milk) return;
+    if (team?.wonder && team.wonder.farm !== farm.id) return;
+    const wonder: Wonder = team?.wonder ?? {
+      farm: farm.id,
+      level: 0,
+      paid: 0,
+      until: null,
+      damage: 0,
+      hurtAt: at,
+      reachedAt: at,
+      guests: {},
+    };
+    if (a > wonderNeeds(wonder)) return;
+    if (team) {
+      team.wonder = wonder;
+    } else {
+      sim.teams.push({
+        id: ++sim.count,
+        name: '',
+        members: [uid],
+        invited: [],
+        wonder,
+      });
+    }
+    player.protectedUntil = 0;
+    pay(a, {});
+    wonder.paid += a;
+    startLevel(wonder, at);
+  } else if (kind === 'recall') {
+    const wonder = team?.wonder;
+    const cows = wonder?.guests[uid];
+    const from = wonder && allFarms(sim).find((f) => f.id === wonder.farm);
+    if (!cows || !from) return;
+    let room = freeRoom(sim, farm);
+    const going = mapHerd(cows, (n) => {
+      const some = Math.min(n, room);
+      room -= some;
+      return some;
+    });
+    if (!herdSize(going)) return;
+    wonder.guests[uid] = subHerd(cows, going);
+    sim.raids.push({
+      id: ++sim.count,
+      uid,
+      kind: 'help',
+      farm: from.id,
+      target: farm.id,
+      fx: from.x,
+      fy: from.y,
+      tx: farm.x,
+      ty: farm.y,
+      cows: going,
+      sent: at,
+      arrive: at + raidMs(from, farm, going, false),
+    });
+  }
 };
 
 /** Anything a player isn't allowed to do is ignored, the same way in every browser */
@@ -563,7 +916,11 @@ export const apply = (sim: Sim, entry: Entry) => {
     const target = npc ?? owner?.farms.find((f) => f.id === a);
     if (!target || target.id === farm.id) return;
     const between = kind === 'help' || kind === 'milk';
-    if ((owner === player) !== between) return;
+    const ally = between && owner && allyWonder(sim, uid, target.id);
+    if (owner === player ? !between : between && !ally) return;
+    if (owner && !between && teamOf(sim, uid)?.members.includes(owner.uid)) {
+      return;
+    }
     // Actions without this were sent before cows could carry more
     const dairy = action.at(-1) === 'more' ? farm.dairy : undefined;
     if (kind === 'milk') {
@@ -572,7 +929,10 @@ export const apply = (sim: Sim, entry: Entry) => {
     }
     if (kind === 'help') {
       const size = herdSize(cows);
-      if (!size || size > freeRoom(sim, target as Farm)) return;
+      const room = ally
+        ? guestRoom(sim, uid, ally)
+        : freeRoom(sim, target as Farm);
+      if (!size || size > room) return;
     }
     if (owner && kind === 'raid') {
       if (owner.protectedUntil > at) return;
@@ -594,12 +954,16 @@ export const apply = (sim: Sim, entry: Entry) => {
       cows,
       milk,
       ...(dairy && { dairy }),
+      ...(ally && { ally: true }),
       sent: at,
       arrive:
         at + raidMs(farm, target, cows, Boolean(owner) && kind === 'raid'),
     });
   } else if (kind === 'barrow') {
-    const target = player.farms.find((f) => f.id === a);
+    const ally = allyWonder(sim, uid, String(a));
+    const target = (ally ? allFarms(sim) : player.farms).find(
+      (f) => f.id === a,
+    );
     if (!target || target.id === farm.id || barrowOut(sim, farm)) return;
     if (!whole(b, barrowLoad(farm.dairy)) || !b || b > farm.milk) return;
     pay(b, {});
@@ -615,6 +979,7 @@ export const apply = (sim: Sim, entry: Entry) => {
       ty: target.y,
       cows: herd(),
       milk: b,
+      ...(ally && { ally: true }),
       sent: at,
       arrive: at + travelMs(farm, target, barrowSpeed(farm.dairy)),
     });
@@ -638,5 +1003,7 @@ export const apply = (sim: Sim, entry: Entry) => {
       sent: at,
       arrive: at + travelMs(farm, spot, SETTLER_SPEED),
     });
+  } else {
+    applyTeam(sim, player, farm, at, kind, a, pay);
   }
 };

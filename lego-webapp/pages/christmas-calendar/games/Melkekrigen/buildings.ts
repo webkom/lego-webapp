@@ -1,3 +1,4 @@
+import { ABAKU_ROWS } from '../IceTower/iceTowerSprites';
 import { clamp } from '../engine/math';
 
 export const SPRITE_W = 36;
@@ -330,6 +331,137 @@ export const castleSprite = () =>
     },
     72,
     54,
+  );
+
+export const WONDER_W = 88;
+export const WONDER_H = 116;
+const KING: Record<string, string> = {
+  R: '#d1201b',
+  D: '#8f1512',
+  S: '#e8635c',
+  W: '#f7f4ec',
+  H: '#c9c2b4',
+  K: '#1b1b1b',
+};
+const CAPE = '#5b3a9e';
+const CAPE_DARK = '#432a78';
+
+const colossus = (r: Rect) => {
+  r(CAPE_DARK, 14, 60, 60, 22);
+  r(CAPE, 17, 60, 54, 20);
+  r(CREAM, 14, 80, 60, 4);
+  for (let x = 17; x < 72; x += 8) r(KING.K, x, 81, 2, 2);
+
+  r(KING.R, 66, 58, 16, 8);
+  r(KING.S, 66, 58, 12, 2);
+  r(KING.R, 75, 36, 9, 28);
+  r(KING.D, 82, 36, 2, 30);
+  r('#6d4a26', 77, 10, 5, 32);
+  r(GOLD, 74, 7, 11, 4);
+  r('#a07219', 76, 11, 7, 2);
+  r(KING.S, 74, 34, 11, 7);
+  r(KING.D, 74, 39, 11, 2);
+
+  r(KING.R, 8, 60, 14, 7);
+  r(KING.R, 6, 62, 8, 9);
+  r(KING.D, 6, 69, 8, 2);
+  r('#5f6d7a', 3, 69, 1, 5);
+  r('#5f6d7a', 15, 69, 1, 5);
+  r('#aebbc7', 2, 73, 15, 11);
+  r('#dfe7ee', 3, 73, 3, 11);
+  r('#8494a3', 14, 73, 3, 11);
+  r(SNOW, 2, 72, 15, 2);
+
+  r(KING.R, 24, 58, 40, 20);
+  r(KING.D, 60, 62, 4, 16);
+  r(KING.R, 24, 76, 14, 8);
+  r(KING.R, 50, 76, 14, 8);
+  r(KING.D, 22, 82, 17, 4);
+  r(KING.D, 49, 82, 17, 4);
+  r(GOLD, 24, 71, 40, 3);
+  r('#a07219', 24, 73, 40, 1);
+  r(GOLD, 40, 69, 8, 7);
+  r(SNOW, 42, 71, 4, 3);
+
+  ABAKU_ROWS.slice(0, 12).forEach((row, y) =>
+    [...row].forEach((ch, x) => {
+      const pupil = y === 7 && (x === 4 || x === 11);
+      const color = KING[pupil ? 'K' : ch];
+      if (color) r(color, 12 + x * 4, 12 + y * 4, 4, 4);
+    }),
+  );
+  r(KING.S, 20, 24, 48, 2);
+
+  r(CREAM, 22, 59, 44, 6);
+  r(CREAM, 26, 65, 6, 3);
+  r(CREAM, 56, 65, 6, 3);
+  for (let x = 25; x < 64; x += 7) r(KING.K, x, 61, 2, 2);
+
+  r(GOLD, 30, 17, 28, 8);
+  r('#a07219', 30, 23, 28, 2);
+  [30, 37, 42, 47, 54].forEach((x, i) => {
+    const h = [8, 5, 12, 5, 8][i];
+    r(GOLD, x, 17 - h, 4, h);
+    r('#fff0b8', x, 17 - h, 1, h);
+  });
+  r('#fff0b8', 30, 17, 28, 1);
+  r(KING.R, 42, 18, 4, 4);
+  r('#5aa9e6', 34, 19, 3, 3);
+  r('#5aa9e6', 51, 19, 3, 3);
+};
+
+const WONDER_FOOT = 86;
+
+/** King Abakua as the Colossus of Rhodes, built from the feet and up */
+export const wonderSprite = (level: number, plan = false) =>
+  sprite(
+    `wonder-${level}-${plan}`,
+    (r) => {
+      const done = level >= 15;
+      const cut = done ? 0 : Math.round(WONDER_FOOT * (1 - level / 15));
+      if (plan && !done) {
+        colossus((_, x, y, w, h) => r('#a5c3dc', x, y, w, h));
+      }
+      r('#4c8fc0', 0, 102, WONDER_W, 14);
+      for (let i = 0; i < 9; i++) {
+        r('#8cc0e2', (i * 23) % 84, 104 + ((i * 4) % 11), 7, 1);
+      }
+      [8, 51].forEach((x) => {
+        r(STONE, x, 88, 30, 20);
+        r(STONE_LIGHT, x - 1, 85, 32, 4);
+        r(SNOW, x - 1, 84, 32, 1);
+        for (let y = 91, odd = 0; y < 106; y += 5, odd ^= 1) {
+          for (let i = 0; i < 3; i++) {
+            r(STONE_LIGHT, x + 2 + i * 10 - odd * 1, y, 7, 2);
+          }
+        }
+      });
+      r('#7a4a26', 40, 104, 9, 3);
+      r('#5b3518', 41, 107, 7, 1);
+      r('#7a4a26', 44, 95, 1, 9);
+      r(CREAM, 45, 96, 4, 6);
+      r('#c0392b', 40, 97, 4, 5);
+
+      colossus((color, x, y, w, h) => {
+        const top = Math.max(y, cut);
+        if (y + h > top) r(color, x, top, w, y + h - top);
+      });
+      if (done) {
+        r('#e8622c', 75, 0, 9, 7);
+        r('#ffb02e', 77, 0, 5, 7);
+        r('#fff3b0', 78, 3, 3, 4);
+        return;
+      }
+      const low = Math.min(84, cut + 22);
+      [7, 82].forEach((x) => r('#8a6242', x, cut - 3, 2, 87 - cut));
+      for (let y = cut; y <= low; y += 9) {
+        r('#a87b52', 5, y, 13, 2);
+        r('#a87b52', 72, y, 13, 2);
+      }
+      r('#a87b52', 5, cut - 1, 80, 1);
+    },
+    WONDER_W,
+    WONDER_H,
   );
 
 export const drawBuilding = (

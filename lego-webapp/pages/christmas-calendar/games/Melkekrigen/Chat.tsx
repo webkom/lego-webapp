@@ -11,20 +11,46 @@ const BUBBLE_MS = 9000;
 
 const Chat = ({ world }: { world: World }) => {
   const [open, setOpen] = useState(false);
-  const [seen, setSeen] = useState(() => world.now);
+  const [wantsTeam, setWantsTeam] = useState(false);
+  const [seen, setSeen] = useState(() => ({ all: world.now, team: world.now }));
   const [text, setText] = useState('');
   const listRef = useRef<HTMLUListElement>(null);
-  const last = world.chat.at(-1);
-  const lastId = last?.id;
-  const unread = world.chat.filter((line) => line.at > seen).length;
+  const inTeam = Boolean(world.team?.name);
+  const toTeam = wantsTeam && inTeam;
+  const { chat, teamChat } = world;
+  const lines = toTeam ? teamChat : chat;
+  const lastId = lines.at(-1)?.id;
+  const newLines = chat.filter((line) => line.at > seen.all);
+  const newTeamLines = teamChat.filter((line) => line.at > seen.team);
+  const unread = newLines.length + newTeamLines.length;
+  const last = [...newLines, ...newTeamLines]
+    .sort((a, b) => a.at - b.at)
+    .at(-1);
 
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
-  }, [lastId, open]);
+  }, [lastId, open, toTeam]);
 
+  const markSeen = () =>
+    setSeen({ ...seen, [toTeam ? 'team' : 'all']: world.now });
   const toggle = () => {
-    setSeen(world.now);
+    if (open) {
+      markSeen();
+    } else if (inTeam && newTeamLines.length) {
+      setWantsTeam(true);
+      setSeen({ ...seen, team: world.now });
+    } else {
+      markSeen();
+    }
     setOpen(!open);
+  };
+  const choose = (team: boolean) => {
+    const { now } = world;
+    setSeen({
+      all: toTeam && team ? seen.all : now,
+      team: toTeam || team ? now : seen.team,
+    });
+    setWantsTeam(team);
   };
 
   if (!open) {
@@ -38,7 +64,7 @@ const Chat = ({ world }: { world: World }) => {
           <PixelIcon name="chat" />
           {unread > 0 && <span className={styles.badge}>{unread}</span>}
         </Button>
-        {last && unread > 0 && world.now - last.at < BUBBLE_MS && (
+        {last && world.now - last.at < BUBBLE_MS && (
           <p key={last.id} className={styles.bubble}>
             <strong>{last.name}</strong> {last.text}
           </p>
@@ -49,9 +75,28 @@ const Chat = ({ world }: { world: World }) => {
 
   return (
     <section className={styles.chat} aria-label="Chat">
+      {inTeam && (
+        <div className={styles.channels}>
+          {[false, true].map((team) => {
+            const fresh = (team ? newTeamLines : newLines).length;
+            return (
+              <Button
+                key={String(team)}
+                size="small"
+                dark={team === toTeam}
+                aria-pressed={team === toTeam}
+                onPress={() => choose(team)}
+              >
+                {team ? 'Alliansen' : 'Alle'}
+                {team !== toTeam && fresh > 0 && ` (${fresh})`}
+              </Button>
+            );
+          })}
+        </div>
+      )}
       <ul ref={listRef} className={styles.chatLines} aria-live="polite">
-        {!world.chat.length && <li>Ingen har skrevet noe ennå.</li>}
-        {world.chat.map((line) => (
+        {!lines.length && <li>Ingen har skrevet noe ennå.</li>}
+        {lines.map((line) => (
           <li key={line.id}>
             <time>{clock(line.at)}</time> <strong>{line.name}</strong>{' '}
             {line.text}
@@ -62,12 +107,12 @@ const Chat = ({ world }: { world: World }) => {
         className={styles.chatForm}
         onSubmit={(event) => {
           event.preventDefault();
-          if (world.say(text)) setText('');
+          if (world.say(text, toTeam)) setText('');
         }}
       >
         <TextInput
           aria-label="Chatmelding"
-          placeholder="Skriv til alle"
+          placeholder={toTeam ? 'Skriv til alliansen' : 'Skriv til alle'}
           value={text}
           onChange={(event) => {
             if (chatFits(event.target.value)) setText(event.target.value);

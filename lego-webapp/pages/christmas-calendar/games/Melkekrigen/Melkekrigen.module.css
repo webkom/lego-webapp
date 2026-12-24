@@ -316,6 +316,11 @@
   color: var(--milk);
 }
 
+.channels {
+  display: flex;
+  gap: 6px;
+}
+
 .chatLines {
   display: flex;
   flex: 1;
@@ -421,7 +426,7 @@
 
 .tabs {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   gap: 6px;
   padding: 8px 8px 0;
   background: var(--frame);
@@ -429,6 +434,8 @@
 
 .skin .tab[data-rac],
 .skin .tabOpen[data-rac] {
+  position: relative;
+  min-width: 0;
   flex-direction: column;
   gap: 3px;
   width: 100%;
@@ -684,6 +691,134 @@
   display: block;
   height: 100%;
   background: #c8372b;
+}
+
+.teams {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.teams li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.teams li > div {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.teams button {
+  flex-shrink: 0;
+}
+
+.emblem {
+  flex-shrink: 0;
+  width: 44px;
+}
+
+.emblem img {
+  display: block;
+  width: 100%;
+  image-rendering: pixelated;
+}
+
+.emblems {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 2px;
+  max-width: 340px;
+}
+
+.emblems img {
+  display: block;
+  width: 100%;
+  image-rendering: pixelated;
+}
+
+.bigEmblem {
+  flex-shrink: 0;
+  width: 48px;
+  image-rendering: pixelated;
+}
+
+.head > .name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.emblems button {
+  padding: 4px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  cursor: pointer;
+}
+
+.emblems button[aria-pressed='true'] {
+  background: var(--shade);
+}
+
+.won {
+  margin-left: 8px;
+  color: #a86f00;
+}
+
+.construction > span {
+  background: #d99a2b;
+}
+
+.delivered > span {
+  background: #4c8fc0;
+}
+
+.colossus {
+  border-radius: 5px;
+  background: linear-gradient(#bcd6ec 88%, #4c8fc0 88%);
+}
+
+.colossus img {
+  display: block;
+  width: 264px;
+  max-width: 100%;
+  margin: 0 auto;
+  image-rendering: pixelated;
+}
+
+.health,
+.construction,
+.delivered {
+  margin: 6px 0 2px;
+}
+
+.progress {
+  margin: var(--spacing-md) 0;
+}
+
+.health span {
+  background: #3f8a3a;
+}
+
+.inline {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.inline > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.inline button {
+  flex-shrink: 0;
 }
 
 .modal {
@@ -1051,6 +1186,11 @@
 }
 
 @media (width <= 640px) {
+  .skin .tab[data-rac],
+  .skin .tabOpen[data-rac] {
+    font-size: 0.72rem;
+  }
+
   .herd strong {
     display: block;
   }
@@ -1123,7 +1263,7 @@
 
   .skin .tab[data-rac],
   .skin .tabOpen[data-rac] {
-    font-size: 0.72rem;
+    font-size: 0.62rem;
   }
 }
 

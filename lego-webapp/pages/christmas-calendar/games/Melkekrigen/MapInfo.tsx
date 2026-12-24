@@ -36,6 +36,10 @@ const MapInfo = ({ world, farm, spot, selected, onDone }: Props) => {
           <span className={styles.ring} style={{ background: '#ffcd28' }} />
           Gullspannet
         </li>
+        <li>
+          <span className={styles.ring} style={{ borderColor: RING.wonder }} />
+          Melkeunderverket
+        </li>
         {LEGEND.map(([color, name]) => (
           <li key={name}>
             <span style={{ background: color }} />
@@ -86,7 +90,7 @@ const MapInfo = ({ world, farm, spot, selected, onDone }: Props) => {
           <p className={styles.note}>Fruktbarhet: {percent(fertility(farm))}</p>
           <p className={styles.text}>
             {number(farm.milk)} melk, {herdText(farm.cows)}. Forsvar:{' '}
-            {Math.ceil(defenceOf(farm.pail ? { ...farm, fence: 1 } : farm))}.
+            {Math.ceil(defenceOf(world.defended(farm)))}.
           </p>
         </div>
       )}
