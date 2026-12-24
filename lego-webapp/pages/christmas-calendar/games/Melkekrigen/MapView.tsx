@@ -1,5 +1,5 @@
 import { Button } from '@webkom/lego-bricks';
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { screenToWorld } from '../engine/camera';
 import { clamp, nearest } from '../engine/math';
 import styles from './Melkekrigen.module.css';
@@ -7,13 +7,17 @@ import { PixelIcon } from './icons';
 import { UNIT, mapDpr, renderMap } from './render';
 import { MAP_SIZE } from './rules';
 import { runScene } from './scene';
-import type { Camera } from './render';
+import type { Camera, Only } from './render';
 import type { World } from './world';
 import type { View } from '../engine/camera';
 import type { Vec } from '../engine/math';
 
 const MIN_UNITS = 14;
 const TAP_PX = 8;
+const FILTERS: [NonNullable<Only>, string][] = [
+  ['mates', 'Bare allierte'],
+  ['wonders', 'Bare underverk'],
+];
 
 type Props = {
   world: World;
@@ -29,6 +33,9 @@ const MapView = (props: Props) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const propsRef = useRef(props);
   propsRef.current = props;
+  const [only, setOnly] = useState<Only>(null);
+  const onlyRef = useRef(only);
+  onlyRef.current = only;
   const viewRef = useRef<View | null>(null);
   const cameraRef = useRef<Camera>({ ...props.focus, units: 30 });
   const sized = useRef(false);
@@ -82,6 +89,7 @@ const MapView = (props: Props) => {
       viewRef.current = renderMap(canvas, {
         world,
         selected,
+        only: onlyRef.current,
         places: world.places,
         spot,
         spotFree: Boolean(spot && world.canSettle(spot)),
@@ -166,6 +174,24 @@ const MapView = (props: Props) => {
         onPointerUp={onPointerUp}
         onPointerCancel={(event) => pointers.current.delete(event.pointerId)}
       />
+      <div className={styles.filters}>
+        {FILTERS.map(([id, title]) => (
+          <span key={id} title={title}>
+            <Button
+              className={
+                only === id
+                  ? `${styles.square} ${styles.pressed}`
+                  : styles.square
+              }
+              aria-label={title}
+              aria-pressed={only === id}
+              onPress={() => setOnly(only === id ? null : id)}
+            >
+              <PixelIcon name={id === 'mates' ? 'mates' : 'wonder'} />
+            </Button>
+          </span>
+        ))}
+      </div>
       <div className={styles.zoom}>
         <Button
           className={styles.square}

@@ -1,7 +1,7 @@
 import { Button } from '@webkom/lego-bricks';
 import { useState } from 'react';
 import styles from './Melkekrigen.module.css';
-import { emblemSprite } from './emblem';
+import { emblemOf, emblemSprite } from './emblem';
 import { clock, duration, herdText, number, percent } from './format';
 import { barrowSprite, cowSprite, pailSprite, settlerSprite } from './render';
 import { COW_IDS, WONDER_HEALTH, WONDER_LEVELS } from './rules';
@@ -263,7 +263,7 @@ const WonderRanking = ({ world, onShow }: ShowProps) => {
           <li key={team.id}>
             <span className={styles.emblem}>
               {team.name && (
-                <img src={urlOf(emblemSprite(team.emblem ?? 0))} alt="" />
+                <img src={urlOf(emblemSprite(emblemOf(team)))} alt="" />
               )}
             </span>
             <div>

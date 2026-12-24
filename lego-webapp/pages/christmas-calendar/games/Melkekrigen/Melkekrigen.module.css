@@ -202,6 +202,11 @@
   background-color: var(--hover);
 }
 
+.skin .pressed[data-rac],
+.skin .pressed[data-rac][data-hovered] {
+  background-color: var(--snow);
+}
+
 .square .icon {
   width: 24px;
   height: 24px;
@@ -243,6 +248,14 @@
   bottom: 8px;
   display: flex;
   flex-direction: column;
+  gap: 6px;
+}
+
+.filters {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: flex;
   gap: 6px;
 }
 
@@ -729,6 +742,19 @@
   image-rendering: pixelated;
 }
 
+.crest {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 var(--spacing-xs);
+  font-weight: 600;
+}
+
+.crest img {
+  width: 20px;
+  image-rendering: pixelated;
+}
+
 .emblems {
   display: grid;
   grid-template-columns: repeat(8, minmax(0, 1fr));
@@ -780,16 +806,10 @@
 }
 
 .colossus {
-  border-radius: 5px;
-  background: linear-gradient(#bcd6ec 88%, #4c8fc0 88%);
-}
-
-.colossus img {
   display: block;
-  width: 264px;
-  max-width: 100%;
-  margin: 0 auto;
-  image-rendering: pixelated;
+  width: 100%;
+  aspect-ratio: 150 / 136;
+  border-radius: 5px;
 }
 
 .health,

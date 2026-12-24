@@ -267,9 +267,12 @@ export const allyWonder = (sim: Sim, uid: number, farmId: string) =>
     ? wonderAt(sim, farmId)
     : null;
 
+export const nextLevelOf = (wonder?: Wonder | null) =>
+  wonder ? wonder.level + (wonder.until ? 2 : 1) : 1;
+
 /** The level the milk goes to now, or null when it's all paid for */
-const nextLevel = ({ level, until }: Wonder) => {
-  const next = level + (until ? 2 : 1);
+const nextLevel = (wonder: Wonder) => {
+  const next = nextLevelOf(wonder);
   return next > WONDER_LEVELS ? null : next;
 };
 export const wonderNeeds = (wonder: Wonder) => {

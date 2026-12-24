@@ -4,7 +4,7 @@ import { clamp } from '../engine/math';
 import styles from './Melkekrigen.module.css';
 import { barnSprite, drawBuilding, drawFence, drawTanks } from './buildings';
 import { number } from './format';
-import { cowSprite } from './render';
+import { abakuaSprite, cowSprite } from './render';
 import { COW_IDS, herdSize } from './rules';
 import { bucket, drawFir, say, runScene, startScene } from './scene';
 import { play } from './sound';
@@ -67,13 +67,14 @@ const drawBattle = (
   drawTanks(ctx, w - 94, GROUND - 12, 1, 0.8 - emptied, t);
 
   const drawOne = (
-    cow: Cow,
+    cow: Cow | 'abakua',
     x: number,
     lane: number,
     hop: number,
     fall: number,
   ) => {
-    const size = cow === 'guard' || cow === 'strong' ? 28 : 21;
+    const size =
+      cow === 'abakua' ? 40 : cow === 'guard' || cow === 'strong' ? 28 : 21;
     const y = GROUND + (lane % 3) * 8;
     ctx.save();
     ctx.globalAlpha = 1 - clamp(fall - 1, 0, 1);
@@ -81,7 +82,13 @@ const drawBattle = (
     ctx.fillRect(x - size / 2 + 2, y, size - 4, 2);
     ctx.translate(x, y - size / 2 - hop);
     ctx.rotate(clamp(fall * 2, 0, 1) * (Math.PI / 2));
-    ctx.drawImage(cowSprite(cow), -size / 2, -size / 2, size, size);
+    ctx.drawImage(
+      cow === 'abakua' ? abakuaSprite() : cowSprite(cow),
+      -size / 2,
+      -size / 2,
+      size,
+      size,
+    );
     ctx.restore();
     return y - size - hop;
   };
@@ -89,7 +96,10 @@ const drawBattle = (
   const fighting = t > FIGHT_AT && t < LOOT_AT;
   const fallTime = (i: number) => Math.max(0, t - FIGHT_AT - 1 - i * 0.2);
 
-  defenders.forEach(({ cow, falls }, i) => {
+  const guards: { cow: Cow | 'abakua'; falls: boolean }[] = battle.abakua
+    ? [...defenders, { cow: 'abakua', falls: false }]
+    : defenders;
+  guards.forEach(({ cow, falls }, i) => {
     const come = clamp((t - 0.6) / (FIGHT_AT - 0.6), 0, 1);
     const beaten = battle.won && t > LOOT_AT;
     const lunge = fighting ? Math.sin(t * 11 + i * 2) * 7 : 0;

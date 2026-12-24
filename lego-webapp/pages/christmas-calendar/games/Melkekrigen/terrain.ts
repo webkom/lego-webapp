@@ -215,6 +215,13 @@ const RICH: [string, string] = ['#6fb257', '#63a64c'];
 const POOR: [string, string] = ['#c79f5f', '#bb9252'];
 const SHORE = '#d9ecf7';
 
+export const tonesOf = ({ ground, soil }: ReturnType<typeof landAt>) =>
+  ground === 'grass' && soil >= 1.6
+    ? RICH
+    : ground === 'sand' && soil <= 0.65
+      ? POOR
+      : COLORS[ground];
+
 export const LEGEND: [string, string][] = [
   [RICH[0], 'Svært god jord'],
   [COLORS.grass[0], 'God jord'],
@@ -238,19 +245,13 @@ export const landPicture = (size: number) => {
       y: Math.floor(i / side) / PER_UNIT,
     }),
   );
-  lands.forEach(({ ground, soil }, i) => {
+  lands.forEach((land, i) => {
     const byWater =
-      ground !== 'water' &&
+      land.ground !== 'water' &&
       [i - 1, i + 1, i - side, i + side].some(
         (n) => lands[n]?.ground === 'water',
       );
-    const tones =
-      ground === 'grass' && soil >= 1.6
-        ? RICH
-        : ground === 'sand' && soil <= 0.65
-          ? POOR
-          : COLORS[ground];
-    ctx.fillStyle = byWater ? SHORE : tones[speckle() < 0.14 ? 1 : 0];
+    ctx.fillStyle = byWater ? SHORE : tonesOf(land)[speckle() < 0.14 ? 1 : 0];
     ctx.fillRect(i % side, Math.floor(i / side), 1, 1);
   });
   picture = canvas;

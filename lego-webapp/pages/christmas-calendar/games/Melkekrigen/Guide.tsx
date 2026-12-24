@@ -6,12 +6,12 @@ import {
   drawBuilding,
   drawFence,
   drawTanks,
-  wonderSprite,
+  wonderOutline,
 } from './buildings';
 import { cowSprite, pailSprite } from './render';
 import { COWS, COW_IDS } from './rules';
 import { bucket, drawFir, say, runScene, startScene } from './scene';
-import type { Cow } from './rules';
+import type { Outfit } from './render';
 
 const H = 100;
 const GROUND = 84;
@@ -20,7 +20,7 @@ type Draw = (ctx: CanvasRenderingContext2D, w: number, now: number) => void;
 
 const drawCow = (
   ctx: CanvasRenderingContext2D,
-  cow: Cow,
+  cow: Outfit,
   x: number,
   hop: number,
   size = 22,
@@ -133,11 +133,10 @@ const PAGES: { title: string; text: string; draw: Draw }[] = [
     title: 'Underverket er kommet',
     text: 'Bygg alene eller i en allianse på opptil 7. Du kan bygge fra 25. desember kl. 10:00. Lever melk for å bygge nivåene, og forsvar gården, for angrep kan rive det ned igjen. Først til nivå 15 vinner, men du kan fortsette å spille hvis du vil.',
     draw: (ctx, w, now) => {
-      const level = Math.min(15, Math.floor((now % 10) * 2));
-      ctx.drawImage(wonderSprite(level), w / 2 - 36, 3, 72, 95);
-      drawCow(ctx, 'guard', w / 2 - 62, 0, 26);
-      drawCow(ctx, 'raider', w / 2 + 52, hopAt(now));
-      drawCow(ctx, 'strong', w / 2 + 78, hopAt(now + 1));
+      ctx.drawImage(wonderOutline(), w / 2 - 36, 10, 72, 88);
+      drawCow(ctx, 'worker', w / 2 - 62, 0);
+      drawCow(ctx, 'worker', w / 2 + 52, hopAt(now));
+      drawCow(ctx, 'worker', w / 2 + 78, hopAt(now + 1));
     },
   },
 ];

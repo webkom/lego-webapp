@@ -37,12 +37,18 @@ import {
   createLayer,
 } from './scene';
 import { moo } from './sound';
+import { landAt, tonesOf } from './terrain';
+import { FEET, SCENE_W, drawWonder, lookOf } from './wonderArt';
 import type { Building, Cow, Farm } from './rules';
 import type { World } from './world';
 
 const H = 200;
 const MIN_W = 215;
 const YARD_TOP = 104;
+/** A farm with a wonder is seen from further away */
+const WONDER_ZOOM = 1.5;
+const WONDER_TOP = YARD_TOP + 2;
+const WONDER_END = WONDER_TOP + FEET;
 const MAX_PER_KIND = 10;
 const DECOR_TOP = YARD_TOP + 34;
 const POP_SECONDS = 2;
@@ -56,7 +62,7 @@ const FIRS = Array.from({ length: 22 }, () => ({
 })).sort((a, b) => a.y - b.y);
 const TRACKS = Array.from({ length: 60 }, () => ({
   x: random(),
-  y: YARD_TOP + random() * (H - YARD_TOP),
+  y: random(),
 }));
 
 const STARS = Array.from({ length: 40 }, () => ({
@@ -178,10 +184,13 @@ const FarmScene = ({
 
   useEffect(() => {
     const canvas = canvasRef.current!;
-    const spotIn = (w: number, h: number) => ({
-      x: rand(12, w - 12),
-      y: rand(YARD_TOP + 30, h - 34),
-    });
+    const [ground] = tonesOf(landAt(farmRef.current));
+    const wonderHere = () => worldRef.current.wonderAt(farmRef.current.id);
+    const spotIn = (w: number, h: number) => {
+      const x = rand(12, w - 12);
+      const below = wonderHere() && Math.abs(x - w / 2) < SCENE_W / 2 + 10;
+      return { x, y: rand(below ? WONDER_END + 24 : YARD_TOP + 30, h - 34) };
+    };
 
     let before = farmRef.current;
     let settled = false;
@@ -242,7 +251,9 @@ const FarmScene = ({
     };
 
     return runScene(canvas, (dt, now) => {
-      const { ctx, w, h } = startScene(canvas, MIN_W, H);
+      const wonder = wonderHere();
+      const zoom = wonder ? WONDER_ZOOM : 1;
+      const { ctx, w, h } = startScene(canvas, MIN_W * zoom, H * zoom);
       if (layers.w !== w || layers.h !== h) {
         layers = { w, h, back: createLayer(w, h), front: createLayer(w, h) };
       }
@@ -288,10 +299,17 @@ const FarmScene = ({
           ctx.fillRect(x, y, 2, 40);
         }
         FIRS.forEach((t) => drawFir(ctx, Math.floor(t.x * w), t.y, t.size));
-        ctx.fillStyle = '#eef4fa';
+        ctx.fillStyle = ground;
         ctx.fillRect(0, 72, w, h);
-        ctx.fillStyle = '#d5e1ec';
-        TRACKS.forEach((d) => ctx.fillRect(Math.floor(d.x * w), d.y, 5, 1));
+        ctx.fillStyle = 'rgba(60, 85, 115, 0.14)';
+        TRACKS.forEach((d) =>
+          ctx.fillRect(
+            Math.floor(d.x * w),
+            YARD_TOP + d.y * (h - YARD_TOP),
+            5,
+            1,
+          ),
+        );
 
         drawFence(ctx, w, 84, f.fence);
 
@@ -399,8 +417,8 @@ const FarmScene = ({
           return { y, draw: () => drawDecorFast(ctx, id, x, y, now) };
         });
       if (f.pail) {
-        const x = Math.round(w * 0.6);
-        const y = YARD_TOP + 46;
+        const x = Math.round(wonder ? w / 2 + SCENE_W / 2 + 18 : w * 0.6);
+        const y = wonder ? WONDER_END : YARD_TOP + 46;
         items.push({
           y,
           draw: () => {
@@ -413,6 +431,17 @@ const FarmScene = ({
             const shine = (now * 14) % 46;
             ctx.fillStyle = '#ffffff';
             if (shine < 18) ctx.fillRect(x - 9 + shine, y - 11, 2, 2);
+          },
+        });
+      }
+      if (wonder) {
+        items.push({
+          y: WONDER_END,
+          draw: () => {
+            ctx.save();
+            ctx.translate(Math.round((w - SCENE_W) / 2), WONDER_TOP);
+            drawWonder(ctx, lookOf(wonder, worldRef.current.now), now);
+            ctx.restore();
           },
         });
       }

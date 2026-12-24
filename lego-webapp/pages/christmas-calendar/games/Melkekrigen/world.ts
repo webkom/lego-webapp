@@ -1,5 +1,7 @@
 import { Relay } from '../engine/relay';
+import { emblemOf } from './emblem';
 import {
+  ABAKUA,
   BUILDING_IDS,
   NPCS,
   WONDER_LEVELS,
@@ -58,8 +60,9 @@ export type Place = {
   protectedUntil: number;
   /** Level of Melkeunderverket, if it stands here */
   wonder?: number;
-  /** The emblem of the alliance that builds it */
-  emblem?: number;
+  alliance?: { name: string; emblem: number };
+  /** Someone else in my alliance */
+  mate?: boolean;
 };
 
 /** A battle that is being fought right now, for those who are watching */
@@ -72,6 +75,8 @@ export type LiveBattle = {
   loot: number;
   attackers: Herd;
   defenders: Herd;
+  /** Abakua helps to defend his own farm */
+  abakua: boolean;
   lost: Herd;
   killed: Herd;
   color: number | null;
@@ -524,8 +529,11 @@ export class World {
           protectedUntil: 0,
         }),
       ),
-      ...Object.values(this.view.players).flatMap((player) =>
-        player.farms.map(
+      ...Object.values(this.view.players).flatMap((player) => {
+        const team = this.view.teams.find(
+          (t) => t.name && t.members.includes(player.uid),
+        );
+        return player.farms.map(
           (farm): Place => ({
             id: farm.id,
             x: farm.x,
@@ -536,14 +544,13 @@ export class World {
             level: farm.dairy,
             color: farm.color,
             wonder: wonderAt(this.view, farm.id)?.level,
-            emblem: this.view.teams.find(
-              (t) => t.name && t.wonder?.farm === farm.id,
-            )?.emblem,
+            alliance: team && { name: team.name, emblem: emblemOf(team) },
+            mate: this.isMate(farm.id),
             protectedUntil:
               player.protectedUntil > now ? player.protectedUntil : 0,
           }),
-        ),
-      ),
+        );
+      }),
     ];
   }
 
@@ -717,6 +724,7 @@ export class World {
       loot: report.loot,
       attackers: raid.cows,
       defenders,
+      abakua: raid.target === ABAKUA.id,
       lost: report.lost,
       killed: report.killed,
       pail: raid.result.pail,

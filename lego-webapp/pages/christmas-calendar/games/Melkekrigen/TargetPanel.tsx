@@ -2,6 +2,7 @@ import { Button, Flex } from '@webkom/lego-bricks';
 import { useState } from 'react';
 import styles from './Melkekrigen.module.css';
 import { NextLevel, WonderHealth } from './Wonder';
+import { emblemSprite } from './emblem';
 import { duration, herdText, number, percent } from './format';
 import { CowIcon } from './parts';
 import { barrowSprite } from './render';
@@ -87,6 +88,12 @@ const TargetPanel = ({
           {target.player && ` (${target.player})`}
         </h3>
         {target.size && <p className={styles.note}>{target.size}</p>}
+        {target.alliance && (
+          <p className={styles.crest}>
+            <img src={urlOf(emblemSprite(target.alliance.emblem))} alt="" />
+            {target.alliance.name}
+          </p>
+        )}
         <p className={styles.note}>Fruktbarhet: {percent(fertility(target))}</p>
         {pail && !own && (
           <p className={styles.text}>

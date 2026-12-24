@@ -334,7 +334,7 @@ export const castleSprite = () =>
   );
 
 export const WONDER_W = 88;
-export const WONDER_H = 116;
+export const WONDER_H = 108;
 const KING: Record<string, string> = {
   R: '#d1201b',
   D: '#8f1512',
@@ -412,6 +412,23 @@ const colossus = (r: Rect) => {
 
 const WONDER_FOOT = 86;
 
+const PLAN = '#a5c3dc';
+
+/** Only the shape, so nobody sees what it will look like */
+export const wonderOutline = () =>
+  sprite(
+    'wonder-outline',
+    (r) => {
+      colossus((_, x, y, w, h) => r(PLAN, x, y, w, h));
+      [8, 51].forEach((x) => {
+        r(PLAN, x - 1, 84, 32, 5);
+        r(PLAN, x, 88, 30, 20);
+      });
+    },
+    WONDER_W,
+    WONDER_H,
+  );
+
 /** King Abakua as the Colossus of Rhodes, built from the feet and up */
 export const wonderSprite = (level: number, plan = false) =>
   sprite(
@@ -420,11 +437,7 @@ export const wonderSprite = (level: number, plan = false) =>
       const done = level >= 15;
       const cut = done ? 0 : Math.round(WONDER_FOOT * (1 - level / 15));
       if (plan && !done) {
-        colossus((_, x, y, w, h) => r('#a5c3dc', x, y, w, h));
-      }
-      r('#4c8fc0', 0, 102, WONDER_W, 14);
-      for (let i = 0; i < 9; i++) {
-        r('#8cc0e2', (i * 23) % 84, 104 + ((i * 4) % 11), 7, 1);
+        colossus((_, x, y, w, h) => r(PLAN, x, y, w, h));
       }
       [8, 51].forEach((x) => {
         r(STONE, x, 88, 30, 20);
@@ -436,12 +449,6 @@ export const wonderSprite = (level: number, plan = false) =>
           }
         }
       });
-      r('#7a4a26', 40, 104, 9, 3);
-      r('#5b3518', 41, 107, 7, 1);
-      r('#7a4a26', 44, 95, 1, 9);
-      r(CREAM, 45, 96, 4, 6);
-      r('#c0392b', 40, 97, 4, 5);
-
       colossus((color, x, y, w, h) => {
         const top = Math.max(y, cut);
         if (y + h > top) r(color, x, top, w, y + h - top);

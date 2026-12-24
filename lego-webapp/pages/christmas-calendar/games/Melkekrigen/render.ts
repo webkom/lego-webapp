@@ -3,13 +3,7 @@ import { startFrame } from '../engine/camera';
 import { clamp, mulberry } from '../engine/math';
 import { drawTree } from '../engine/scenery';
 import { abakuPalette, paint } from '../engine/sprites';
-import {
-  WONDER_H,
-  WONDER_W,
-  barnSprite,
-  castleSprite,
-  wonderSprite,
-} from './buildings';
+import { WONDER_H, WONDER_W, barnSprite, castleSprite } from './buildings';
 import { emblemSprite } from './emblem';
 import {
   ABAKUA,
@@ -23,6 +17,7 @@ import {
 } from './rules';
 import { aliveIn } from './sim';
 import { landAt, landPicture } from './terrain';
+import { STATUE, drawWonder, lookOf } from './wonderArt';
 import type { Cow } from './rules';
 import type { Place, World } from './world';
 import type { View } from '../engine/camera';
@@ -54,37 +49,171 @@ const COW_ROWS = ABAKU_ROWS.map((row, y) =>
     .join(''),
 );
 
-const COATS: Record<Cow, [string, string]> = {
+/** The four kinds of cows, and those who build Melkeunderverket */
+export type Outfit = Cow | 'worker';
+
+const COATS: Record<Outfit, [string, string]> = {
   speider: ['#c98f56', '#f3e3cf'],
   raider: ['#f4f1ea', '#2f2b2b'],
   strong: ['#565b68', '#7d8494'],
   guard: ['#5b4038', '#d9c4ae'],
+  worker: ['#e8d3b0', '#9a6238'],
 };
 
 /** Which rows are mask, headband, helmet and breastplate */
-const GEAR: Partial<Record<Cow, number[]>> = {
+const GEAR: Partial<Record<Outfit, number[]>> = {
   raider: [5, 6, 7],
   strong: [4],
   guard: [3, 4, 11, 12, 13],
 };
-const cowRows = (cow: Cow) =>
+
+/** Drawn on top of the cow */
+const ITEMS: Record<Outfit, string[]> = {
+  speider: [
+    '.....GGGGGG.....',
+    '....GGGGGGGG....',
+    '....gggggggg....',
+    'GGGGGGGGGGGGGGGG',
+    '.gggggggggggggg.',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+    '...rrrrrrrrrr...',
+    '....rOOrrOOr....',
+    '.....OOOOOO.....',
+    '.....OBOOBO.....',
+    '................',
+  ],
+  raider: [
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+    '..............C.',
+    '.............CMC',
+    '.............CMC',
+    '............bbbb',
+    '............bBBB',
+    '............bBBB',
+    '...bb.....bbbyyB',
+    '....bb...bb.bBBB',
+    '.....b...b..bBBB',
+    '.............bbb',
+    '................',
+  ],
+  strong: [
+    '..............L.',
+    '.............LLl',
+    '.............LLl',
+    '.............LLl',
+    '.............LLl',
+    '.............LLl',
+    '.............LLl',
+    '.............LLl',
+    '.............LLl',
+    '............YYYY',
+    '..............b.',
+    '..............b.',
+    '..............Y.',
+    '................',
+    '................',
+    '................',
+  ],
+  guard: [
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+    'LLLLLLL.........',
+    'LBBYBBL.........',
+    'LBYYYBL.........',
+    'LBBYBBL.........',
+    '.LBBBL..........',
+    '..LLL...........',
+  ],
+  worker: [
+    '......YYYY......',
+    '....YYyYYyYY....',
+    '...YYYyYYyYYY...',
+    '...YYYyYYyYYY...',
+    '..yyyyyyyyyyyy..',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+    '................',
+    '...OOLOOOOLOO...',
+    '...OOLOOOOLOO...',
+    '..OLLLLLLLLLLO..',
+    '................',
+    '................',
+  ],
+};
+const ITEM_COLORS: Record<Outfit, Record<string, string>> = {
+  speider: {
+    G: '#4f7a3a',
+    g: '#35562a',
+    r: '#c0392b',
+    O: '#25313d',
+    B: '#8cc0e2',
+  },
+  raider: {
+    b: '#6d4426',
+    B: '#a8703c',
+    y: '#f2c230',
+    C: '#8fa3b8',
+    M: '#ffffff',
+  },
+  strong: { L: '#c3d1de', l: '#75879a', Y: '#e0a92a', b: '#6d4426' },
+  guard: { L: '#dfe7ee', B: '#2f62a8', Y: '#f2c230' },
+  worker: { Y: '#f7c52b', y: '#c9921a', O: '#ee7a22', L: '#f4f1b0' },
+};
+
+const cowRows = (cow: Outfit) =>
   COW_ROWS.map((row, y) =>
     GEAR[cow]?.includes(y) ? row.replace(/[RPD]/g, 'M') : row,
   );
 
-const GEAR_COLOR: Partial<Record<Cow, string>> = {
+const GEAR_COLOR: Partial<Record<Outfit, string>> = {
   raider: '#2f2b2b',
   strong: '#c0392b',
   guard: '#9fb0c0',
 };
 
-export const cowSprite = (cow: Cow) =>
-  paint(`melkekrigen-${cow}`, cowRows(cow), {
+const dressed = new Map<Outfit, HTMLCanvasElement>();
+export const cowSprite = (cow: Outfit) => {
+  const known = dressed.get(cow);
+  if (known) return known;
+  const canvas = document.createElement('canvas');
+  canvas.width = 16;
+  canvas.height = 16;
+  const ctx = canvas.getContext('2d')!;
+  const body = paint(`melkekrigen-${cow}`, cowRows(cow), {
     ...abakuPalette(COATS[cow][0]),
     P: COATS[cow][1],
     M: GEAR_COLOR[cow] ?? '',
     W: cow === 'raider' ? '#d5dce4' : '#f2f2f2',
   });
+  ctx.drawImage(body, 0, 0);
+  ctx.drawImage(
+    paint(`melkekrigen-${cow}-item`, ITEMS[cow], ITEM_COLORS[cow]),
+    0,
+    0,
+  );
+  dressed.set(cow, canvas);
+  return canvas;
+};
 
 const random = mulberry(77);
 const TREES = Array.from({ length: 550 }, () => ({
@@ -156,7 +285,7 @@ const SETTLER = [
   '.........DDD....DDD...',
 ];
 const ABAKUA_RED = '#d1201b';
-const abakuaSprite = () =>
+export const abakuaSprite = () =>
   paint('melkekrigen-abakua', COW_ROWS, {
     ...abakuPalette(ABAKUA_RED),
     P: ABAKUA_RED,
@@ -274,9 +403,18 @@ const DETAIL_ROWS = { tuft: TUFT, stones: STONES, dune: DUNE };
 
 export type Camera = { x: number; y: number; units: number };
 
+/** Which farms the map shows, besides my own */
+export type Only = 'mates' | 'wonders' | null;
+
+const shows = (only: Only, place: Place) =>
+  !only ||
+  place.owner === 'me' ||
+  (only === 'mates' ? place.mate : place.wonder !== undefined);
+
 export type Scene = {
   world: World;
   places: Place[];
+  only: Only;
   selected: string | null;
   spot: Vec | null;
   spotFree: boolean;
@@ -285,7 +423,12 @@ export type Scene = {
 
 const BARN_SIZE = 58;
 /** Around the farms that belong to players */
-export const RING = { me: '#c0392b', player: '#6a3fb5', wonder: '#0b8f8f' };
+export const RING = {
+  me: '#c0392b',
+  player: '#6a3fb5',
+  mate: '#2f9e2f',
+  wonder: '#0b8f8f',
+};
 
 export const mapDpr = () => Math.min(2, window.devicePixelRatio || 1);
 
@@ -430,9 +573,9 @@ export const renderMap = (canvas: HTMLCanvasElement, scene: Scene): View => {
   ctx.setLineDash([]);
 
   const labels: (() => void)[] = [];
-  const mineLast = [...places].sort(
-    (a, b) => Number(a.owner === 'me') - Number(b.owner === 'me'),
-  );
+  const mineLast = places
+    .filter((p) => p.id === scene.selected || shows(scene.only, p))
+    .sort((a, b) => Number(a.owner === 'me') - Number(b.owner === 'me'));
   mineLast.forEach((place) => {
     const x = place.x * UNIT;
     const y = place.y * UNIT;
@@ -445,8 +588,9 @@ export const renderMap = (canvas: HTMLCanvasElement, scene: Scene): View => {
     if (place.owner !== 'npc') {
       ctx.beginPath();
       ctx.arc(x, y, size * 0.9, 0, Math.PI * 2);
-      ctx.fillStyle = RING[place.owner];
-      ctx.strokeStyle = RING[place.owner];
+      const ring = RING[place.mate ? 'mate' : place.owner];
+      ctx.fillStyle = ring;
+      ctx.strokeStyle = ring;
       ctx.lineWidth = 3 * px;
       ctx.globalAlpha = 0.22;
       ctx.fill();
@@ -485,16 +629,35 @@ export const renderMap = (canvas: HTMLCanvasElement, scene: Scene): View => {
       );
       ctx.stroke();
     }
-    const art = abakua ? castleSprite() : barnSprite(place.color, place.level);
-    ctx.drawImage(
-      art,
-      x - size / 2,
-      y - size / 2,
-      size,
-      (size * art.height) / art.width,
-    );
+    if (place.wonder !== undefined) {
+      const wide = size * 1.3;
+      const tall = (wide * WONDER_H) / WONDER_W;
+      const scale = wide / WONDER_W;
+      ctx.save();
+      ctx.translate(x - wide / 2, y + size * 0.5 - tall);
+      ctx.scale(scale, scale);
+      ctx.translate(-STATUE.x, -STATUE.y);
+      drawWonder(
+        ctx,
+        lookOf(world.wonderAt(place.id), now),
+        performance.now() / 1000,
+        true,
+      );
+      ctx.restore();
+    } else {
+      const art = abakua
+        ? castleSprite()
+        : barnSprite(place.color, place.level);
+      ctx.drawImage(
+        art,
+        x - size / 2,
+        y - size / 2,
+        size,
+        (size * art.height) / art.width,
+      );
+    }
     if (place.owner === 'me') {
-      const pole = size * 0.34;
+      const pole = size * (place.wonder === undefined ? 0.34 : 0.68);
       ctx.fillStyle = '#25313d';
       ctx.fillRect(x + pole, y - size * 0.45, 1.5 * px, size * 0.5);
       ctx.fillStyle = '#e21617';
@@ -510,21 +673,10 @@ export const renderMap = (canvas: HTMLCanvasElement, scene: Scene): View => {
         big * 1.08,
       );
     }
-    if (place.wonder !== undefined) {
-      const wide = Math.max(size * 0.95, 30 * px);
-      const tall = (wide * WONDER_H) / WONDER_W;
+    if (place.alliance) {
+      const wide = Math.max(size * 0.42, (far ? 12 : 16) * px);
       ctx.drawImage(
-        wonderSprite(place.wonder, true),
-        x + size * 0.4,
-        y + size * 0.45 - tall,
-        wide,
-        tall,
-      );
-    }
-    if (place.emblem !== undefined) {
-      const wide = Math.max(size * 0.42, 16 * px);
-      ctx.drawImage(
-        emblemSprite(place.emblem),
+        emblemSprite(place.alliance.emblem),
         x - size * 0.95 - wide / 2,
         y - size * 0.85,
         wide,
@@ -550,6 +702,7 @@ export const renderMap = (canvas: HTMLCanvasElement, scene: Scene): View => {
       ctx.fillText(place.name, x, top);
       const more = [
         place.player,
+        place.alliance?.name,
         place.wonder !== undefined && `Underverk nivå ${place.wonder}`,
       ].filter(Boolean) as string[];
       ctx.font = `${11 * px}px sans-serif`;

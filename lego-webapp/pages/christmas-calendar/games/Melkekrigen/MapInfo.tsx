@@ -32,6 +32,12 @@ const MapInfo = ({ world, farm, spot, selected, onDone }: Props) => {
           <span className={styles.ring} style={{ borderColor: RING.player }} />
           Andre spillere
         </li>
+        {world.team?.name && (
+          <li>
+            <span className={styles.ring} style={{ borderColor: RING.mate }} />
+            Alliansen din
+          </li>
+        )}
         <li>
           <span className={styles.ring} style={{ background: '#ffcd28' }} />
           Gullspannet

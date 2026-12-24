@@ -175,3 +175,12 @@ export const emblemSprite = (code: number) => {
     D: second,
   });
 };
+
+/** Alliances that haven't chosen get one each, so they can be told apart */
+export const emblemOf = ({ id, emblem }: { id: number; emblem?: number }) =>
+  emblem ??
+  packEmblem({
+    sign: id % EMBLEMS.length,
+    color: (id * 3) % EMBLEM_COLORS.length,
+    pattern: 0,
+  });

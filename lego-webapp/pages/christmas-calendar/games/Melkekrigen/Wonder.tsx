@@ -2,11 +2,12 @@ import { Button } from '@webkom/lego-bricks';
 import { useId, useState } from 'react';
 import { TextInput } from '~/components/Form';
 import styles from './Melkekrigen.module.css';
-import { wonderSprite } from './buildings';
+import WonderScene from './WonderScene';
 import {
   EMBLEMS,
   EMBLEM_COLORS,
   PATTERNS,
+  emblemOf,
   emblemSprite,
   packEmblem,
   unpackEmblem,
@@ -15,16 +16,15 @@ import { clock, duration, herdText, number, percent } from './format';
 import {
   TEAM_CLOSES,
   TEAM_SIZE,
-  WONDER_HEALTH,
   WONDER_LEVELS,
   WONDER_OPENS,
-  damageLeft,
   herdSize,
   wonderBuildMs,
   wonderCost,
 } from './rules';
 import { urlOf } from './scene';
-import { NAME_LENGTH, wonderNeeds } from './sim';
+import { NAME_LENGTH, nextLevelOf, wonderNeeds } from './sim';
+import { healthOf, lookOf } from './wonderArt';
 import type { Emblem } from './emblem';
 import type { Farm } from './rules';
 import type { Wonder as WonderState } from './sim';
@@ -67,8 +67,7 @@ export const WonderHealth = ({
   wonder: WonderState;
 }) => {
   const { now } = world;
-  const left =
-    1 - damageLeft(wonder.damage, now - wonder.hurtAt) / WONDER_HEALTH;
+  const left = healthOf(wonder, now);
   if (!wonder.level || left >= 1) return null;
   return (
     <div>
@@ -79,9 +78,6 @@ export const WonderHealth = ({
     </div>
   );
 };
-
-const nextLevelOf = (wonder?: WonderState | null) =>
-  wonder ? wonder.level + (wonder.until ? 2 : 1) : 1;
 
 export const NextLevel = ({
   wonder,
@@ -148,9 +144,7 @@ const Building = ({
     : [];
   return (
     <section className={`${styles.panel} ${styles.stack}`}>
-      <div className={styles.colossus}>
-        <img src={urlOf(wonderSprite(wonder?.level ?? 0, true))} alt="" />
-      </div>
+      <WonderScene {...lookOf(wonder, now)} />
       <div className={styles.stack}>
         <div>
           <strong className={styles.name}>Melkeunderverket</strong>
@@ -385,7 +379,7 @@ const Alliance = ({ world, farm }: Props) => {
       <div className={styles.head}>
         <img
           className={styles.bigEmblem}
-          src={urlOf(emblemSprite(team.emblem ?? 0))}
+          src={urlOf(emblemSprite(emblemOf(team)))}
           alt=""
         />
         <strong className={styles.name}>{team.name}</strong>
@@ -397,7 +391,7 @@ const Alliance = ({ world, farm }: Props) => {
       </div>
       {styling && (
         <EmblemPicker
-          code={team.emblem ?? 0}
+          code={emblemOf(team)}
           onSave={(code) => {
             world.act(['emblem', farm.id, code]);
             setStyling(false);
