@@ -15,12 +15,12 @@ import { clock, duration, herdText, number, percent } from './format';
 import {
   TEAM_CLOSES,
   TEAM_SIZE,
-  WONDER_BUILD_MS,
   WONDER_HEALTH,
   WONDER_LEVELS,
   WONDER_OPENS,
   damageLeft,
   herdSize,
+  wonderBuildMs,
   wonderCost,
 } from './rules';
 import { urlOf } from './scene';
@@ -103,7 +103,11 @@ export const NextLevel = ({
             <strong className={styles.time}>{duration(left)}</strong>
           </span>
           <div className={`${styles.meter} ${styles.construction}`}>
-            <span style={{ width: `${(1 - left / WONDER_BUILD_MS) * 100}%` }} />
+            <span
+              style={{
+                width: `${Math.max(0, 1 - left / wonderBuildMs(next - 1)) * 100}%`,
+              }}
+            />
           </div>
         </div>
       )}

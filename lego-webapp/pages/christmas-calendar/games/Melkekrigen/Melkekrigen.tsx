@@ -127,7 +127,7 @@ const Melkekrigen = ({ onComplete }: Props) => {
   const homeY = farm?.y;
   useEffect(() => {
     if (homeX !== undefined && homeY !== undefined) {
-      setFocus({ x: homeX, y: homeY });
+      setFocus((old) => old ?? { x: homeX, y: homeY });
     }
   }, [homeX, homeY]);
 
@@ -167,7 +167,7 @@ const Melkekrigen = ({ onComplete }: Props) => {
           news={(world.me?.reports ?? [])
             .filter((r) => r.at > seen)
             .slice(0, 3)
-            .map(reportTitle)}
+            .map((r) => reportTitle(world, r))}
           onStart={() => {
             setStarted(true);
             if (world.me) return;
@@ -193,15 +193,19 @@ const Melkekrigen = ({ onComplete }: Props) => {
   const ownSelected = selected === farm.id;
   const perMinute = income(farm);
 
-  const chooseFarm = (id: string) => {
-    setPlacing(null);
-    setFarmId(id);
-    if (view === 'map') setSelected(id);
+  const focusOn = (id: string) => {
     const home = farms.find((f) => f.id === id);
     if (home) setFocus({ x: home.x, y: home.y });
   };
+  const chooseFarm = (id: string) => {
+    setPlacing(null);
+    setFarmId(id);
+    if (view === 'farm') focusOn(id);
+    else if (ownSelected) setSelected(id);
+  };
   const goHome = (id: string) => {
     chooseFarm(id);
+    focusOn(id);
     setSelected(null);
     setSpot(null);
     setView('farm');

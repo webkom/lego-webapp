@@ -14,7 +14,6 @@ import {
   SETTLER_SPEED,
   TEAM_CLOSES,
   TEAM_SIZE,
-  WONDER_BUILD_MS,
   WONDER_HEALTH,
   WONDER_LEVELS,
   WONDER_NEWS,
@@ -45,6 +44,7 @@ import {
   tooClose,
   trainMs,
   travelMs,
+  wonderBuildMs,
   wonderCost,
 } from './rules';
 import { canBuildOn } from './terrain';
@@ -74,6 +74,8 @@ export type Raid = {
   milk?: number;
   /** Level of the Fjøs they left, decides how much they carry */
   dairy?: number;
+  /** The dead leave the stall at once. Not so for attacks from before this rule */
+  free?: boolean;
   /** Going to the wonder of someone else in the alliance */
   ally?: boolean;
   sent: number;
@@ -96,6 +98,8 @@ export type Raid = {
 
 export type Intel = {
   target: string;
+  /** Who scouted, if it was someone else in the alliance */
+  by?: number;
   at: number;
   milk: number;
   cows: Herd;
@@ -110,6 +114,8 @@ export type Report = {
   name: string;
   /** The farm it was about, to find it on the map */
   place?: string;
+  /** Which of my farms someone attacked or scouted */
+  farm?: string;
   won: boolean;
   loot: number;
   lost: Herd;
@@ -199,12 +205,16 @@ export type Action =
   | ['color' | 'decor', string, number]
   | ['place', string, number, number, number]
   | ['scout' | 'help', string, string, ...number[]]
-  | ['raid' | 'milk', string, string, ...number[], 'more']
+  | ['raid', string, string, ...number[], 'free', 'more']
+  | ['milk', string, string, ...number[], 'more']
   | ['barrow', string, string, number]
   | ['settle', string, number, number]
   | ['ally', string, string]
   | ['invite' | 'accept' | 'leave' | 'give' | 'emblem', string, number]
   | ['recall', string];
+
+/** How long a battle is shown */
+export const BATTLE_MS = 13_000;
 
 export const newSim = (): Sim => ({
   time: 0,
@@ -284,7 +294,7 @@ const startLevel = (wonder: Wonder, now: number) => {
   const cost = wonderCost(wonder.level + 1);
   if (wonder.paid < cost) return;
   wonder.paid -= cost;
-  wonder.until = now + WONDER_BUILD_MS;
+  wonder.until = now + wonderBuildMs(wonder.level + 1);
 };
 
 export const byWonder = (a: Team, b: Team) =>
@@ -319,6 +329,10 @@ const report = (player: Player, entry: Report) => {
   player.reports = [entry, ...player.reports].slice(0, MAX_REPORTS);
 };
 
+/** The cows that are still alive, as far as the stall knows */
+export const aliveIn = ({ cows, free, result }: Raid) =>
+  free && result ? subHerd(cows, result.lost) : cows;
+
 export const freeRoom = (sim: Sim, farm: Farm) =>
   Math.max(
     0,
@@ -331,7 +345,7 @@ export const freeRoom = (sim: Sim, farm: Farm) =>
             !(raid.ally && raid.kind === 'help') &&
             (raid.kind === 'help' ? raid.target : raid.farm) === farm.id,
         )
-        .reduce((sum, raid) => sum + herdSize(raid.cows), 0),
+        .reduce((sum, raid) => sum + herdSize(aliveIn(raid)), 0),
   );
 
 export const barrowOut = (sim: Sim, farm: Farm) =>
@@ -516,6 +530,7 @@ const arrive = (sim: Sim, raid: Raid, player: Player, now: number) => {
           kind: 'caught',
           name: player.name,
           place: raid.farm,
+          farm: raid.target,
           won: true,
           loot: 0,
           lost: herd(),
@@ -587,6 +602,7 @@ const arrive = (sim: Sim, raid: Raid, player: Player, now: number) => {
         kind: 'defence',
         name: player.name,
         place: raid.farm,
+        farm: raid.target,
         won: !battle.won,
         loot: battle.loot,
         lost: battle.killed,
@@ -597,8 +613,10 @@ const arrive = (sim: Sim, raid: Raid, player: Player, now: number) => {
     }
   }
 
+  const walk = raid.arrive - raid.sent;
+  const allDead = herdSize(battle.lost) === herdSize(raid.cows);
   raid.result = {
-    home: now + raid.arrive - raid.sent,
+    home: now + (raid.free && allDead ? Math.min(walk, BATTLE_MS) : walk),
     lost: battle.lost,
     loot: battle.loot,
     fence: farm.fence,
@@ -954,6 +972,7 @@ export const apply = (sim: Sim, entry: Entry) => {
       cows,
       milk,
       ...(dairy && { dairy }),
+      ...(kind === 'raid' && action.at(-2) === 'free' && { free: true }),
       ...(ally && { ally: true }),
       sent: at,
       arrive:

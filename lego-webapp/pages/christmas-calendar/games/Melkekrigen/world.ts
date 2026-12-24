@@ -4,13 +4,16 @@ import {
   NPCS,
   WONDER_LEVELS,
   herd,
+  herdSize,
   newFarm,
   npcTier,
   settle,
 } from './rules';
 import { hide, hideText, seal, show, showText, unseal } from './seal';
 import {
+  BATTLE_MS,
   advance,
+  aliveIn,
   allyWonder,
   isLocked,
   apply,
@@ -29,17 +32,16 @@ import {
   wonderAt,
 } from './sim';
 import type { Farm, Herd } from './rules';
-import type { Action, Entry, Player, Raid, Sim, Team } from './sim';
+import type { Action, Entry, Player, Raid, Report, Sim, Team } from './sim';
 import type { Vec } from '../engine/math';
 import type { ActionLog } from '../engine/relay';
 
 const GAME = 'melkekrigen';
 /** Raise it when the rules change, so open tabs are told to reload */
-const VERSION = 3;
+const VERSION = 4;
 const GUEST_KEY = 'melkekrigen-gjest';
 const REFRESH_EVERY_MS = 20_000;
 const NEWS_DELAY_MS = 250;
-const BATTLE_MS = 13_000;
 
 export type Place = {
   id: string;
@@ -97,8 +99,17 @@ const later = (a: string, b: string | null) => {
   return aMs > bMs || (aMs === bMs && aSeq > bSeq);
 };
 
-const rankLevels = (sim: Sim) =>
-  Object.values(sim.players)
+/** Those who are even share a number, and the next one skips: 1, 1, 3 */
+const withRank = <T>(list: T[], even: (a: T, b: T) => boolean) => {
+  let rank = 1;
+  return list.map((item, i) => {
+    if (i && !even(list[i - 1], item)) rank = i + 1;
+    return { ...item, rank };
+  });
+};
+
+const rankLevels = (sim: Sim) => {
+  const list = Object.values(sim.players)
     .map(({ uid, name, farms, grewAt }) => ({
       uid,
       name,
@@ -109,18 +120,25 @@ const rankLevels = (sim: Sim) =>
         .reduce((sum, level) => sum + level, 0),
     }))
     .sort((a, b) => b.levels - a.levels || a.grewAt - b.grewAt);
+  return withRank(list, (a, b) => a.levels === b.levels);
+};
 
 /** Only the order. How much each one has is for the scouts to find out */
-const rankMilk = (sim: Sim, now: number) =>
-  Object.values(sim.players)
+const rankMilk = (sim: Sim, now: number) => {
+  const list = Object.values(sim.players)
     .map(({ uid, name, farms }) => ({
       uid,
       name,
       place: farms[0].id,
-      milk: farms.reduce((sum, farm) => sum + settle(farm, now).milk, 0),
+      milk: Math.floor(
+        farms.reduce((sum, farm) => sum + settle(farm, now).milk, 0),
+      ),
     }))
-    .sort((a, b) => b.milk - a.milk || a.uid - b.uid)
-    .map(({ uid, name, place }) => ({ uid, name, place, levels: null }));
+    .sort((a, b) => b.milk - a.milk || a.uid - b.uid);
+  return withRank(list, (a, b) => a.milk === b.milk).map(
+    ({ uid, name, place, rank }) => ({ uid, name, place, rank, levels: null }),
+  );
+};
 
 /** Milk, building time and cows are only for the alliance itself */
 const visibleTeam = (team: Team, uid: number): Team => {
@@ -172,6 +190,16 @@ const visibleRaid = (
   return [raid.result ? raid : blank];
 };
 
+/** What the alliance has scouted, only the newest from each farm */
+const sharedIntel = (sim: Sim, uid: number, team?: Team) => {
+  const all = (team?.members ?? [uid]).flatMap((id) =>
+    sim.players[id].intel.map((i) => (id === uid ? i : { ...i, by: id })),
+  );
+  return all.filter(
+    (i) => !all.some((o) => o.target === i.target && o.at > i.at),
+  );
+};
+
 /** The world without anything this player shouldn't know */
 const visibleTo = (sim: Sim, uid: number, now: number): Sim => {
   const mine = new Set(sim.players[uid]?.farms.map((f) => f.id));
@@ -192,6 +220,7 @@ const visibleTo = (sim: Sim, uid: number, now: number): Sim => {
           ? {
               ...player,
               farms: player.farms.map((farm) => settle(farm, now)),
+              intel: sharedIntel(sim, uid, own),
             }
           : {
               uid: player.uid,
@@ -230,6 +259,8 @@ export class World {
   /** Someone is playing a newer version */
   outdated = false;
   private said: Said[] = [];
+  private history = new Map<string, Report>();
+  private latest: Report[] = [];
   synced: boolean;
   private log = hide(newSim());
   private last: string | null = null;
@@ -390,8 +421,28 @@ export class World {
 
   private replay(entries: Entry[]) {
     const sim = show(this.log) as Sim;
-    entries.forEach((entry) => apply(sim, entry));
+    entries.forEach((entry) => {
+      apply(sim, entry);
+      this.keepReports(sim.players[this.uid]?.reports);
+    });
     this.log = hide(sim);
+  }
+
+  /** The game itself only remembers the last few */
+  private keepReports(latest: Report[] = []) {
+    if (latest === this.latest) return;
+    this.latest = latest;
+    [...latest].reverse().forEach((r) => {
+      this.history.set(`${r.id}-${r.kind}`, r);
+    });
+  }
+
+  /** Everything that has happened to this player, newest first */
+  get reports(): Report[] {
+    const fresh = (this.me?.reports ?? []).filter(
+      (r) => !this.history.has(`${r.id}-${r.kind}`),
+    );
+    return [...fresh, ...[...this.history.values()].reverse()];
   }
 
   private receive({ game, now, more, entries }: ActionLog) {
@@ -516,8 +567,13 @@ export class World {
 
   get teams() {
     const won = (team: Team) => Number(this.isWinner(team));
-    return [...this.view.teams].sort(
+    const list = [...this.view.teams].sort(
       (a, b) => won(b) - won(a) || byWonder(a, b),
+    );
+    return withRank(
+      list,
+      (a, b) =>
+        won(a) === won(b) && (a.wonder?.level ?? 0) === (b.wonder?.level ?? 0),
     );
   }
 
@@ -603,6 +659,10 @@ export class World {
     return this.pail.place === id && !this.pail.coming;
   }
 
+  farmName(id?: string) {
+    return this.places.find((p) => p.id === id)?.name ?? 'en gård';
+  }
+
   placeName(id: string) {
     const place = this.places.find((p) => p.id === id);
     if (!place) return 'Ukjent';
@@ -610,7 +670,10 @@ export class World {
   }
 
   get raids() {
-    return this.view.raids.filter((raid) => raid.uid === this.uid);
+    return this.view.raids.filter(
+      (raid) =>
+        raid.uid === this.uid && !(raid.free && !herdSize(aliveIn(raid))),
+    );
   }
 
   /** Milk and cows the others in the alliance have sent to the wonder */
@@ -649,7 +712,7 @@ export class World {
       mine: own,
       title: own
         ? `Angriper ${this.placeName(raid.target)}...`
-        : `${this.view.players[raid.uid].name} angriper ${place?.name}...`,
+        : `${this.view.players[raid.uid].name} fra ${this.farmName(raid.farm)} angriper ${place?.name}...`,
       won: report.won,
       loot: report.loot,
       attackers: raid.cows,

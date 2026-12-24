@@ -74,7 +74,7 @@ const TargetPanel = ({
     const herds = COW_IDS.map((cow) => cows[cow]);
     world.act(
       kind === 'raid'
-        ? [kind, farm.id, target.id, ...herds, 'more']
+        ? [kind, farm.id, target.id, ...herds, 'free', 'more']
         : [kind, farm.id, target.id, ...herds],
     );
     setChosen(herd());
@@ -113,7 +113,8 @@ const TargetPanel = ({
               {Math.ceil(defenceOf(intel))}.
             </p>
             <p className={styles.note}>
-              Speidet for {duration(now - intel.at)} siden
+              Speidet{intel.by && ` av ${world.playerName(intel.by)}`} for{' '}
+              {duration(now - intel.at)} siden
             </p>
           </>
         ) : mate ? (

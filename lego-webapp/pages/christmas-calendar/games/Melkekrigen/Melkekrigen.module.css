@@ -1050,10 +1050,15 @@
 
 .reports {
   gap: var(--spacing-lg);
+  margin: var(--spacing-md) 0;
 }
 
 .reports li {
   align-items: flex-start;
+}
+
+.reports li strong {
+  display: block;
 }
 
 .reports li > div > button {

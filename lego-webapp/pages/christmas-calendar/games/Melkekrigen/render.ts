@@ -21,6 +21,7 @@ import {
   dist,
   herdSize,
 } from './rules';
+import { aliveIn } from './sim';
 import { landAt, landPicture } from './terrain';
 import type { Cow } from './rules';
 import type { Place, World } from './world';
@@ -642,7 +643,7 @@ export const renderMap = (canvas: HTMLCanvasElement, scene: Scene): View => {
     }
 
     const cows = COW_IDS.flatMap((cow) =>
-      Array.from({ length: raid.cows[cow] }, () => cow),
+      Array.from({ length: aliveIn(raid)[cow] }, () => cow),
     ).reverse();
     const across = Math.ceil(Math.sqrt(cows.length));
     const gap = Math.min(size * 0.95, Math.max(220, 50 * px) / across);

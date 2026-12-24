@@ -20,7 +20,6 @@ const NPC_RECOVERY_MS = 30 * 60_000;
 /** 25 December at 10:00 */
 export const WONDER_OPENS = Date.UTC(2026, 11, 25, 9);
 export const WONDER_LEVELS = 15;
-export const WONDER_BUILD_MS = 4 * 3_600_000;
 export const WONDER_HEALTH = 40_000;
 const WONDER_REPAIR_MS = 4 * 3_600_000;
 const WONDER_DEFENCE = 1.25;
@@ -286,6 +285,10 @@ export const defenceOf = (
   fenceBonus(farm.fence) *
   boost(farm.decor, 'defence') *
   (farm.wonder ? WONDER_DEFENCE : 1);
+
+/** From 1 to 3 hours, 40 hours for all of them */
+export const wonderBuildMs = (level: number) =>
+  Math.min(3, 0.5 + level / 2) * 3_600_000;
 
 /** From 480 000 to 2.2 million, about 20 million for all of them */
 export const wonderCost = (level: number) =>

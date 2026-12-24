@@ -13,6 +13,7 @@ import {
   COW_IDS,
   DECOR,
   DECOR_SPOTS,
+  MAX_LEVEL,
   MAX_STALLS,
   attackOf,
   barnRoom,
@@ -30,7 +31,7 @@ import {
   carryOf,
   herd,
 } from './rules';
-import { MAX_QUEUE } from './sim';
+import { MAX_QUEUE, aliveIn } from './sim';
 import type { Bonus, Building, Cow, Farm } from './rules';
 import type { World } from './world';
 
@@ -100,12 +101,16 @@ export const BuildingSection = ({
             <div className={styles.stack}>
               <div>
                 <strong className={styles.name}>
-                  {id === 'barn' && stalls > 1
-                    ? `${name} ${stalls} av ${MAX_STALLS}`
-                    : name}
+                  {id === 'barn' ? `${name} ${stalls} av ${MAX_STALLS}` : name}
                 </strong>
                 <span className={styles.level}>nivå {level}</span>
                 <span className={styles.note}>{desc}</span>
+                {id === 'barn' && stalls < MAX_STALLS && (
+                  <span className={styles.note}>
+                    Hver gård kan ha {MAX_STALLS} staller. Du kan bygge en ny
+                    når denne er på nivå {MAX_LEVEL}.
+                  </span>
+                )}
               </div>
               <span>
                 {value(farm)}
@@ -317,7 +322,7 @@ export const CowSection = ({ world, farm }: SectionProps) => {
   const away = (cow: Cow) =>
     world.raids
       .filter((r) => (r.kind === 'help' ? r.target : r.farm) === farm.id)
-      .reduce((sum, r) => sum + r.cows[cow], 0);
+      .reduce((sum, r) => sum + aliveIn(r)[cow], 0);
   return (
     <section className={styles.stack}>
       <div className={`${styles.panel} ${styles.stack}`}>

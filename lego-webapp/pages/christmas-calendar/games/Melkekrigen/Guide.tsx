@@ -131,7 +131,7 @@ const PAGES: { title: string; text: string; draw: Draw }[] = [
   },
   {
     title: 'Underverket er kommet',
-    text: 'Bygg alene eller i en allianse på opptil 7. Du kan bygge fra 25. desember kl. 10:00. Lever melk for å bygge nivåene, og forsvar gården, for angrep kan rive det ned igjen. Først til nivå 15 vinner, men spillet fortsetter.',
+    text: 'Bygg alene eller i en allianse på opptil 7. Du kan bygge fra 25. desember kl. 10:00. Lever melk for å bygge nivåene, og forsvar gården, for angrep kan rive det ned igjen. Først til nivå 15 vinner, men du kan fortsette å spille hvis du vil.',
     draw: (ctx, w, now) => {
       const level = Math.min(15, Math.floor((now % 10) * 2));
       ctx.drawImage(wonderSprite(level), w / 2 - 36, 3, 72, 95);

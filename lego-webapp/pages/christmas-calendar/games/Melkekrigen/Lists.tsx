@@ -6,12 +6,13 @@ import { clock, duration, herdText, number, percent } from './format';
 import { barrowSprite, cowSprite, pailSprite, settlerSprite } from './render';
 import { COW_IDS, WONDER_HEALTH, WONDER_LEVELS } from './rules';
 import { urlOf } from './scene';
+import { aliveIn } from './sim';
 import type { Raid, Report } from './sim';
 import type { World } from './world';
 
 const raidPicture = (raid: Raid) => {
   if (raid.kind === 'settle') return urlOf(settlerSprite());
-  const cow = [...COW_IDS].reverse().find((id) => raid.cows[id] > 0);
+  const cow = [...COW_IDS].reverse().find((id) => aliveIn(raid)[id] > 0);
   return urlOf(cow ? cowSprite(cow) : barrowSprite(raid.milk ?? 0));
 };
 
@@ -31,7 +32,8 @@ export const Movements = ({
       {incoming.map((raid) => (
         <div key={raid.id} className={styles.alarm}>
           <strong>
-            {raid.name} angriper {world.placeName(raid.target)}
+            {raid.name} fra {world.farmName(raid.farm)} angriper{' '}
+            {world.placeName(raid.target)}
           </strong>
           <span className={styles.time}>{duration(raid.arrive - now)}</span>
           {world.allyWonder(raid.target) ? (
@@ -120,16 +122,18 @@ export const Movements = ({
   );
 };
 
-export const reportTitle = (r: Report) => {
+export const reportTitle = (world: World, r: Report) => {
+  const from = `${r.name} fra ${world.farmName(r.place)}`;
+  const mine = world.farmName(r.farm);
   if (r.broke) {
     return r.kind === 'defence'
-      ? `${r.name} rev ned et nivå av Melkeunderverket`
+      ? `${from} rev ned et nivå av Melkeunderverket på ${mine}`
       : `Du rev ned et nivå av Melkeunderverket hos ${r.name}`;
   }
   if (r.pail) {
     const milk = r.loot ? ` og ${number(r.loot)} melk` : '';
     return r.kind === 'defence'
-      ? `${r.name} tok Gullspannet${milk} fra deg`
+      ? `${from} tok Gullspannet${milk} fra ${mine}`
       : `Du tok Gullspannet${milk} fra ${r.name}`;
   }
   if (r.kind === 'settle') return `${r.name} er bygget`;
@@ -139,58 +143,100 @@ export const reportTitle = (r: Report) => {
       ? `Du speidet på ${r.name}`
       : `Speiderne kom aldri hjem fra ${r.name}`;
   }
-  if (r.kind === 'caught') return `Du stoppet speiderne til ${r.name}`;
+  if (r.kind === 'caught')
+    return `${from} prøvde å speide på ${mine}, men ble stoppet`;
   if (r.kind === 'defence') {
-    if (r.loot) return `${r.name} stjal ${number(r.loot)} melk fra deg`;
+    if (r.loot) return `${from} stjal ${number(r.loot)} melk fra ${mine}`;
     return r.won
-      ? `Du stoppet angrepet fra ${r.name}`
-      : `${r.name} vant over kuene dine, men fant ingen melk`;
+      ? `${from} angrep ${mine}, men ble stoppet`
+      : `${from} vant over kuene på ${mine}, men fant ingen melk`;
   }
   if (!r.won) return `Du tapte mot ${r.name}`;
   return `Du stjal ${number(r.loot)} melk fra ${r.name}`;
 };
 
+const REPORTS_PER_PAGE = 10;
+
 export const Reports = ({ world, onShow }: ShowProps) => {
-  const reports = world.me?.reports ?? [];
-  if (!reports.length) return <p>Ingen hendelser ennå.</p>;
+  const [others, setOthers] = useState(false);
+  const [page, setPage] = useState(0);
+  const reports = world.reports.filter(
+    (r) => !others || r.kind === 'defence' || r.kind === 'caught',
+  );
+  const pages = Math.max(1, Math.ceil(reports.length / REPORTS_PER_PAGE));
+  const first = page * REPORTS_PER_PAGE;
   return (
-    <ul className={`${styles.list} ${styles.reports}`}>
-      {reports.map((r) => (
-        <li key={`${r.id}-${r.kind}`}>
-          <div>
-            <strong>{reportTitle(r)}</strong>
-            {r.found && (
-              <span className={styles.note}>
-                {number(r.found.milk)} melk, {herdText(r.found.cows)}
-                {r.found.wonder !== undefined &&
-                  `. Melkeunderverket er på nivå ${r.found.wonder}`}
-              </span>
-            )}
-            {r.kind === 'scout' && !r.won && (
-              <span className={styles.note}>Du sendte for få speidere.</span>
-            )}
-            {(r.kind === 'raid' || r.kind === 'defence') && (
-              <span className={styles.note}>
-                Du mistet {herdText(r.lost)}. Motstanderen mistet{' '}
-                {herdText(r.killed)}.
-              </span>
-            )}
-            {r.damage && !r.broke && (
-              <span className={styles.note}>
-                Melkeunderverket mistet {percent(r.damage / WONDER_HEALTH)}{' '}
-                styrke.
-              </span>
-            )}
-            {r.place && (
-              <Button size="small" onPress={() => onShow(r.place!)}>
-                Vis på kartet
-              </Button>
-            )}
-          </div>
-          <span className={styles.time}>{clock(r.at)}</span>
-        </li>
-      ))}
-    </ul>
+    <>
+      <div className={styles.sections}>
+        {[false, true].map((only) => (
+          <Button
+            key={String(only)}
+            dark={others === only}
+            aria-pressed={others === only}
+            onPress={() => {
+              setOthers(only);
+              setPage(0);
+            }}
+          >
+            {only ? 'Fra andre' : 'Alle'}
+          </Button>
+        ))}
+      </div>
+      {!reports.length && <p>Ingen hendelser ennå.</p>}
+      <ul className={`${styles.list} ${styles.reports}`}>
+        {reports.slice(first, first + REPORTS_PER_PAGE).map((r) => (
+          <li key={`${r.id}-${r.kind}`}>
+            <div>
+              <strong>{reportTitle(world, r)}</strong>
+              {r.found && (
+                <span className={styles.note}>
+                  {number(r.found.milk)} melk, {herdText(r.found.cows)}
+                  {r.found.wonder !== undefined &&
+                    `. Melkeunderverket er på nivå ${r.found.wonder}`}
+                </span>
+              )}
+              {r.kind === 'scout' && !r.won && (
+                <span className={styles.note}>Du sendte for få speidere.</span>
+              )}
+              {(r.kind === 'raid' || r.kind === 'defence') && (
+                <span className={styles.note}>
+                  Du mistet {herdText(r.lost)}. Motstanderen mistet{' '}
+                  {herdText(r.killed)}.
+                </span>
+              )}
+              {r.damage && !r.broke && (
+                <span className={styles.note}>
+                  Melkeunderverket mistet {percent(r.damage / WONDER_HEALTH)}{' '}
+                  styrke.
+                </span>
+              )}
+              {r.place && (
+                <Button size="small" onPress={() => onShow(r.place!)}>
+                  Vis på kartet
+                </Button>
+              )}
+            </div>
+            <span className={styles.time}>{clock(r.at)}</span>
+          </li>
+        ))}
+      </ul>
+      {pages > 1 && (
+        <div className={styles.guideNav}>
+          <Button disabled={!page} onPress={() => setPage(page - 1)}>
+            Nyere
+          </Button>
+          <span>
+            Side {page + 1} av {pages}
+          </span>
+          <Button
+            disabled={page + 1 >= pages}
+            onPress={() => setPage(page + 1)}
+          >
+            Eldre
+          </Button>
+        </div>
+      )}
+    </>
   );
 };
 
@@ -211,7 +257,7 @@ const WonderRanking = ({ world, onShow }: ShowProps) => {
   if (!teams.length) return <p>Ingen har laget en allianse ennå.</p>;
   return (
     <ol className={styles.teams}>
-      {teams.map((team, i) => {
+      {teams.map((team) => {
         const level = team.wonder?.level ?? 0;
         return (
           <li key={team.id}>
@@ -222,7 +268,7 @@ const WonderRanking = ({ world, onShow }: ShowProps) => {
             </span>
             <div>
               <strong className={styles.name}>
-                {i + 1}. {world.teamName(team)}
+                {team.rank}. {world.teamName(team)}
               </strong>
               {world.isWinner(team) && (
                 <strong className={styles.won}>Vant</strong>
@@ -280,7 +326,6 @@ export const Ranking = ({ world, onShow }: ShowProps) => {
       ) : (
         <ol className={styles.list}>
           {rows
-            .map((row, i) => ({ ...row, rank: i + 1 }))
             .filter((row) => row.rank <= 20 || row.uid === world.uid)
             .map((row) => (
               <li
