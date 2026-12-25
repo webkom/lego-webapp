@@ -40,7 +40,7 @@ import type { ActionLog } from '../engine/relay';
 
 const GAME = 'melkekrigen';
 /** Raise it when the rules change, so open tabs are told to reload */
-const VERSION = 4;
+const VERSION = 5;
 const GUEST_KEY = 'melkekrigen-gjest';
 const REFRESH_EVERY_MS = 20_000;
 const NEWS_DELAY_MS = 250;

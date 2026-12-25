@@ -14,7 +14,6 @@ import {
   SETTLER_SPEED,
   TEAM_CLOSES,
   TEAM_SIZE,
-  WONDER_HEALTH,
   WONDER_LEVELS,
   WONDER_NEWS,
   WONDER_OPENS,
@@ -46,6 +45,7 @@ import {
   travelMs,
   wonderBuildMs,
   wonderCost,
+  wonderHealth,
 } from './rules';
 import { canBuildOn } from './terrain';
 import type { Battle, Farm, Herd, NpcHit } from './rules';
@@ -122,7 +122,7 @@ export type Report = {
   killed: Herd;
   found?: { milk: number; cows: Herd; wonder?: number };
   pail?: boolean;
-  /** Damage to Melkeunderverket, and whether it lost a level */
+  /** How much of its health Melkeunderverket lost, from 0 to 1, and whether it lost a level */
   damage?: number;
   broke?: boolean;
 };
@@ -552,10 +552,13 @@ const arrive = (sim: Sim, raid: Raid, player: Player, now: number) => {
     pail = hasPail && battle.won && herdSize(battle.lost) < herdSize(raid.cows);
     if (wonder?.level && battle.won) {
       const decor = player.farms.find((f) => f.id === raid.farm)?.decor;
-      damage = Math.floor(attackOf(subHerd(raid.cows, battle.lost), decor));
-      wonder.damage = damageLeft(wonder.damage, now - wonder.hurtAt) + damage;
+      const hit = Math.floor(attackOf(subHerd(raid.cows, battle.lost), decor));
+      const health = wonderHealth(wonder.level);
+      damage = hit / health;
+      wonder.damage =
+        damageLeft(wonder.damage, now - wonder.hurtAt, wonder.level) + hit;
       wonder.hurtAt = now;
-      broke = wonder.damage >= WONDER_HEALTH;
+      broke = wonder.damage >= health;
       if (broke) {
         wonder.level--;
         wonder.damage = 0;

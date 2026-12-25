@@ -20,7 +20,6 @@ const NPC_RECOVERY_MS = 30 * 60_000;
 /** 25 December at 10:00 */
 export const WONDER_OPENS = Date.UTC(2026, 11, 25, 9);
 export const WONDER_LEVELS = 15;
-export const WONDER_HEALTH = 40_000;
 const WONDER_REPAIR_MS = 4 * 3_600_000;
 const WONDER_DEFENCE = 1.25;
 export const TEAM_SIZE = 7;
@@ -286,17 +285,27 @@ export const defenceOf = (
   boost(farm.decor, 'defence') *
   (farm.wonder ? WONDER_DEFENCE : 1);
 
-/** From 1 to 3 hours, 40 hours for all of them */
+/** 10 minutes, 15 from level 10, and 20, 25 and 30 for the last three */
 export const wonderBuildMs = (level: number) =>
-  Math.min(3, 0.5 + level / 2) * 3_600_000;
+  (level < 10 ? 10 : Math.max(15, 5 * level - 45)) * 60_000;
 
-/** From 480 000 to 2.2 million, about 20 million for all of them */
-export const wonderCost = (level: number) =>
-  480_000 + Math.round(((level - 1) * 12_800) / 105) * 1000;
+/** In thousands, 20 million for all of them */
+const WONDER_COSTS = [
+  300, 400, 500, 600, 700, 800, 900, 1000, 1150, 1300, 1500, 1750, 2100, 2900,
+  4100,
+];
+export const wonderCost = (level: number) => WONDER_COSTS[level - 1] * 1000;
+
+/** From 20 000 at level 1 to 30 000 at level 15 */
+export const wonderHealth = (level: number) =>
+  20_000 + Math.round(((level - 1) * 100) / 14) * 100;
 
 /** What is left of the damage, which repairs itself */
-export const damageLeft = (damage: number, since: number) =>
-  Math.max(0, damage - Math.floor((WONDER_HEALTH * since) / WONDER_REPAIR_MS));
+export const damageLeft = (damage: number, since: number, level: number) =>
+  Math.max(
+    0,
+    damage - Math.floor((wonderHealth(level) * since) / WONDER_REPAIR_MS),
+  );
 
 const upgradeCost = (level: number) =>
   level >= MAX_LEVEL

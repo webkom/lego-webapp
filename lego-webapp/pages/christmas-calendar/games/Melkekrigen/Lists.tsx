@@ -4,7 +4,7 @@ import styles from './Melkekrigen.module.css';
 import { emblemOf, emblemSprite } from './emblem';
 import { clock, duration, herdText, number, percent } from './format';
 import { barrowSprite, cowSprite, pailSprite, settlerSprite } from './render';
-import { COW_IDS, WONDER_HEALTH, WONDER_LEVELS } from './rules';
+import { COW_IDS, WONDER_LEVELS } from './rules';
 import { urlOf } from './scene';
 import { aliveIn } from './sim';
 import type { Raid, Report } from './sim';
@@ -206,8 +206,7 @@ export const Reports = ({ world, onShow }: ShowProps) => {
               )}
               {r.damage && !r.broke && (
                 <span className={styles.note}>
-                  Melkeunderverket mistet {percent(r.damage / WONDER_HEALTH)}{' '}
-                  styrke.
+                  Melkeunderverket mistet {percent(r.damage)} styrke.
                 </span>
               )}
               {r.place && (

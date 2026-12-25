@@ -1,7 +1,7 @@
 import { paint } from '../engine/sprites';
 import { WONDER_H, WONDER_W, wonderSprite } from './buildings';
 import { cowSprite } from './render';
-import { WONDER_HEALTH, WONDER_LEVELS, damageLeft, wonderCost } from './rules';
+import { WONDER_LEVELS, damageLeft, wonderCost, wonderHealth } from './rules';
 import { bucket } from './scene';
 import { nextLevelOf, wonderNeeds } from './sim';
 import type { Wonder } from './sim';
@@ -26,7 +26,9 @@ export type WonderLook = {
 };
 
 export const healthOf = (wonder: Wonder, now: number) =>
-  1 - damageLeft(wonder.damage, now - wonder.hurtAt) / WONDER_HEALTH;
+  1 -
+  damageLeft(wonder.damage, now - wonder.hurtAt, wonder.level) /
+    wonderHealth(wonder.level);
 
 export const lookOf = (
   wonder: Wonder | null | undefined,
