@@ -1,5 +1,5 @@
 import { Button } from '@webkom/lego-bricks';
-import { useId, useState } from 'react';
+import { Fragment, useId, useState } from 'react';
 import { TextInput } from '~/components/Form';
 import styles from './Melkekrigen.module.css';
 import WonderScene from './WonderScene';
@@ -18,7 +18,10 @@ import {
   TEAM_SIZE,
   WONDER_LEVELS,
   WONDER_OPENS,
+  defenceOf,
   herdSize,
+  income,
+  tankRoom,
   wonderBuildMs,
   wonderCost,
 } from './rules';
@@ -68,7 +71,7 @@ export const WonderHealth = ({
 }) => {
   const { now } = world;
   const left = healthOf(wonder, now);
-  if (!wonder.level || left >= 1) return null;
+  if (!wonder.level) return null;
   return (
     <div>
       <span>Styrke: {percent(Math.max(0.01, left))}</span>
@@ -76,6 +79,44 @@ export const WonderHealth = ({
         <span style={{ width: `${left * 100}%` }} />
       </div>
     </div>
+  );
+};
+
+/** What only the alliance gets to know about the farm with Melkeunderverket */
+export const WonderStatus = ({ world }: { world: World }) => {
+  const farm = world.wonderFarm;
+  const wonder = world.team?.wonder;
+  if (!farm || !wonder) return null;
+  const tank = tankRoom(farm);
+  const host = Number(farm.id.split('-')[0]);
+  const helpers = Object.entries(wonder.guests)
+    .map(([uid, cows]) => ({ uid: Number(uid), cows }))
+    .filter(({ cows }) => herdSize(cows) > 0);
+  return (
+    <dl className={styles.battleFacts}>
+      <dt>Forsvar</dt>
+      <dd>{number(Math.ceil(defenceOf(world.defended(farm))))}</dd>
+      <dt>Gjerde</dt>
+      <dd>Nivå {farm.fence}</dd>
+      <dt>Melketank</dt>
+      <dd>
+        {number(farm.milk)} av {number(tank)}
+        <div className={`${styles.meter} ${styles.delivered}`}>
+          <span style={{ width: `${Math.min(1, farm.milk / tank) * 100}%` }} />
+        </div>
+      </dd>
+      <dd className={styles.fallen}>
+        {farm.milk >= tank
+          ? 'Tanken er full'
+          : `Full om ${duration(((tank - farm.milk) / income(farm)) * 60_000)}`}
+      </dd>
+      {[{ uid: host, cows: farm.cows }, ...helpers].map(({ uid, cows }) => (
+        <Fragment key={uid}>
+          <dt>{world.playerName(uid)}</dt>
+          <dd>{herdText(cows)}</dd>
+        </Fragment>
+      ))}
+    </dl>
   );
 };
 
@@ -139,9 +180,6 @@ const Building = ({
   const needs = wonder ? wonderNeeds(wonder) : wonderCost(1);
   const next = nextLevelOf(wonder);
   const here = wonder?.farm === farm.id;
-  const mates = wonder
-    ? Object.values(wonder.guests).filter((h) => herdSize(h) > 0)
-    : [];
   return (
     <section className={`${styles.panel} ${styles.stack}`}>
       <WonderScene {...lookOf(wonder, now)} />
@@ -192,12 +230,7 @@ const Building = ({
             )}
           </>
         )}
-        {mates.length > 0 && (
-          <span className={styles.note}>
-            {mates.reduce((sum, h) => sum + herdSize(h), 0)} kuer fra andre i
-            alliansen forsvarer gården
-          </span>
-        )}
+        <WonderStatus world={world} />
         {guests && herdSize(guests) > 0 && (
           <div>
             <span>Dine kuer der: {herdText(guests)}</span>

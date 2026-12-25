@@ -18,6 +18,7 @@ import {
   BATTLE_MS,
   WONDER_BATTLE_MS,
   advance,
+  allFarms,
   aliveIn,
   allyWonder,
   isLocked,
@@ -270,14 +271,18 @@ const visibleTo = (sim: Sim, uid: number, now: number): Sim => {
               grewAt: 0,
               reports: [],
               intel: [],
-              farms: player.farms.map((farm) => ({
-                ...newFarm(farm.id, farm.name, farm, now, 0),
-                dairy: farm.dairy,
-                color: farm.color,
-                decor: farm.decor,
-                spots: farm.spots,
-                pail: farm.pail,
-              })),
+              farms: player.farms.map((farm) =>
+                farm.id === own?.wonder?.farm
+                  ? settle(farm, now)
+                  : {
+                      ...newFarm(farm.id, farm.name, farm, now, 0),
+                      dairy: farm.dairy,
+                      color: farm.color,
+                      decor: farm.decor,
+                      spots: farm.spots,
+                      pail: farm.pail,
+                    },
+              ),
             },
       ]),
     ),
@@ -694,6 +699,12 @@ export class World {
   guestRoom(id: string) {
     const wonder = this.allyWonder(id);
     return wonder ? guestRoom(this.view, this.uid, wonder) : 0;
+  }
+
+  /** The farm where the alliance builds. Everyone in the alliance can see all of it */
+  get wonderFarm() {
+    const id = this.team?.wonder?.farm;
+    return allFarms(this.view).find((farm) => farm.id === id);
   }
 
   /** The farm the way attackers meet it */

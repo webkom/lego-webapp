@@ -1,7 +1,7 @@
 import { Button, Flex } from '@webkom/lego-bricks';
 import { useState } from 'react';
 import styles from './Melkekrigen.module.css';
-import { NextLevel, WonderHealth } from './Wonder';
+import { NextLevel, WonderHealth, WonderStatus } from './Wonder';
 import { emblemSprite } from './emblem';
 import { duration, herdText, number, percent } from './format';
 import { CowIcon } from './parts';
@@ -113,7 +113,7 @@ const TargetPanel = ({
             {number(own.milk)} melk, {herdText(own.cows)}. Forsvar:{' '}
             {Math.ceil(defenceOf(world.defended(own)))}.
           </p>
-        ) : intel ? (
+        ) : intel && !ally ? (
           <>
             <p className={styles.text}>
               {number(intel.milk)} melk, {herdText(intel.cows)}. Forsvar:{' '}
@@ -143,7 +143,10 @@ const TargetPanel = ({
             </strong>
             <WonderHealth world={world} wonder={wonder} />
             {world.team?.wonder?.farm === target.id && (
-              <NextLevel wonder={world.team.wonder} now={now} />
+              <>
+                <NextLevel wonder={world.team.wonder} now={now} />
+                <WonderStatus world={world} />
+              </>
             )}
           </div>
         )}
