@@ -1,6 +1,13 @@
 import { mulberry } from '../engine/math';
 import { isEmblem } from './emblem';
 import {
+  ABAKUA,
+  ABAKUA_TRAVEL_MS,
+  ABAKUA_UID,
+  ABAKUA_WAVES,
+  GENERALS,
+  LEADERS,
+  LEADER_STRENGTH,
   BARN_COLORS,
   BUILDING_IDS,
   COWS,
@@ -48,7 +55,7 @@ import {
   wonderHealth,
 } from './rules';
 import { canBuildOn } from './terrain';
-import type { Battle, Farm, Herd, NpcHit } from './rules';
+import type { Battle, Farm, Herd, NpcHit, General, Leader } from './rules';
 import type { Vec } from '../engine/math';
 
 const START_MILK = 150;
@@ -78,6 +85,8 @@ export type Raid = {
   free?: boolean;
   /** Going to the wonder of someone else in the alliance */
   ally?: boolean;
+  /** Who leads the attack, when it is from Abakua */
+  leader?: Leader;
   sent: number;
   arrive: number;
   /** What happened, unknown to the player until the cows are home */
@@ -91,8 +100,7 @@ export type Raid = {
     defenders: Herd;
     /** They took Gullspannet */
     pail: boolean;
-    /** Melkeunderverket lost a level */
-    broke?: boolean;
+    wonder?: WonderHit;
   };
 };
 
@@ -106,6 +114,9 @@ export type Intel = {
   fence: number;
   decor: number[];
 };
+
+/** Melkeunderverket when they came, with its health from 0 to 1 before and after */
+export type WonderHit = { level: number; from: number; to: number };
 
 export type Report = {
   id: string;
@@ -125,6 +136,10 @@ export type Report = {
   /** How much of its health Melkeunderverket lost, from 0 to 1, and whether it lost a level */
   damage?: number;
   broke?: boolean;
+  wonder?: WonderHit;
+  /** Everyone who attacked and defended. The attacker only gets to know who defended if someone came home */
+  came?: Herd;
+  met?: Herd;
 };
 
 export type Wonder = {
@@ -139,6 +154,8 @@ export type Wonder = {
   /** When it got to the level it has, decides who is first when it's even */
   reachedAt: number;
   guests: Record<number, Herd>;
+  /** The highest level Abakua has sent someone to tear down */
+  abakua?: number;
 };
 
 /** An alliance, or someone who builds alone */
@@ -190,7 +207,15 @@ export type Sim = {
   players: Record<number, Player>;
   raids: Raid[];
   teams: Team[];
-  wonderNews: { at: number; name: string; level: number }[];
+  /** With a leader, Abakua has sent someone to tear it down */
+  /** With `by` the level was torn down by someone */
+  wonderNews: {
+    at: number;
+    name: string;
+    level: number;
+    leader?: Leader;
+    by?: string;
+  }[];
   /** The first alliance to finish Melkeunderverket */
   winner?: { team: number; name: string; at: number };
 };
@@ -215,6 +240,7 @@ export type Action =
 
 /** How long a battle is shown */
 export const BATTLE_MS = 13_000;
+export const WONDER_BATTLE_MS = 19_000;
 
 export const newSim = (): Sim => ({
   time: 0,
@@ -507,6 +533,11 @@ const arrive = (sim: Sim, raid: Raid, player: Player, now: number) => {
     : owner?.farms.find((f) => f.id === raid.target);
   if (!home) return;
   const wonder = wonderAt(sim, raid.target);
+  const abakua = raid.uid === ABAKUA_UID;
+  if (abakua && !wonder?.level) {
+    sim.raids = sim.raids.filter((r) => r !== raid);
+    return;
+  }
   const farm = withGuests(home as Farm, wonder);
   const name = npc ? npc.name : `${farm.name} (${owner?.name})`;
 
@@ -515,6 +546,14 @@ const arrive = (sim: Sim, raid: Raid, player: Player, now: number) => {
   let pail = false;
   let damage = 0;
   let broke = false;
+  const intact = wonder ? wonderHealth(wonder.level) : 0;
+  const healthNow = () =>
+    wonder
+      ? 1 -
+        damageLeft(wonder.damage, now - wonder.hurtAt, wonder.level) / intact
+      : 1;
+  let hit: WonderHit | undefined;
+  const before = wonder && { level: wonder.level, from: healthNow() };
   if (raid.kind === 'scout') {
     battle.won =
       farm.cows.speider + bonusOf(farm.decor, 'spy') <= raid.cows.speider;
@@ -548,19 +587,35 @@ const arrive = (sim: Sim, raid: Raid, player: Player, now: number) => {
       hasPail ? { ...farm, fence: 1 } : farm,
       player.farms.find((f) => f.id === raid.farm)?.decor ?? [],
       raid.dairy,
+      abakua,
     );
-    pail = hasPail && battle.won && herdSize(battle.lost) < herdSize(raid.cows);
+    pail =
+      hasPail &&
+      !abakua &&
+      battle.won &&
+      herdSize(battle.lost) < herdSize(raid.cows);
     if (wonder?.level && battle.won) {
       const decor = player.farms.find((f) => f.id === raid.farm)?.decor;
-      const hit = Math.floor(attackOf(subHerd(raid.cows, battle.lost), decor));
-      const health = wonderHealth(wonder.level);
-      damage = hit / health;
+      const force =
+        Math.floor(attackOf(subHerd(raid.cows, battle.lost), decor)) +
+        (abakua ? LEADER_STRENGTH : 0);
+      damage = force / intact;
       wonder.damage =
-        damageLeft(wonder.damage, now - wonder.hurtAt, wonder.level) + hit;
+        damageLeft(wonder.damage, now - wonder.hurtAt, wonder.level) + force;
       wonder.hurtAt = now;
-      broke = wonder.damage >= health;
+      broke = wonder.damage >= intact;
       if (broke) {
         wonder.level--;
+        const team = sim.teams.find((t) => t.wonder === wonder);
+        sim.wonderNews = [
+          ...sim.wonderNews,
+          {
+            at: now,
+            name: team ? teamName(sim, team) : '',
+            level: wonder.level,
+            by: player.name,
+          },
+        ].slice(-20);
         wonder.damage = 0;
         wonder.reachedAt = now;
       }
@@ -595,6 +650,7 @@ const arrive = (sim: Sim, raid: Raid, player: Player, now: number) => {
       );
     }
     if (npc) sim.npc[npc.id] = { milk, cows, at: now };
+    if (before) hit = { ...before, to: broke ? 0 : healthNow() };
     if (owner) {
       edit(owner, farm.id, (f) => ({
         ...f,
@@ -602,7 +658,7 @@ const arrive = (sim: Sim, raid: Raid, player: Player, now: number) => {
         cows,
         pail: f.pail && !pail,
       }));
-      report(owner, {
+      const news: Report = {
         id: `${raid.id}`,
         at: now,
         kind: 'defence',
@@ -615,20 +671,36 @@ const arrive = (sim: Sim, raid: Raid, player: Player, now: number) => {
         killed: battle.lost,
         pail,
         ...(damage && { damage, broke }),
-      });
+        came: raid.cows,
+        met: farm.cows,
+        wonder: hit,
+      };
+      report(owner, news);
+      if (wonder) {
+        teamOf(sim, owner.uid)
+          ?.members.filter((id) => id !== owner.uid && id !== raid.uid)
+          .forEach((id) => report(sim.players[id], news));
+      }
     }
   }
 
   const walk = raid.arrive - raid.sent;
   const allDead = herdSize(battle.lost) === herdSize(raid.cows);
   raid.result = {
-    home: now + (raid.free && allDead ? Math.min(walk, BATTLE_MS) : walk),
+    home:
+      now +
+      (abakua
+        ? WONDER_BATTLE_MS
+        : raid.free && allDead
+          ? Math.min(walk, BATTLE_MS)
+          : walk),
     lost: battle.lost,
     loot: battle.loot,
     fence: farm.fence,
     decor: farm.decor,
     defenders: farm.cows,
     pail,
+    wonder: hit,
     report: {
       ...battle,
       pail,
@@ -639,8 +711,61 @@ const arrive = (sim: Sim, raid: Raid, player: Player, now: number) => {
       place: raid.target,
       found,
       ...(damage && { damage, broke }),
+      ...(raid.kind === 'raid' && {
+        came: raid.cows,
+        met: allDead ? undefined : farm.cows,
+        wonder: allDead ? undefined : hit,
+      }),
     },
   };
+};
+
+const newAttacker = (leader: Leader = 'abakua'): Player => ({
+  uid: ABAKUA_UID,
+  name: LEADERS[leader],
+  username: '',
+  renames: 0,
+  protectedUntil: 0,
+  attacked: false,
+  grewAt: 0,
+  farms: [],
+  reports: [],
+  intel: [],
+});
+
+/** A random one who isn't already out attacking */
+const pickGeneral = (sim: Sim) => {
+  const all = Object.keys(GENERALS) as General[];
+  const free = all.filter((id) => !sim.raids.some((r) => r.leader === id));
+  const list = free.length ? free : all;
+  return list[Math.floor(mulberry(sim.count * 7919)() * list.length)];
+};
+
+/** Once for each of the levels in ABAKUA_WAVES */
+const sendAbakua = (sim: Sim, team: Team, wonder: Wonder, now: number) => {
+  const { level } = wonder;
+  const wave = ABAKUA_WAVES[level];
+  const target = allFarms(sim).find((f) => f.id === wonder.farm);
+  if (!wave || !target || level <= (wonder.abakua ?? 0)) return;
+  wonder.abakua = level;
+  const leader: Leader = wave.himself ? 'abakua' : pickGeneral(sim);
+  sim.raids.push({
+    id: ++sim.count,
+    uid: ABAKUA_UID,
+    kind: 'raid',
+    farm: ABAKUA.id,
+    target: target.id,
+    fx: ABAKUA.x,
+    fy: ABAKUA.y,
+    tx: target.x,
+    ty: target.y,
+    cows: herd(0, 0, wave.warriors),
+    leader,
+    sent: now,
+    arrive: now + ABAKUA_TRAVEL_MS,
+  });
+  sim.wonderNews.push({ at: now, name: teamName(sim, team), level, leader });
+  sim.wonderNews = sim.wonderNews.slice(-20);
 };
 
 const finishLevel = (sim: Sim, team: Team, wonder: Wonder, now: number) => {
@@ -656,6 +781,7 @@ const finishLevel = (sim: Sim, team: Team, wonder: Wonder, now: number) => {
   if (wonder.level === WONDER_LEVELS && !sim.winner) {
     sim.winner = { team: team.id, name: teamName(sim, team), at: now };
   }
+  sendAbakua(sim, team, wonder, now);
   startLevel(wonder, now);
 };
 
@@ -685,7 +811,7 @@ export const advance = (sim: Sim, to: number) => {
     }
     if (!next) break;
     const now = dueAt(next);
-    const player = sim.players[next.uid];
+    const player = sim.players[next.uid] ?? newAttacker(next.leader);
     if (next.result) comeHome(sim, next, player, now);
     else arrive(sim, next, player, now);
   }

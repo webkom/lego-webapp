@@ -1,12 +1,19 @@
 import { Button } from '@webkom/lego-bricks';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import styles from './Melkekrigen.module.css';
 import { emblemOf, emblemSprite } from './emblem';
 import { clock, duration, herdText, number, percent } from './format';
-import { barrowSprite, cowSprite, pailSprite, settlerSprite } from './render';
-import { COW_IDS, WONDER_LEVELS } from './rules';
+import {
+  barrowSprite,
+  cowSprite,
+  leaderSprite,
+  pailSprite,
+  settlerSprite,
+} from './render';
+import { ABAKUA, COW_IDS, LEADERS, WONDER_LEVELS, herdSize } from './rules';
 import { urlOf } from './scene';
 import { aliveIn } from './sim';
+import type { Herd } from './rules';
 import type { Raid, Report } from './sim';
 import type { World } from './world';
 
@@ -31,10 +38,20 @@ export const Movements = ({
     <>
       {incoming.map((raid) => (
         <div key={raid.id} className={styles.alarm}>
-          <strong>
-            {raid.name} fra {world.farmName(raid.farm)} angriper{' '}
-            {world.placeName(raid.target)}
-          </strong>
+          {raid.leader && <img src={urlOf(leaderSprite(raid.leader))} alt="" />}
+          <div>
+            <strong>
+              {raid.leader
+                ? `${LEADERS[raid.leader]} skal rive Melkeunderverket`
+                : `${raid.name} fra ${world.farmName(raid.farm)} angriper ${world.placeName(raid.target)}`}
+            </strong>
+            {raid.leader && (
+              <span>
+                {number(raid.cows.strong)} krigere på vei til{' '}
+                {world.placeName(raid.target)}
+              </span>
+            )}
+          </div>
           <span className={styles.time}>{duration(raid.arrive - now)}</span>
           {world.allyWonder(raid.target) ? (
             <Button size="small" onPress={() => onShow(raid.target)}>
@@ -123,7 +140,8 @@ export const Movements = ({
 };
 
 export const reportTitle = (world: World, r: Report) => {
-  const from = `${r.name} fra ${world.farmName(r.place)}`;
+  const abakua = r.kind === 'defence' && r.place === ABAKUA.id;
+  const from = abakua ? r.name : `${r.name} fra ${world.farmName(r.place)}`;
   const mine = world.farmName(r.farm);
   if (r.broke) {
     return r.kind === 'defence'
@@ -147,12 +165,68 @@ export const reportTitle = (world: World, r: Report) => {
     return `${from} prøvde å speide på ${mine}, men ble stoppet`;
   if (r.kind === 'defence') {
     if (r.loot) return `${from} stjal ${number(r.loot)} melk fra ${mine}`;
+    if (abakua && !r.won) return `${from} skadet Melkeunderverket på ${mine}`;
     return r.won
       ? `${from} angrep ${mine}, men ble stoppet`
       : `${from} vant over kuene på ${mine}, men fant ingen melk`;
   }
   if (!r.won) return `Du tapte mot ${r.name}`;
   return `Du stjal ${number(r.loot)} melk fra ${r.name}`;
+};
+
+const BattleFacts = ({ report: r }: { report: Report }) => {
+  const attacked = r.kind === 'raid';
+  const text = (group: Herd, warriors: boolean) =>
+    warriors ? `${number(group.strong)} krigere` : herdText(group);
+  const sides = [
+    {
+      title: 'Angrep',
+      cows: r.came,
+      lost: attacked ? r.lost : r.killed,
+      warriors: r.kind === 'defence' && r.place === ABAKUA.id,
+    },
+    {
+      title: 'Forsvar',
+      cows: r.met,
+      lost: attacked ? r.killed : r.lost,
+      warriors: false,
+    },
+  ];
+  return (
+    <dl className={styles.battleFacts}>
+      {sides.map(({ title, cows, lost, warriors }) => (
+        <Fragment key={title}>
+          <dt>{title}</dt>
+          {cows ? (
+            <>
+              <dd>{text(cows, warriors)}</dd>
+              <dd className={styles.fallen}>
+                {herdSize(cows) > 0 &&
+                  `Mistet ${herdSize(lost) ? text(lost, warriors) : 'ingen'}`}
+              </dd>
+            </>
+          ) : (
+            <dd>Ingen kom hjem og kunne si hvor mange de var</dd>
+          )}
+        </Fragment>
+      ))}
+      {r.wonder && r.wonder.level > 0 && (
+        <>
+          <dt>Underverk</dt>
+          <dd>
+            {r.broke
+              ? `Falt fra nivå ${r.wonder.level} til ${r.wonder.level - 1}`
+              : `Nivå ${r.wonder.level}, ${percent(r.wonder.to)} styrke igjen`}
+            {!r.broke && (
+              <div className={`${styles.meter} ${styles.health}`}>
+                <span style={{ width: `${r.wonder.to * 100}%` }} />
+              </div>
+            )}
+          </dd>
+        </>
+      )}
+    </dl>
+  );
 };
 
 const REPORTS_PER_PAGE = 10;
@@ -198,16 +272,13 @@ export const Reports = ({ world, onShow }: ShowProps) => {
               {r.kind === 'scout' && !r.won && (
                 <span className={styles.note}>Du sendte for få speidere.</span>
               )}
-              {(r.kind === 'raid' || r.kind === 'defence') && (
+              {r.kind === 'caught' && (
                 <span className={styles.note}>
-                  Du mistet {herdText(r.lost)}. Motstanderen mistet{' '}
-                  {herdText(r.killed)}.
+                  Det kom {herdText(r.killed)}.
                 </span>
               )}
-              {r.damage && !r.broke && (
-                <span className={styles.note}>
-                  Melkeunderverket mistet {percent(r.damage)} styrke.
-                </span>
+              {(r.kind === 'raid' || r.kind === 'defence') && (
+                <BattleFacts report={r} />
               )}
               {r.place && (
                 <Button size="small" onPress={() => onShow(r.place!)}>

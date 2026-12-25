@@ -356,6 +356,42 @@
   color: var(--frame-note);
 }
 
+.news {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 2px 0;
+  padding: 7px 9px;
+  border-radius: 5px;
+  background: var(--milk);
+  color: var(--ink);
+  line-height: 1.3;
+}
+
+.pailNews {
+  background: var(--gold);
+}
+
+.news > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.news strong,
+.chatLines .news strong,
+.chatLines .news time {
+  color: inherit;
+}
+
+.news img,
+.news .icon {
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
 .chatForm {
   display: flex;
   align-items: center;
@@ -385,9 +421,26 @@
   animation: alarm 1s ease-in-out infinite alternate;
 }
 
-.alarm > strong {
+.alarm > div {
   flex: 1 1 150px;
+  min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.alarm > div > * {
+  display: block;
+}
+
+.alarm img {
+  width: 38px;
+  height: 38px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+.alarm .time {
+  font-size: 1.2rem;
+  font-weight: 700;
 }
 
 @keyframes alarm {
@@ -1085,6 +1138,41 @@
   margin-top: var(--spacing-xs);
 }
 
+.battleFacts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0 14px;
+  margin: 8px 0;
+  padding: 10px 12px;
+  border-radius: 5px;
+  background: var(--snow);
+  font-size: var(--font-size-sm);
+}
+
+.battleFacts dt {
+  font-weight: 700;
+}
+
+.battleFacts dd {
+  min-width: 0;
+  margin: 0;
+  color: var(--ink);
+  grid-column: 2;
+}
+
+.battleFacts dd + dt,
+.battleFacts dd + dt + dd {
+  margin-top: 8px;
+}
+
+.battleFacts .fallen {
+  color: var(--secondary-font-color);
+}
+
+.battleFacts .meter {
+  background: var(--shade);
+}
+
 .heading {
   margin: 0 0 var(--spacing-xs);
   font-size: var(--font-size-md);
@@ -1140,6 +1228,7 @@
 }
 
 .battleTitle {
+  pointer-events: none;
   position: absolute;
   inset: 0 0 auto;
   padding: var(--spacing-md);
@@ -1155,13 +1244,42 @@
   animation: battle-in 0.4s ease-out;
 }
 
+.wonderTitle {
+  text-shadow:
+    0 0 4px #fff,
+    0 0 4px #fff,
+    0 0 8px #fff;
+  padding: 10px;
+  font-size: clamp(1.1rem, 4vw, 1.7rem);
+}
+
+.battleTitle small {
+  display: block;
+  margin-top: 2px;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.battleMap {
+  touch-action: none;
+  cursor: grab;
+}
+
+.battleMap:active {
+  cursor: grabbing;
+}
+
 .battleClose {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
   position: absolute;
   right: var(--spacing-sm);
   bottom: var(--spacing-sm);
 }
 
-.battleClose button {
+.battleClose button:last-child {
   background: var(--lego-card-color);
 }
 

@@ -131,7 +131,7 @@ const PAGES: { title: string; text: string; draw: Draw }[] = [
   },
   {
     title: 'Underverket er kommet',
-    text: 'Bygg alene eller i en allianse på opptil 7. Du kan bygge fra 25. desember kl. 10:00. Lever melk for å bygge nivåene, og forsvar gården, for angrep kan rive det ned igjen. Først til nivå 15 vinner, men du kan fortsette å spille hvis du vil.',
+    text: 'Bygg alene eller i en allianse på opptil 7. Du kan bygge fra 25. desember kl. 10:00. Lever melk for å bygge nivåene, og forsvar gården, for angrep kan rive det ned igjen. Abakua sender hæren sin når det når nivå 5, 10 og 14. Først til nivå 15 vinner, men du kan fortsette å spille hvis du vil.',
     draw: (ctx, w, now) => {
       ctx.drawImage(wonderOutline(), w / 2 - 36, 10, 72, 88);
       drawCow(ctx, 'worker', w / 2 - 62, 0);

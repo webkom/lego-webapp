@@ -23,6 +23,8 @@ export type WonderLook = {
   /** From 0 to 1 */
   health: number;
   started: boolean;
+  /** Seconds since attackers got to the workers */
+  slain?: number;
 };
 
 export const healthOf = (wonder: Wonder, now: number) =>
@@ -49,6 +51,22 @@ export const lookOf = (
 type Ctx = CanvasRenderingContext2D;
 
 const CRACKS: { below: number; points: [number, number][] }[] = [
+  {
+    below: 0.95,
+    points: [
+      [62, 90],
+      [66, 94],
+      [63, 98],
+    ],
+  },
+  {
+    below: 0.95,
+    points: [
+      [44, 60],
+      [47, 65],
+      [44, 69],
+    ],
+  },
   {
     below: 0.75,
     points: [
@@ -216,6 +234,98 @@ const drawSpill = (ctx: Ctx, x: number, side: number, now: number) => {
   ctx.fillRect(left, FEET - 1, long, 4);
 };
 
+const drawSlain = (
+  ctx: Ctx,
+  x: number,
+  y: number,
+  side: number,
+  since: number,
+) => {
+  const fade = 1 - (since - 0.9) / 0.6;
+  if (fade <= 0) return;
+  const top = Math.min(y - COW / 2 + since * since * 130, FEET - COW / 2 + 2);
+  ctx.save();
+  ctx.globalAlpha = Math.min(1, fade);
+  ctx.translate(x - side * Math.min(1, since) * 10, top);
+  ctx.rotate((-side * Math.min(1, since * 2.5) * Math.PI) / 2);
+  ctx.drawImage(cowSprite('worker'), -COW / 2, -COW / 2, COW, COW);
+  ctx.restore();
+};
+
+const HOLES: { below: number; at: [number, number] }[] = [
+  { below: 0.6, at: [58, 92] },
+  { below: 0.6, at: [30, 77] },
+  { below: 0.45, at: [12, 98] },
+  { below: 0.45, at: [54, 52] },
+  { below: 0.3, at: [28, 46] },
+  { below: 0.3, at: [70, 66] },
+  { below: 0.15, at: [44, 30] },
+  { below: 0.15, at: [36, 62] },
+];
+
+const drawHoles = (ctx: Ctx, health: number, built: number) =>
+  HOLES.filter((h) => health < h.below && h.at[1] >= built).forEach(
+    ({ at: [x, y] }) => {
+      ctx.fillStyle = '#5a1210';
+      ctx.fillRect(LEFT + x - 1, TOP + y + 1, 8, 4);
+      ctx.fillStyle = '#2a0b0a';
+      ctx.fillRect(LEFT + x, TOP + y, 6, 5);
+      ctx.fillRect(LEFT + x + 2, TOP + y - 1, 3, 7);
+    },
+  );
+
+/** Small stones that come loose, more of them the worse it is */
+const drawStones = (ctx: Ctx, health: number, built: number, now: number) => {
+  const many = Math.ceil((0.75 - health) * 10);
+  for (let i = 0; i < many; i++) {
+    const fall = (now * 0.7 + i * 0.37) % 1;
+    const from = Math.max(built, 30 + ((i * 23) % 60));
+    ctx.fillStyle = i % 2 ? '#8a96a3' : '#a3201b';
+    ctx.fillRect(
+      LEFT + 12 + ((i * 29) % 64),
+      TOP + from + fall * fall * (WONDER_H - from),
+      2,
+      2,
+    );
+  }
+};
+
+const FIRES: { below: number; at: [number, number] }[] = [
+  { below: 0.3, at: [14, 87] },
+  { below: 0.3, at: [68, 87] },
+  { below: 0.15, at: [30, 74] },
+  { below: 0.15, at: [56, 62] },
+  { below: 0.15, at: [42, 87] },
+];
+
+const drawFires = (ctx: Ctx, health: number, built: number, now: number) =>
+  FIRES.filter((f) => health < f.below && f.at[1] >= built).forEach(
+    ({ at: [x, y] }, i) => {
+      const left = LEFT + x;
+      const foot = TOP + y;
+      for (let puff = 0; puff < 3; puff++) {
+        const rise = (now * 0.5 + puff / 3 + i * 0.2) % 1;
+        const size = 3 + rise * 5;
+        ctx.fillStyle = `rgba(70, 70, 78, ${0.45 * (1 - rise)})`;
+        ctx.fillRect(
+          left - size / 2 + Math.sin(now * 2 + puff) * 2,
+          foot - 9 - rise * 26,
+          size,
+          size,
+        );
+      }
+      ['#e8622c', '#ffb02e', '#fff3b0'].forEach((color, layer) => {
+        const wide = 8 - layer * 2.5;
+        const tall =
+          (11 - layer * 3.5) *
+          (0.8 + Math.abs(Math.sin(now * 9 + i * 2 + layer)) * 0.35);
+        ctx.fillStyle = color;
+        ctx.fillRect(left - wide / 2, foot - tall * 0.6, wide, tall * 0.6);
+        ctx.fillRect(left - wide / 4, foot - tall, wide / 2, tall * 0.5);
+      });
+    },
+  );
+
 /** On the map there is only room for the statue and those who stand on it */
 export const drawWonder = (
   ctx: Ctx,
@@ -223,13 +333,16 @@ export const drawWonder = (
   now: number,
   onMap = false,
 ) => {
-  const { level, cows, health, started } = look;
+  const { level, cows, health, started, slain = 0 } = look;
   const done = level >= WONDER_LEVELS;
   const built = done ? 0 : Math.round(86 * (1 - level / WONDER_LEVELS));
-  const sad = health < 0.5;
+  const sad = health < 0.6;
 
   ctx.drawImage(wonderSprite(level, true), LEFT, TOP, WONDER_W, WONDER_H);
   drawCracks(ctx, health, built);
+  drawHoles(ctx, health, built);
+  drawStones(ctx, health, built, now);
+  drawFires(ctx, health, built, now);
 
   if (sad && built < 78) {
     ctx.fillStyle = '#ffffff';
@@ -270,6 +383,11 @@ export const drawWonder = (
     .forEach(({ x, y, side }, i) => {
       const at = (now * (sad ? 0.8 : 1.3) + i * 0.37) % 1;
       const works = started && !done;
+      const dead = slain - i * 0.2;
+      if (dead > 0) {
+        drawSlain(ctx, x, y, side, dead);
+        return;
+      }
       const hop = done && !sad ? Math.abs(Math.sin(now * 6 + i)) * 6 : 0;
       const duck = works && at > 0.68 && at < 0.85 ? 1 : 0;
       const top = y - COW - hop + duck;

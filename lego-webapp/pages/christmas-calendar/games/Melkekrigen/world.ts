@@ -2,6 +2,8 @@ import { Relay } from '../engine/relay';
 import { emblemOf } from './emblem';
 import {
   ABAKUA,
+  ABAKUA_UID,
+  LEADERS,
   BUILDING_IDS,
   NPCS,
   WONDER_LEVELS,
@@ -14,6 +16,7 @@ import {
 import { hide, hideText, seal, show, showText, unseal } from './seal';
 import {
   BATTLE_MS,
+  WONDER_BATTLE_MS,
   advance,
   aliveIn,
   allyWonder,
@@ -33,14 +36,23 @@ import {
   withGuests,
   wonderAt,
 } from './sim';
-import type { Farm, Herd } from './rules';
-import type { Action, Entry, Player, Raid, Report, Sim, Team } from './sim';
+import type { Farm, Herd, Leader } from './rules';
+import type {
+  Action,
+  Entry,
+  Player,
+  Raid,
+  Report,
+  Sim,
+  Team,
+  WonderHit,
+} from './sim';
 import type { Vec } from '../engine/math';
 import type { ActionLog } from '../engine/relay';
 
 const GAME = 'melkekrigen';
 /** Raise it when the rules change, so open tabs are told to reload */
-const VERSION = 5;
+const VERSION = 6;
 const GUEST_KEY = 'melkekrigen-gjest';
 const REFRESH_EVERY_MS = 20_000;
 const NEWS_DELAY_MS = 250;
@@ -77,6 +89,14 @@ export type LiveBattle = {
   defenders: Herd;
   /** Abakua helps to defend his own farm */
   abakua: boolean;
+  /** Who leads the attack, when it is from Abakua */
+  leader?: Leader;
+  /** Melkeunderverket, if it stands there */
+  wonder?: WonderHit;
+  /** It is at the farm of someone in the alliance */
+  ally: boolean;
+  /** The attacker only gets to know who defended if someone came home */
+  known: boolean;
   lost: Herd;
   killed: Herd;
   color: number | null;
@@ -85,7 +105,14 @@ export type LiveBattle = {
   fence: number;
 };
 
-export type ChatLine = { id: string; at: number; name: string; text: string };
+export type ChatLine = {
+  id: string;
+  at: number;
+  name: string;
+  text: string;
+  /** Not written by anyone, but something that happened */
+  news?: 'pail' | 'wonder';
+};
 /** With a team it is only for that alliance, and the text is hidden */
 type Said = ChatLine & { uid: number; team?: number };
 
@@ -164,6 +191,9 @@ const visibleRaid = (
   team?: Team,
 ): Raid[] => {
   const blank = { ...raid, cows: herd(), milk: 0, result: undefined };
+  const guards =
+    mine.has(raid.target) ||
+    (raid.kind === 'raid' && team?.wonder?.farm === raid.target);
   if (raid.uid === uid) {
     if (raid.kind !== 'scout' || !raid.result) return [raid];
     const { home, report } = raid.result;
@@ -183,6 +213,9 @@ const visibleRaid = (
       },
     ];
   }
+  if (raid.uid === ABAKUA_UID) {
+    return !raid.result || guards ? [raid] : [];
+  }
   if (raid.kind === 'settle') {
     return [{ ...blank, uid: NOBODY, farm: '', fx: 0, fy: 0 }];
   }
@@ -191,7 +224,7 @@ const visibleRaid = (
     const mate = team.members.includes(raid.uid);
     if (mate && (raid.kind === 'milk' || raid.kind === 'help')) return [raid];
   }
-  if (raid.kind !== 'raid' || !mine.has(raid.target)) return [];
+  if (raid.kind !== 'raid' || !guards) return [];
   return [raid.result ? raid : blank];
 };
 
@@ -322,27 +355,38 @@ export class World {
 
   /** What people have written, and who has taken Gullspannet */
   get chat(): ChatLine[] {
-    const news = this.view.pailNews.map(({ at, name, from }) => ({
-      id: `gullspann-${at}`,
-      at,
-      name,
-      text: `tok Gullspannet fra ${from}`,
-    }));
+    const news = this.view.pailNews.map(
+      ({ at, name, from }): ChatLine => ({
+        id: `gullspann-${at}`,
+        at,
+        name,
+        text: `tok Gullspannet fra ${from}`,
+        news: 'pail',
+      }),
+    );
     const said = this.said
       .filter((line) => !line.team)
       .map((line) => ({
         ...line,
         name: this.view.players[line.uid]?.name ?? line.name,
       }));
-    const built = this.view.wonderNews.map(({ at, name, level }) => ({
-      id: `underverk-${at}-${name}`,
-      at,
-      name,
-      text:
-        level === WONDER_LEVELS
-          ? 'har bygget hele Melkeunderverket!'
-          : `har bygget nivå ${level} av ${WONDER_LEVELS} på Melkeunderverket`,
-    }));
+    const built = this.view.wonderNews
+      .map(
+        ({ at, name, level, leader, by }): ChatLine => ({
+          id: `underverk-${at}-${name}-${leader}-${by}`,
+          at: by ? at + WONDER_BATTLE_MS : at,
+          name: by ?? (leader ? LEADERS[leader] : name),
+          text: by
+            ? `rev ned et nivå av Melkeunderverket til ${name}. Nå er det på nivå ${level}`
+            : leader
+              ? `er på vei for å rive Melkeunderverket til ${name}`
+              : level === WONDER_LEVELS
+                ? 'har bygget hele Melkeunderverket!'
+                : `har bygget nivå ${level} av ${WONDER_LEVELS} på Melkeunderverket`,
+          news: 'wonder',
+        }),
+      )
+      .filter((line) => line.at <= this.now);
     return [...said, ...news, ...built]
       .sort((a, b) => a.at - b.at)
       .slice(-CHAT_LINES);
@@ -695,9 +739,20 @@ export class World {
   /** Attacks on my farms and on the alliance's wonder */
   get incoming() {
     return this.view.raids
-      .filter((r) => r.kind === 'raid' && !r.result && r.uid !== this.uid)
-      .map((r) => ({ ...r, name: this.view.players[r.uid].name }))
+      .filter(
+        (r) =>
+          r.kind === 'raid' &&
+          !r.result &&
+          r.uid !== this.uid &&
+          (r.uid !== ABAKUA_UID || this.team?.wonder?.farm === r.target),
+      )
+      .map((r) => ({ ...r, name: this.playerName(r.uid) }))
       .sort((a, b) => a.arrive - b.arrive);
+  }
+
+  /** The attacks from Abakua, which everyone can see */
+  get abakuaRaids() {
+    return this.view.raids.filter((r) => r.uid === ABAKUA_UID && !r.result);
   }
 
   get battle(): LiveBattle | null {
@@ -706,8 +761,11 @@ export class World {
       (r) =>
         r.kind === 'raid' &&
         r.result &&
-        this.now - r.arrive < BATTLE_MS &&
-        (r.uid === this.uid || mine.has(r.target)),
+        this.now - r.arrive <
+          (r.result.wonder ? WONDER_BATTLE_MS : BATTLE_MS) &&
+        (r.uid === this.uid ||
+          mine.has(r.target) ||
+          Boolean(this.allyWonder(r.target))),
     );
     if (!raid?.result) return null;
     const place = this.places.find((p) => p.id === raid.target);
@@ -719,12 +777,18 @@ export class World {
       mine: own,
       title: own
         ? `Angriper ${this.placeName(raid.target)}...`
-        : `${this.view.players[raid.uid].name} fra ${this.farmName(raid.farm)} angriper ${place?.name}...`,
+        : raid.leader
+          ? `${LEADERS[raid.leader]} angriper Melkeunderverket`
+          : `${this.view.players[raid.uid].name} fra ${this.farmName(raid.farm)} angriper ${place?.name}...`,
       won: report.won,
       loot: report.loot,
       attackers: raid.cows,
       defenders,
       abakua: raid.target === ABAKUA.id,
+      leader: raid.leader,
+      wonder: raid.result.wonder,
+      ally: !own && !mine.has(raid.target),
+      known: !own || herdSize(report.lost) < herdSize(raid.cows),
       lost: report.lost,
       killed: report.killed,
       pail: raid.result.pail,

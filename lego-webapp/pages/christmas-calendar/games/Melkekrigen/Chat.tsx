@@ -4,10 +4,25 @@ import { TextInput } from '~/components/Form';
 import styles from './Melkekrigen.module.css';
 import { clock } from './format';
 import { PixelIcon } from './icons';
+import { pailSprite } from './render';
+import { urlOf } from './scene';
 import { chatFits } from './world';
-import type { World } from './world';
+import type { ChatLine, World } from './world';
 
 const BUBBLE_MS = 9000;
+
+const newsStyle = ({ news }: ChatLine) =>
+  news ? `${styles.news} ${news === 'pail' ? styles.pailNews : ''}` : '';
+
+const LineText = ({ line: { news, name, text } }: { line: ChatLine }) => (
+  <>
+    {news === 'pail' && <img src={urlOf(pailSprite())} alt="" />}
+    {news === 'wonder' && <PixelIcon name="wonder" />}
+    <span>
+      <strong>{name}</strong> {text}
+    </span>
+  </>
+);
 
 const Chat = ({ world }: { world: World }) => {
   const [open, setOpen] = useState(false);
@@ -65,8 +80,8 @@ const Chat = ({ world }: { world: World }) => {
           {unread > 0 && <span className={styles.badge}>{unread}</span>}
         </Button>
         {last && world.now - last.at < BUBBLE_MS && (
-          <p key={last.id} className={styles.bubble}>
-            <strong>{last.name}</strong> {last.text}
+          <p key={last.id} className={`${styles.bubble} ${newsStyle(last)}`}>
+            <LineText line={last} />
           </p>
         )}
       </div>
@@ -97,9 +112,10 @@ const Chat = ({ world }: { world: World }) => {
       <ul ref={listRef} className={styles.chatLines} aria-live="polite">
         {!lines.length && <li>Ingen har skrevet noe ennå.</li>}
         {lines.map((line) => (
-          <li key={line.id}>
-            <time>{clock(line.at)}</time> <strong>{line.name}</strong>{' '}
-            {line.text}
+          <li key={line.id} className={newsStyle(line)}>
+            {!line.news && <time>{clock(line.at)}</time>}{' '}
+            <LineText line={line} />
+            {line.news && <time>{clock(line.at)}</time>}
           </li>
         ))}
       </ul>

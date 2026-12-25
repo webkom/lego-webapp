@@ -14,7 +14,7 @@ export const duration = (ms: number) => {
 };
 
 export const count = (cow: Cow, n: number) =>
-  `${n} ${n === 1 ? COWS[cow].name.toLowerCase() : COWS[cow].plural}`;
+  `${number(n)} ${n === 1 ? COWS[cow].name.toLowerCase() : COWS[cow].plural}`;
 
 export const herdText = (h: Herd) =>
   COW_IDS.filter((cow) => h[cow] > 0)

@@ -1,3 +1,5 @@
+import { ORGS } from '../Bodegaen/roster';
+import { OUTFITS } from '../Bodegaen/sprites';
 import { ABAKU_ROWS } from '../IceTower/iceTowerSprites';
 import { startFrame } from '../engine/camera';
 import { clamp, mulberry } from '../engine/math';
@@ -7,6 +9,7 @@ import { WONDER_H, WONDER_W, barnSprite, castleSprite } from './buildings';
 import { emblemSprite } from './emblem';
 import {
   ABAKUA,
+  ABAKUA_UID,
   COWS,
   COW_IDS,
   MAP_SIZE,
@@ -18,7 +21,7 @@ import {
 import { aliveIn } from './sim';
 import { landAt, landPicture } from './terrain';
 import { STATUE, drawWonder, lookOf } from './wonderArt';
-import type { Cow } from './rules';
+import type { Cow, Leader } from './rules';
 import type { Place, World } from './world';
 import type { View } from '../engine/camera';
 import type { Vec } from '../engine/math';
@@ -49,8 +52,8 @@ const COW_ROWS = ABAKU_ROWS.map((row, y) =>
     .join(''),
 );
 
-/** The four kinds of cows, and those who build Melkeunderverket */
-export type Outfit = Cow | 'worker';
+/** The four kinds of cows, those who build Melkeunderverket and those Abakua sends */
+export type Outfit = Cow | 'worker' | 'warrior';
 
 const COATS: Record<Outfit, [string, string]> = {
   speider: ['#c98f56', '#f3e3cf'],
@@ -58,6 +61,7 @@ const COATS: Record<Outfit, [string, string]> = {
   strong: ['#565b68', '#7d8494'],
   guard: ['#5b4038', '#d9c4ae'],
   worker: ['#e8d3b0', '#9a6238'],
+  warrior: ['#8a2420', '#5f1513'],
 };
 
 /** Which rows are mask, headband, helmet and breastplate */
@@ -141,6 +145,24 @@ const ITEMS: Record<Outfit, string[]> = {
     '.LBBBL..........',
     '..LLL...........',
   ],
+  warrior: [
+    '......rrrr......',
+    '......rrrr......',
+    '....YYYYYYYYYL.L',
+    '..YYYYYYYYYYYLbL',
+    '..yyyyyyyyyyyLbL',
+    '.............LbL',
+    '..............b.',
+    '..............b.',
+    '..............b.',
+    '..............b.',
+    '..............b.',
+    '..pppppppppppbp.',
+    '..pppYYYYYYpppb.',
+    '.ppp........ppb.',
+    '.pp...........b.',
+    '................',
+  ],
   worker: [
     '......YYYY......',
     '....YYyYYyYY....',
@@ -177,6 +199,14 @@ const ITEM_COLORS: Record<Outfit, Record<string, string>> = {
   },
   strong: { L: '#c3d1de', l: '#75879a', Y: '#e0a92a', b: '#6d4426' },
   guard: { L: '#dfe7ee', B: '#2f62a8', Y: '#f2c230' },
+  warrior: {
+    Y: '#f2c230',
+    y: '#b5851a',
+    r: '#e0413a',
+    p: '#5b3a9e',
+    L: '#8fa1b3',
+    b: '#4a2c17',
+  },
   worker: { Y: '#f7c52b', y: '#c9921a', O: '#ee7a22', L: '#f4f1b0' },
 };
 
@@ -285,7 +315,7 @@ const SETTLER = [
   '.........DDD....DDD...',
 ];
 const ABAKUA_RED = '#d1201b';
-export const abakuaSprite = () =>
+const abakuaSprite = () =>
   paint('melkekrigen-abakua', COW_ROWS, {
     ...abakuPalette(ABAKUA_RED),
     P: ABAKUA_RED,
@@ -313,6 +343,39 @@ const abakuaAt = (seconds: number) => {
   };
 };
 
+const GENERAL_SIZE = 20;
+const GENERAL_DETAIL = 5;
+const generals = new Map<Leader, HTMLCanvasElement>();
+
+/** The generals need more room, for hats and what they carry */
+export const leaderSprite = (leader: Leader) => {
+  if (leader === 'abakua') return abakuaSprite();
+  const known = generals.get(leader);
+  if (known) return known;
+  const { color } = ORGS[leader];
+  const canvas = document.createElement('canvas');
+  canvas.width = GENERAL_SIZE * GENERAL_DETAIL;
+  canvas.height = GENERAL_SIZE * GENERAL_DETAIL;
+  const ctx = canvas.getContext('2d')!;
+  ctx.imageSmoothingEnabled = false;
+  ctx.scale(GENERAL_DETAIL, GENERAL_DETAIL);
+  ctx.translate(2, 4);
+  const body = paint(`melkekrigen-${leader}`, COW_ROWS, {
+    ...abakuPalette(color),
+    P: color,
+  });
+  ctx.drawImage(body, 0, 0);
+  OUTFITS[leader].forEach(([x, y, w, h, fill]) => {
+    ctx.fillStyle = fill;
+    ctx.fillRect(x, y, w, h);
+  });
+  generals.set(leader, canvas);
+  return canvas;
+};
+/** Drawn this much bigger, so that the cow itself is as big as Abakua */
+export const leaderScale = (leader: Leader) =>
+  leader === 'abakua' ? 1 : GENERAL_SIZE / 16;
+
 export const settlerSprite = () =>
   paint('melkekrigen-settler', SETTLER, {
     ...abakuPalette('#d9a066'),
@@ -322,6 +385,8 @@ export const settlerSprite = () =>
     B: '#6d4c41',
   });
 
+/** Abakua sends too many to draw them all */
+const COWS_PER_COW = 40;
 const COW_SCALE: Record<Cow, number> = {
   speider: 0.8,
   raider: 1,
@@ -552,15 +617,19 @@ export const renderMap = (canvas: HTMLCanvasElement, scene: Scene): View => {
   ctx.restore();
 
   const { now } = world;
-  const walking = [...world.raids, ...world.mateRaids, ...world.incoming].map(
-    (raid) => ({
-      raid,
-      own: raid.uid === world.uid,
-      enemy: raid.kind === 'raid' && raid.uid !== world.uid,
-      back: Boolean(raid.result),
-      home: raid.result?.home ?? 0,
-    }),
-  );
+  const { abakuaRaids } = world;
+  const walking = [
+    ...world.raids,
+    ...world.mateRaids,
+    ...world.incoming.filter((r) => r.uid !== ABAKUA_UID),
+    ...abakuaRaids,
+  ].map((raid) => ({
+    raid,
+    own: raid.uid === world.uid,
+    enemy: raid.kind === 'raid' && raid.uid !== world.uid,
+    back: Boolean(raid.result),
+    home: raid.result?.home ?? 0,
+  }));
   walking.forEach(({ raid, own, enemy }) => {
     ctx.strokeStyle = own ? '#c0392b' : enemy ? '#e08a00' : RING.wonder;
     ctx.lineWidth = 2 * px;
@@ -725,7 +794,7 @@ export const renderMap = (canvas: HTMLCanvasElement, scene: Scene): View => {
     ctx.drawImage(image, x - size / 2, y - size / 2 - hop, size, size);
     return hop;
   };
-  if (camera.units <= 45) {
+  if (camera.units <= 45 && !abakuaRaids.some((r) => r.leader === 'abakua')) {
     const { x, y, walking: moves } = abakuaAt(performance.now() / 1000);
     const size = 40;
     const hop = moves ? Math.abs(Math.sin(beat)) * 6 : 0;
@@ -790,13 +859,17 @@ export const renderMap = (canvas: HTMLCanvasElement, scene: Scene): View => {
       return;
     }
 
-    if (enemy) {
+    const { leader } = raid;
+    if (enemy && !leader) {
       drawHop(cowSprite('raider'), x, y, size);
       return;
     }
 
     const cows = COW_IDS.flatMap((cow) =>
-      Array.from({ length: aliveIn(raid)[cow] }, () => cow),
+      Array.from(
+        { length: Math.ceil(aliveIn(raid)[cow] / (leader ? COWS_PER_COW : 1)) },
+        () => cow,
+      ),
     ).reverse();
     const across = Math.ceil(Math.sqrt(cows.length));
     const gap = Math.min(size * 0.95, Math.max(220, 50 * px) / across);
@@ -826,7 +899,8 @@ export const renderMap = (canvas: HTMLCanvasElement, scene: Scene): View => {
       .sort((a, b) => a.y - b.y)
       .forEach((c) => {
         const cowSize = size * COW_SCALE[c.cow];
-        const hop = drawHop(cowSprite(c.cow), c.x, c.y, cowSize, c.i * 1.7);
+        const art = cowSprite(leader ? 'warrior' : c.cow);
+        const hop = drawHop(art, c.x, c.y, cowSize, c.i * 1.7);
         if (!c.milk) return;
         const top = c.y - cowSize / 2 - hop;
         ctx.fillStyle = '#8fa3b8';
@@ -844,6 +918,14 @@ export const renderMap = (canvas: HTMLCanvasElement, scene: Scene): View => {
           size * 0.1,
         );
       });
+    if (leader) {
+      drawHop(
+        leaderSprite(leader),
+        x + dx * size * 2,
+        y + dy * size * 2,
+        size * 2.2 * leaderScale(leader),
+      );
+    }
   });
   labels.forEach((draw) => draw());
 

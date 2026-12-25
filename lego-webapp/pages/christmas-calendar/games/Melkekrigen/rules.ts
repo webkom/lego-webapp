@@ -405,8 +405,9 @@ export const fight = (
   /** What stands on the farm the attackers come from */
   decor: number[],
   dairy = 1,
+  abakua = false,
 ): Battle => {
-  const attack = attackOf(attackers, decor);
+  const attack = attackOf(attackers, decor) + (abakua ? LEADER_STRENGTH : 0);
   const defence = defenceOf(farm);
   const won = attack > defence;
   const ratio = won ? defence / attack : attack / defence;
@@ -415,15 +416,16 @@ export const fight = (
     ? mapHerd(attackers, (n) => Math.round(n * share))
     : { ...attackers };
   const killed = mapHerd(farm.cows, (n) => Math.round(n * (won ? 1 : share)));
-  const loot = won
-    ? Math.floor(
-        clamp(
-          farm.milk - SAFE_MILK - bonusOf(farm.decor, 'safe'),
-          0,
-          carryOf(subHerd(attackers, lost), decor, dairy),
-        ),
-      )
-    : 0;
+  const loot =
+    won && !abakua
+      ? Math.floor(
+          clamp(
+            farm.milk - SAFE_MILK - bonusOf(farm.decor, 'safe'),
+            0,
+            carryOf(subHerd(attackers, lost), decor, dairy),
+          ),
+        )
+      : 0;
   return { won, loot, lost, killed };
 };
 
@@ -509,6 +511,38 @@ export const tooClose = (spot: Vec, others: Vec[], min = MIN_FARM_DISTANCE) =>
 
 /** The strongest farm there is, on the best soil in the middle of the map */
 export const ABAKUA = { id: 'abakua', x: 61, y: 54 };
+/** Owns the attacks from Abakua. Nobody else has this id */
+export const ABAKUA_UID = -2;
+export const LEADER_STRENGTH = 2000;
+export const ABAKUA_TRAVEL_MS = 10 * 60_000;
+/** The fighters from Bodega-bråk, by the group they are from */
+export const GENERALS = {
+  bedkom: 'Bedpres-Bjarne',
+  backup: 'Gamle-Geir',
+  webkom: 'Prod-Petter',
+  pr: 'Blitz-Benedikte',
+  fagkom: 'Lynkurs-Linnea',
+  readme: 'Korrektur-Kristin',
+  labamba: 'Shot-Sigrid',
+  arrkom: 'Rigge-Rune',
+  koskom: 'Kakao-Kari',
+  bankkom: 'Budsjett-Berit',
+};
+export type General = keyof typeof GENERALS;
+export type Leader = General | 'abakua';
+export const LEADERS: Record<Leader, string> = {
+  ...GENERALS,
+  abakua: 'Abakua',
+};
+/** The levels of Melkeunderverket that make Abakua attack. His warriors fight like angripere */
+export const ABAKUA_WAVES: Record<
+  number,
+  { warriors: number; himself?: boolean }
+> = {
+  5: { warriors: 1050 },
+  10: { warriors: 1500 },
+  14: { warriors: 2180, himself: true },
+};
 
 export const NPCS: Npc[] = (() => {
   const random = mulberry(2312);
