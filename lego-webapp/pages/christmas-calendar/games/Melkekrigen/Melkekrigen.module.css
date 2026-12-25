@@ -1416,3 +1416,164 @@
     animation: none;
   }
 }
+
+.statistics {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
+}
+
+.statTabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--spacing-xs);
+}
+
+.statTabs button {
+  width: 100%;
+}
+
+.winner {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-md);
+}
+
+.winner > img {
+  flex-shrink: 0;
+  width: 110px;
+  image-rendering: pixelated;
+}
+
+.winner > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.winner .bigEmblem {
+  display: block;
+  margin-bottom: var(--spacing-xs);
+}
+
+.numbers {
+  margin: 0;
+  font-size: var(--font-size-sm);
+}
+
+.numbers > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--spacing-md);
+  padding: 3px 0;
+}
+
+.numbers dt {
+  flex-shrink: 0;
+  color: var(--secondary-font-color);
+}
+
+.numbers dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  text-align: right;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.awards,
+.members,
+.moments,
+.allTeams {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.allTeams {
+  gap: 32px;
+}
+
+.members {
+  margin-top: var(--spacing-sm);
+}
+
+.first,
+.runnerUp {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--spacing-md);
+}
+
+.first > :first-child,
+.runnerUp > :first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.first > :last-child,
+.runnerUp > :last-child {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.first {
+  font-size: 1.1rem;
+  font-weight: 800;
+}
+
+.first > :last-child {
+  font-size: var(--font-size-sm);
+}
+
+.runnerUp {
+  font-size: var(--font-size-sm);
+}
+
+.runnerUp[aria-current] {
+  font-weight: 700;
+}
+
+.graph {
+  margin: 0;
+  font-size: var(--font-size-sm);
+}
+
+.graph figcaption,
+.graphEnds {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 var(--spacing-md);
+}
+
+.graph svg {
+  display: block;
+  width: 100%;
+  touch-action: pan-y;
+}
+
+.graph line {
+  stroke: var(--color-gray-3);
+  stroke-width: 1;
+}
+
+.graph polyline {
+  fill: none;
+  stroke: var(--night);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.graph circle {
+  fill: var(--night);
+  stroke: var(--milk);
+  stroke-width: 2;
+}
+
+.graphEnds {
+  color: var(--secondary-font-color);
+}

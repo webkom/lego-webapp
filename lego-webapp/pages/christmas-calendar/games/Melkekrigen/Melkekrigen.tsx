@@ -13,6 +13,7 @@ import MapInfo from './MapInfo';
 import MapView from './MapView';
 import styles from './Melkekrigen.module.css';
 import Splash from './Splash';
+import StatsView from './Stats';
 import TargetPanel from './TargetPanel';
 import Wonder from './Wonder';
 import { duration, number, percent } from './format';
@@ -77,15 +78,17 @@ const Melkekrigen = ({ onComplete }: Props) => {
   const [placing, setPlacing] = useState<number | null>(null);
   const [closedBattle, setClosedBattle] = useState(0);
   const [modal, setModal] = useState<
-    'reports' | 'ranking' | 'help' | 'name' | 'player' | null
+    'reports' | 'ranking' | 'help' | 'name' | 'player' | 'stats' | null
   >(null);
   const [visiting, setVisiting] = useState<string | null>(null);
   const [intro, setIntro] = useState(false);
   const [newHelp, setNewHelp] = useState(false);
+  const [seenEnd, setSeenEnd] = useState(false);
   const [silent, setSilent] = useState(isMuted);
   useSounds(world, started);
   const seenKey = `melkekrigen-sett-${uid}`;
   const helpKey = `melkekrigen-hjelp-${uid}`;
+  const endKey = `melkekrigen-slutt-${uid}`;
 
   useEffect(() => {
     const next = new World(uid, name, token || null, () =>
@@ -96,6 +99,7 @@ const Melkekrigen = ({ onComplete }: Props) => {
     setWorld(next);
     setSeen(readSeen(`melkekrigen-sett-${uid}`));
     setNewHelp(!readSeen(`melkekrigen-hjelp-${uid}`));
+    setSeenEnd(Boolean(readSeen(`melkekrigen-slutt-${uid}`)));
     const timer = window.setInterval(() => {
       next.tick();
       redraw();
@@ -120,6 +124,19 @@ const Melkekrigen = ({ onComplete }: Props) => {
   useEffect(() => {
     if (announce) setModal('help');
   }, [announce]);
+
+  const showEnd =
+    started &&
+    !seenEnd &&
+    !announce &&
+    modal === null &&
+    Boolean(world?.me && world.ended && !world.battle);
+  useEffect(() => {
+    if (!showEnd) return;
+    setModal('stats');
+    setSeenEnd(true);
+    saveSeen(endKey, 1);
+  }, [showEnd, endKey]);
 
   const farms = world?.me?.farms;
   const farm = farms?.find((f) => f.id === farmId) ?? farms?.[0];
@@ -530,12 +547,15 @@ const Melkekrigen = ({ onComplete }: Props) => {
                   ? 'Hva skal gården hete?'
                   : modal === 'player'
                     ? 'Velg navn'
-                    : 'Slik spiller du'
+                    : modal === 'stats'
+                      ? 'Takk for at du spilte, god jul'
+                      : 'Slik spiller du'
           }
           contentClassName={`${styles.modal} ${styles.skin}`}
         >
           {modal === 'reports' && <Reports world={world} onShow={showOnMap} />}
           {modal === 'ranking' && <Ranking world={world} onShow={showOnMap} />}
+          {modal === 'stats' && <StatsView world={world} />}
           {modal === 'help' && (
             <Guide
               onDone={closeModal}

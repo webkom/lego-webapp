@@ -1,6 +1,7 @@
 import { Button } from '@webkom/lego-bricks';
 import { Fragment, useState } from 'react';
 import styles from './Melkekrigen.module.css';
+import StatsView from './Stats';
 import { emblemOf, emblemSprite } from './emblem';
 import { clock, duration, herdText, number, percent } from './format';
 import {
@@ -374,11 +375,11 @@ const WonderRanking = ({ world, onShow }: ShowProps) => {
 };
 
 export const Ranking = ({ world, onShow }: ShowProps) => {
-  const [by, setBy] = useState<keyof typeof RANKING_TEXT>('wonder');
+  const [by, setBy] = useState<keyof typeof RANKING_TEXT | 'awards'>('wonder');
   const rows = by === 'milk' ? world.milkRanking : world.ranking;
   return (
     <>
-      <div className={styles.sections}>
+      <div className={world.ended ? styles.statTabs : styles.sections}>
         {RANKINGS.map(([id, title]) => (
           <Button
             key={id}
@@ -389,9 +390,20 @@ export const Ranking = ({ world, onShow }: ShowProps) => {
             {title}
           </Button>
         ))}
+        {world.ended && (
+          <Button
+            dark={by === 'awards'}
+            aria-pressed={by === 'awards'}
+            onPress={() => setBy('awards')}
+          >
+            Priser
+          </Button>
+        )}
       </div>
-      <p className={styles.note}>{RANKING_TEXT[by]}</p>
-      {by === 'wonder' ? (
+      {by !== 'awards' && <p className={styles.note}>{RANKING_TEXT[by]}</p>}
+      {by === 'awards' ? (
+        <StatsView world={world} />
+      ) : by === 'wonder' ? (
         <WonderRanking world={world} onShow={onShow} />
       ) : (
         <ol className={styles.list}>

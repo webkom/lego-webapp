@@ -37,6 +37,7 @@ import {
   withGuests,
   wonderAt,
 } from './sim';
+import { countStats } from './tally';
 import type { Farm, Herd, Leader } from './rules';
 import type {
   Action,
@@ -48,6 +49,7 @@ import type {
   Team,
   WonderHit,
 } from './sim';
+import type { Row, Stats } from './tally';
 import type { Vec } from '../engine/math';
 import type { ActionLog } from '../engine/relay';
 
@@ -57,6 +59,8 @@ const VERSION = 6;
 const GUEST_KEY = 'melkekrigen-gjest';
 const REFRESH_EVERY_MS = 20_000;
 const NEWS_DELAY_MS = 250;
+/** Time for the last actions before the end to get here */
+const END_DELAY_MS = 30_000;
 
 export type Place = {
   id: string;
@@ -315,6 +319,8 @@ export class World {
   private saidAt = 0;
   private news = 0;
   private completed = false;
+  private rows: Row[] = [];
+  private counting: Promise<Stats | null> | null = null;
 
   constructor(
     readonly uid: number,
@@ -510,6 +516,7 @@ export class World {
       const opened = unseal(uid, at, sealed);
       if (!opened || this.used.has(opened.id)) return;
       this.used.add(opened.id);
+      this.rows.push({ at, uid, name, sealed });
       const { action } = opened;
       if (
         Array.isArray(action) &&
@@ -642,6 +649,18 @@ export class World {
 
   get winner() {
     return this.view.winner?.name;
+  }
+
+  /** Someone has won, and the stats can be shown */
+  get ended() {
+    const { winner } = this.view;
+    return Boolean(this.relay && winner && this.now > winner.at + END_DELAY_MS);
+  }
+
+  /** Everything up to the end of the game, counted once */
+  stats() {
+    this.counting ??= countStats(this.rows, this.now);
+    return this.counting;
   }
 
   isLocked(team: Team) {
